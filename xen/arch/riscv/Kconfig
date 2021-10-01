@@ -4,7 +4,9 @@ config RISCV
 config RISCV_64
 	def_bool y
 	select 64BIT
+	select BOOTFDT
 	select COMMON_SETUP
+	select HAS_DEVICE_TREE
 	select HAS_PDX
 
 config ARCH_DEFCONFIG
