@@ -1,3 +1,4 @@
+#include <xen/bug.h>
 #include <xen/compile.h>
 #include <xen/init.h>
 
@@ -8,6 +9,20 @@
 /* Xen stack for bringing up the first CPU. */
 unsigned char __initdata cpu0_boot_stack[STACK_SIZE]
     __aligned(STACK_SIZE);
+
+static void test_run_in_exception(struct cpu_user_regs *regs)
+{
+    early_printk("If you see this message, ");
+    early_printk("run_in_exception_handler is most likely working\n");
+}
+
+static void test_macros_from_bug_h(void)
+{
+    run_in_exception_handler(test_run_in_exception);
+    WARN();
+    early_printk("If you see this message, ");
+    early_printk("WARN is most likely working\n");
+}
 
 void __init noreturn start_xen(unsigned long bootcpu_id,
                                paddr_t dtb_addr)
@@ -27,6 +42,8 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
 void __init noreturn cont_after_mmu_is_enabled(void)
 {
     trap_init();
+
+    test_macros_from_bug_h();
 
     early_printk("All set up\n");
 
