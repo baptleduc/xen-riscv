@@ -21,6 +21,7 @@
 #include <xen/lib.h>
 #include <xen/trace.h>
 #include <xen/errno.h>
+#include <asm/bug.h>
 #include <asm/cpufeature.h>
 #include <asm/processor.h>
 #include <asm/msr.h>

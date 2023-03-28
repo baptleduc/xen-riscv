@@ -24,6 +24,7 @@
 #include <xen/lib.h>
 #include <xen/softirq.h>
 
+#include <asm/bug.h>
 #include <asm/pv/trace.h>
 #include <asm/shared.h>
 #include <asm/traps.h>

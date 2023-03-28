@@ -32,6 +32,8 @@
 #include <xen/event.h>
 #include <xen/iommu.h>
 
+#include <asm/bug.h>
+
 static bool cf_check hvm_mmio_accept(
     const struct hvm_io_handler *handler, const ioreq_t *p)
 {

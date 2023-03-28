@@ -72,6 +72,7 @@
 #include <xen/types.h>
 #include <xen/kernel.h>
 #include <asm/sysregs.h>
+#include <asm/bug.h>
 #include <asm/cpufeature.h>
 #include <asm/arm64/cpufeature.h>
 

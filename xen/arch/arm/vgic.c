@@ -17,6 +17,7 @@
 #include <xen/sched.h>
 #include <xen/perfc.h>
 
+#include <asm/bug.h>
 #include <asm/event.h>
 #include <asm/current.h>
 

@@ -16,6 +16,7 @@
 #include <xen/lib.h>
 #include <xen/sched.h>
 #include <asm/new_vgic.h>
+#include <asm/bug.h>
 #include <asm/byteorder.h>
 
 #include "vgic.h"

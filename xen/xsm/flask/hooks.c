@@ -21,6 +21,7 @@
 #include <xen/guest_access.h>
 #include <xen/xenoprof.h>
 #include <xen/iommu.h>
+#include <asm/bug.h>
 #ifdef CONFIG_HAS_PCI_MSI
 #include <asm/msi.h>
 #endif

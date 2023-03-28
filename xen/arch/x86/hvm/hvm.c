@@ -79,6 +79,8 @@
 #include <public/arch-x86/cpuid.h>
 #include <asm/cpuid.h>
 
+#include <asm/bug.h>
+
 #include <compat/hvm/hvm_op.h>
 
 bool_t __read_mostly hvm_enabled;

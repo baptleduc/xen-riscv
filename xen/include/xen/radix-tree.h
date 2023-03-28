@@ -23,6 +23,8 @@
 #include <xen/lib.h>
 #include <xen/rcupdate.h>
 
+#include <asm/bug.h>
+
 /*
  * An indirect pointer (root->rnode pointing to a radix_tree_node, rather
  * than a data item) is signalled by the low bit set in the root->rnode

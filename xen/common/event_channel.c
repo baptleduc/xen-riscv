@@ -26,6 +26,7 @@
 #include <xen/guest_access.h>
 #include <xen/hypercall.h>
 #include <xen/keyhandler.h>
+#include <asm/bug.h>
 #include <asm/current.h>
 
 #include <public/xen.h>

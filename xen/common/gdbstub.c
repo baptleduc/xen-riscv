@@ -46,6 +46,7 @@
 #include <xen/delay.h>
 #include <xen/gdbstub.h>
 
+#include <asm/bug.h>
 #include <asm/byteorder.h>
 
 /* Printk isn't particularly safe just after we've trapped to the

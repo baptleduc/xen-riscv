@@ -37,6 +37,8 @@
 #include <asm/psr.h>
 #include <asm/cpuid.h>
 
+#include <asm/bug.h>
+
 static int update_domain_cpu_policy(struct domain *d,
                                     xen_domctl_cpu_policy_t *xdpc)
 {

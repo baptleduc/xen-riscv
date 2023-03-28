@@ -18,6 +18,8 @@
 #include <xsm/xsm.h>
 #include <asm/p2m.h>
 
+#include <asm/bug.h>
+
 int physdev_map_pirq(domid_t, int type, int *index, int *pirq_p,
                      struct msi_info *);
 int physdev_unmap_pirq(domid_t, int pirq);

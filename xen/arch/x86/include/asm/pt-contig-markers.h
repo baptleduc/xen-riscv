@@ -32,6 +32,7 @@
 #include <xen/bitops.h>
 #include <xen/lib.h>
 #include <xen/page-size.h>
+#include <asm/bug.h>
 
 #define GET_MARKER(e) MASK_EXTR(e, CONTIG_MASK)
 #define SET_MARKER(e, m) \

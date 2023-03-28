@@ -31,6 +31,7 @@
 #include <public/elfnote.h>
 #include <xsm/xsm.h>
 #include <xen/cpu.h>
+#include <asm/bug.h>
 #ifdef CONFIG_COMPAT
 #include <compat/kexec.h>
 #endif

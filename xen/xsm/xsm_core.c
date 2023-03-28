@@ -18,6 +18,8 @@
 #include <xen/hypercall.h>
 #include <xsm/xsm.h>
 
+#include <asm/bug.h>
+
 #ifdef CONFIG_XSM
 
 #ifdef CONFIG_MULTIBOOT

@@ -20,6 +20,7 @@
 #include <xen/acpi.h>
 #include <xen/cpu.h>
 #include <xen/notifier.h>
+#include <asm/bug.h>
 #include <asm/p2m.h>
 #include <asm/domain.h>
 #include <asm/platform.h>

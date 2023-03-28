@@ -27,6 +27,7 @@
 
 #include <asm/amd.h>
 #include <asm/apic.h>
+#include <asm/bug.h>
 #include <asm/cpufeature.h>
 #include <asm/current.h>
 #include <asm/debugreg.h>

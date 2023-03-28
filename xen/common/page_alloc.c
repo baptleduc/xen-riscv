@@ -137,6 +137,7 @@
 #include <xen/softirq.h>
 #include <xen/spinlock.h>
 
+#include <asm/bug.h>
 #include <asm/flushtlb.h>
 #include <asm/numa.h>
 #include <asm/page.h>

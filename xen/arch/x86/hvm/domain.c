@@ -22,6 +22,7 @@
 #include <xen/paging.h>
 #include <xen/sched.h>
 
+#include <asm/bug.h>
 #include <asm/hvm/emulate.h>
 
 #include <public/hvm/hvm_vcpu.h>

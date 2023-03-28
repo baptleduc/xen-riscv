@@ -27,6 +27,7 @@
 #include <xen/livepatch_payload.h>
 
 #include <asm/alternative.h>
+#include <asm/bug.h>
 #include <asm/event.h>
 
 #define is_hook_enabled(hook) ({ (hook) && *(hook); })

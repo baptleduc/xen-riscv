@@ -22,6 +22,7 @@
 #include <xen/sched.h>
 #include <xsm/xsm.h>
 
+#include <asm/bug.h>
 #include <asm/iommu_fwspec.h>
 
 static spinlock_t dtdevs_lock = SPIN_LOCK_UNLOCKED;

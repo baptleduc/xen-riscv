@@ -12,6 +12,7 @@
 #include <xen/cpumask.h>
 #include <xen/guest_access.h>
 #include <xen/lib.h>
+#include <asm/bug.h>
 #include <asm/byteorder.h>
 
 /*

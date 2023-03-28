@@ -16,6 +16,7 @@
 #include <xen/paging.h>
 #include <xen/trace.h>
 #include <xen/vm_event.h>
+#include <asm/bug.h>
 #include <asm/event.h>
 #include <asm/i387.h>
 #include <asm/xstate.h>

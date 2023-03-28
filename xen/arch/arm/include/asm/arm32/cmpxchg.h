@@ -2,6 +2,7 @@
 #define __ASM_ARM32_CMPXCHG_H
 
 #include <xen/prefetch.h>
+#include <asm/bug.h>
 
 extern void __bad_xchg(volatile void *, int);
 

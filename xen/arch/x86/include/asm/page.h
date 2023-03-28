@@ -11,6 +11,7 @@
 #ifndef __ASSEMBLY__
 # include <asm/types.h>
 # include <xen/lib.h>
+#include <asm/bug.h>
 #endif
 
 #include <asm/x86_64/page.h>

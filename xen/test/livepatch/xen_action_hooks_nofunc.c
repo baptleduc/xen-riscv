@@ -10,6 +10,8 @@
 #include <xen/livepatch.h>
 #include <xen/livepatch_payload.h>
 
+#include <asm/bug.h>
+
 #include <public/sysctl.h>
 
 static unsigned int apply_cnt;

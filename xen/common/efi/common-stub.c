@@ -1,6 +1,6 @@
 #include <xen/efi.h>
 #include <xen/errno.h>
-#include <xen/lib.h>
+#include <asm/bug.h>
 
 bool efi_enabled(unsigned int feature)
 {

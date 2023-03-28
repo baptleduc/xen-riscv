@@ -22,6 +22,7 @@
 #include <xen/lib.h>
 #include <xen/sched.h>
 
+#include <asm/bug.h>
 #include <asm/current.h>
 
 static void async_exception_cleanup(struct vcpu *curr)

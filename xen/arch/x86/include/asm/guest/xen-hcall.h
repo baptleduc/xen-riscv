@@ -184,6 +184,8 @@ static inline long xen_hypercall_set_evtchn_upcall_vector(
 
 #include <xen/lib.h>
 
+#include <asm/bug.h>
+
 #include <public/sched.h>
 
 static inline void xen_hypercall_console_write(

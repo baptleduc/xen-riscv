@@ -24,6 +24,7 @@
 #include <asm/system.h>
 #include <asm/desc.h>
 #include <asm/atomic.h>
+#include <asm/bug.h>
 
 /* We program the time hardware this far behind the closest deadline. */
 static unsigned int timer_slop __read_mostly = 50000; /* 50 us */

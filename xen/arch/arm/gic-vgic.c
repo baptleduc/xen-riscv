@@ -12,6 +12,7 @@
 #include <xen/irq.h>
 #include <xen/lib.h>
 #include <xen/sched.h>
+#include <asm/bug.h>
 #include <asm/domain.h>
 #include <asm/gic.h>
 #include <asm/vgic.h>

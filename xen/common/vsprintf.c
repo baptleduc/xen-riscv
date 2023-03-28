@@ -21,6 +21,7 @@
 #include <xen/lib.h>
 #include <xen/sched.h>
 #include <xen/livepatch.h>
+#include <asm/bug.h>
 #include <asm/div64.h>
 #include <asm/page.h>
 

@@ -19,6 +19,7 @@
 #include <xen/init.h>
 #include <xen/lib.h>
 #include <xen/trace.h>
+#include <asm/bug.h>
 #include <asm/msr.h>
 #include <asm/hvm/emulate.h>
 #include <asm/hvm/hvm.h>

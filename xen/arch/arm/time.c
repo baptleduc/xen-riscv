@@ -22,6 +22,7 @@
 #include <xen/acpi.h>
 #include <xen/cpu.h>
 #include <xen/notifier.h>
+#include <asm/bug.h>
 #include <asm/system.h>
 #include <asm/time.h>
 #include <asm/vgic.h>

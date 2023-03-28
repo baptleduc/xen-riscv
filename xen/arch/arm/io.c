@@ -12,6 +12,7 @@
 #include <xen/spinlock.h>
 #include <xen/sched.h>
 #include <xen/sort.h>
+#include <asm/bug.h>
 #include <asm/cpuerrata.h>
 #include <asm/current.h>
 #include <asm/ioreq.h>

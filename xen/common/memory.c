@@ -25,6 +25,7 @@
 #include <xen/sched.h>
 #include <xen/trace.h>
 #include <xen/types.h>
+#include <asm/bug.h>
 #include <asm/current.h>
 #include <asm/hardirq.h>
 #include <asm/p2m.h>

@@ -5,6 +5,7 @@
 #include <xen/compat.h>
 #include <xen/dmi.h>
 #include <xen/pfn.h>
+#include <asm/bug.h>
 #include <asm/e820.h>
 #include <asm/page.h>
 #include <asm/processor.h>

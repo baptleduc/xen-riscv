@@ -59,6 +59,7 @@
 #include <xen/param.h>
 #include <xen/softirq.h>
 #include <xen/trace.h>
+#include <asm/bug.h>
 #include <asm/cpuidle.h>
 #include <asm/hpet.h>
 #include <asm/intel-family.h>

@@ -3,6 +3,7 @@
 
 #include <xen/lib.h>
 #include <xen/bitops.h>
+#include <asm/bug.h>
 #include <asm/cpufeature.h>
 #include <asm/x86-defns.h>
 

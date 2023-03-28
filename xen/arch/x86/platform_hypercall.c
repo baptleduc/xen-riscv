@@ -36,6 +36,8 @@
 #include "cpu/mtrr/mtrr.h"
 #include <xsm/xsm.h>
 
+#include <asm/bug.h>
+
 /* Declarations for items shared with the compat mode handler. */
 extern spinlock_t xenpf_lock;
 

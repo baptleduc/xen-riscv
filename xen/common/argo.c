@@ -28,6 +28,8 @@
 #include <xen/time.h>
 #include <xsm/xsm.h>
 
+#include <asm/bug.h>
+
 #include <public/argo.h>
 
 #ifdef CONFIG_COMPAT

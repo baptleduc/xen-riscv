@@ -34,6 +34,8 @@
 #include <xen/guest_access.h>
 #include <public/sysctl.h>
 
+#include <asm/bug.h>
+
 #include "private.h"
 
 /**************************************************************************

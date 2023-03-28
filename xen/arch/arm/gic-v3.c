@@ -27,6 +27,7 @@
 
 #include <acpi/actables.h>
 
+#include <asm/bug.h>
 #include <asm/cpufeature.h>
 #include <asm/device.h>
 #include <asm/gic.h>

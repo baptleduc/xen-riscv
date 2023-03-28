@@ -14,6 +14,7 @@
 #include <xen/errno.h>
 #include <xen/sched.h>
 
+#include <asm/bug.h>
 #include <asm/guest_atomics.h>
 
 static void cf_check evtchn_2l_set_pending(

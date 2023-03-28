@@ -3,10 +3,10 @@
  */
 
 #include <xen/compat.h>
-#include <xen/lib.h>
 #include <compat/xen.h>
 #include <compat/event_channel.h>
 #include <compat/vcpu.h>
+#include <asm/bug.h>
 
 /* In-place translation functons: */
 void xlat_start_info(struct start_info *native,

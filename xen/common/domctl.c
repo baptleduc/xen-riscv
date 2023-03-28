@@ -25,6 +25,7 @@
 #include <xen/hypercall.h>
 #include <xen/vm_event.h>
 #include <xen/monitor.h>
+#include <asm/bug.h>
 #include <asm/current.h>
 #include <asm/irq.h>
 #include <asm/page.h>

@@ -32,6 +32,7 @@
 #include <xen/early_printk.h>
 #include <xen/warning.h>
 #include <xen/pv_console.h>
+#include <asm/bug.h>
 #include <asm/setup.h>
 
 #ifdef CONFIG_X86

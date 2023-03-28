@@ -31,6 +31,7 @@
 #include <public/xen.h>
 
 #include <asm/acpi.h>
+#include <asm/bug.h>
 #include <asm/cpuerrata.h>
 #include <asm/cpufeature.h>
 #include <asm/event.h>

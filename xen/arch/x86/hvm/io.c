@@ -27,6 +27,7 @@
 #include <xen/event.h>
 #include <xen/hypercall.h>
 #include <xen/vpci.h>
+#include <asm/bug.h>
 #include <asm/current.h>
 #include <asm/cpufeature.h>
 #include <asm/processor.h>

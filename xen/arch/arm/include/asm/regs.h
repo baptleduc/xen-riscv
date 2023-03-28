@@ -8,6 +8,7 @@
 #include <xen/lib.h>
 #include <xen/types.h>
 #include <public/xen.h>
+#include <asm/bug.h>
 #include <asm/current.h>
 #include <asm/processor.h>
 

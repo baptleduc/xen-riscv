@@ -23,6 +23,7 @@
 #include <xen/errno.h>
 #include <xen/sizes.h>
 #include <xen/bitops.h>
+#include <asm/bug.h>
 #include <asm/insn.h>
 #include <asm/arm64/insn.h>
 

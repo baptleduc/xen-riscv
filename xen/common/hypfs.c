@@ -12,6 +12,7 @@
 #include <xen/lib.h>
 #include <xen/param.h>
 #include <xen/rwlock.h>
+#include <asm/bug.h>
 #include <public/hypfs.h>
 
 #ifdef CONFIG_COMPAT

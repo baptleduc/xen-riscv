@@ -16,6 +16,7 @@
 #include <xen/sched.h>
 #include <xen/sizes.h>
 
+#include <asm/bug.h>
 #include <asm/current.h>
 
 #include <asm/mmio.h>

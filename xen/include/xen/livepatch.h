@@ -13,6 +13,8 @@ struct xen_sysctl_livepatch_op;
 
 #include <xen/elfstructs.h>
 #include <xen/errno.h> /* For -ENOSYS or -EOVERFLOW */
+#include <xen/lib.h>
+
 #ifdef CONFIG_LIVEPATCH
 
 /*

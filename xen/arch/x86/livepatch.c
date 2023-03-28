@@ -14,6 +14,7 @@
 #include <xen/vm_event.h>
 #include <xen/virtual_region.h>
 
+#include <asm/bug.h>
 #include <asm/endbr.h>
 #include <asm/fixmap.h>
 #include <asm/nmi.h>

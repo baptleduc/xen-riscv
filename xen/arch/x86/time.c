@@ -27,6 +27,7 @@
 #include <xen/keyhandler.h>
 #include <xen/guest_access.h>
 #include <asm/apic.h>
+#include <asm/bug.h>
 #include <asm/io.h>
 #include <asm/iocap.h>
 #include <asm/msr.h>

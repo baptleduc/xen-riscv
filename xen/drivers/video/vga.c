@@ -10,6 +10,7 @@
 #include <xen/param.h>
 #include <xen/vga.h>
 #include <xen/pci.h>
+#include <asm/bug.h>
 #include <asm/io.h>
 
 /* Filled in by arch boot code. */

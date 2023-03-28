@@ -8,6 +8,8 @@
 #include <xen/livepatch_elf.h>
 #include <xen/livepatch.h>
 
+#include <asm/bug.h>
+
 const struct livepatch_elf_sec *
 livepatch_elf_sec_by_name(const struct livepatch_elf *elf,
                           const char *name)

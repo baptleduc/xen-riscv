@@ -5,6 +5,7 @@
 #include <xen/init.h>
 #include <xen/lib.h>
 #include <xen/stdbool.h>
+#include <asm/bug.h>
 
 /*
  * Used for kernel command line parameter setup

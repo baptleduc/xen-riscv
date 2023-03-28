@@ -34,6 +34,8 @@
 #include <xsm/xsm.h>
 #include <xen/vpci.h>
 
+#include <asm/bug.h>
+
 static s8 __read_mostly use_msi = -1;
 boolean_param("msi", use_msi);
 

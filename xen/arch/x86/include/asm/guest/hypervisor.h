@@ -59,6 +59,8 @@ int hypervisor_flush_tlb(const cpumask_t *mask, const void *va,
 #include <xen/lib.h>
 #include <xen/types.h>
 
+#include <asm/bug.h>
+
 static inline const char *hypervisor_probe(void) { return NULL; }
 static inline void hypervisor_setup(void) { ASSERT_UNREACHABLE(); }
 static inline int hypervisor_ap_setup(void) { return 0; }

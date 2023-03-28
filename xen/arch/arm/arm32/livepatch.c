@@ -2,6 +2,7 @@
  *  Copyright (c) 2016 Oracle and/or its affiliates. All rights reserved.
  */
 
+#include <asm/bug.h>
 #include <xen/errno.h>
 #include <xen/kernel.h>
 #include <xen/lib.h>

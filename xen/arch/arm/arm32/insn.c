@@ -16,6 +16,7 @@
 #include <xen/lib.h>
 #include <xen/bitops.h>
 #include <xen/sizes.h>
+#include <asm/bug.h>
 #include <asm/insn.h>
 
 /* Mask of branch instructions' immediate. */

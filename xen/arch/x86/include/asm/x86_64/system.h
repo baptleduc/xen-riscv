@@ -1,6 +1,9 @@
 #ifndef __X86_64_SYSTEM_H__
 #define __X86_64_SYSTEM_H__
 
+#include <asm/bug.h>
+#include <asm/cpufeature.h>
+
 #define cmpxchg(ptr,o,n)                                                \
     ((__typeof__(*(ptr)))__cmpxchg((ptr),(unsigned long)(o),            \
                                    (unsigned long)(n),sizeof(*(ptr))))

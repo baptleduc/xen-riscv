@@ -15,6 +15,7 @@
 #include <xen/hypercall.h>
 #include <xen/hypfs.h>
 #include <xsm/xsm.h>
+#include <asm/bug.h>
 #include <asm/current.h>
 #include <public/version.h>
 

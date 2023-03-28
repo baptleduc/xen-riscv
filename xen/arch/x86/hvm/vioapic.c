@@ -32,6 +32,7 @@
 #include <xen/sched.h>
 #include <xen/nospec.h>
 #include <public/hvm/ioreq.h>
+#include <asm/bug.h>
 #include <asm/hvm/io.h>
 #include <asm/hvm/vpic.h>
 #include <asm/hvm/vlapic.h>

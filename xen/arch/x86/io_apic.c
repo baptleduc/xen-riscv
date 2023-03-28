@@ -30,6 +30,7 @@
 #include <xen/keyhandler.h>
 #include <xen/softirq.h>
 
+#include <asm/bug.h>
 #include <asm/hpet.h>
 #include <asm/mc146818rtc.h>
 #include <asm/smp.h>

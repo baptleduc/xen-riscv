@@ -38,6 +38,8 @@
 #include <xsm/xsm.h>
 #include <xen/err.h>
 
+#include <asm/bug.h>
+
 #include "private.h"
 
 #ifdef CONFIG_XEN_GUEST

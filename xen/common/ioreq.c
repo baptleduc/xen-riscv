@@ -27,6 +27,7 @@
 #include <xen/sched.h>
 #include <xen/trace.h>
 
+#include <asm/bug.h>
 #include <asm/guest_atomics.h>
 #include <asm/ioreq.h>
 

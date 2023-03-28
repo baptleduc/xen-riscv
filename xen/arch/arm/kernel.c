@@ -15,6 +15,7 @@
 #include <xen/sched.h>
 #include <xen/vmap.h>
 
+#include <asm/bug.h>
 #include <asm/byteorder.h>
 #include <asm/fixmap.h>
 #include <asm/kernel.h>

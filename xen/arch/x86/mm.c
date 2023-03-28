@@ -143,6 +143,8 @@
 #include <asm/pv/domain.h>
 #include <asm/pv/mm.h>
 
+#include <asm/bug.h>
+
 #ifdef CONFIG_PV
 #include "pv/mm.h"
 #endif

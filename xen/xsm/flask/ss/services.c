@@ -42,6 +42,7 @@
 #include <xen/spinlock.h>
 #include <xen/rwlock.h>
 #include <xen/errno.h>
+#include <asm/bug.h>
 #include <conditional.h>
 #include "flask.h"
 #include "avc.h"

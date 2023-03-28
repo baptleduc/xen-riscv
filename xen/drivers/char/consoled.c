@@ -24,6 +24,7 @@
 #include <xen/pv_console.h>
 #include <xen/consoled.h>
 
+#include <asm/bug.h>
 #include <asm/guest.h>
 
 static struct xencons_interface *cons_ring;

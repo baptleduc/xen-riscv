@@ -57,6 +57,8 @@
 #include <xen/cpu.h>
 #include <asm/spec_ctrl.h>
 
+#include <asm/bug.h>
+
 /*#define DEBUG_PM_CX*/
 
 #define GET_HW_RES_IN_NS(msr, val) \

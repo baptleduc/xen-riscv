@@ -57,6 +57,8 @@
 #include <asm/prot-key.h>
 #include <asm/pv/domain.h>
 
+#include <asm/bug.h>
+
 /* opt_nosmp: If true, secondary processors are ignored. */
 static bool __initdata opt_nosmp;
 boolean_param("nosmp", opt_nosmp);

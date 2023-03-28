@@ -19,6 +19,7 @@
 #include <xen/iommu.h>
 #include <xen/lib.h>
 
+#include <asm/bug.h>
 #include <asm/device.h>
 
 /*

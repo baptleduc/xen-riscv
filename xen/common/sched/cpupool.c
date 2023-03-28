@@ -24,6 +24,8 @@
 #include <xen/sched.h>
 #include <xen/warning.h>
 
+#include <asm/bug.h>
+
 #include "private.h"
 
 struct cpupool *cpupool0;                /* Initial cpupool with Dom0 */

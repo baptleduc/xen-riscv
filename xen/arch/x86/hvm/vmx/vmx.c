@@ -26,6 +26,7 @@
 #include <xen/domain_page.h>
 #include <xen/hypercall.h>
 #include <xen/perfc.h>
+#include <asm/bug.h>
 #include <asm/current.h>
 #include <asm/io.h>
 #include <asm/iocap.h>

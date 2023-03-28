@@ -28,6 +28,7 @@
 #include <asm/platform.h>
 #include <asm/device.h>
 
+#include <asm/bug.h>
 #include <asm/io.h>
 #include <asm/gic.h>
 #include <asm/acpi.h>

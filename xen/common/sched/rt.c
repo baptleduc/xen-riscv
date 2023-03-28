@@ -30,6 +30,8 @@
 #include <xen/err.h>
 #include <xen/guest_access.h>
 
+#include <asm/bug.h>
+
 #include "private.h"
 
 /*

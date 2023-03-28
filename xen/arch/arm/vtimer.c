@@ -13,6 +13,7 @@
 #include <xen/sched.h>
 #include <xen/timer.h>
 
+#include <asm/bug.h>
 #include <asm/cpregs.h>
 #include <asm/div64.h>
 #include <asm/irq.h>

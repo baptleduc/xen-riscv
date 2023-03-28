@@ -39,6 +39,8 @@ int validate_segdesc_page(struct page_info *page);
 #include <xen/errno.h>
 #include <xen/lib.h>
 
+#include <asm/bug.h>
+
 static inline int pv_ro_page_fault(unsigned long addr,
                                    struct cpu_user_regs *regs)
 {

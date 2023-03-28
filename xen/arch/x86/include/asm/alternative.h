@@ -7,6 +7,7 @@
 #include <xen/lib.h>
 #include <xen/stringify.h>
 #include <asm/asm-macros.h>
+#include <asm/bug.h>
 
 struct __packed alt_instr {
     int32_t  orig_offset;   /* original instruction */

@@ -8,6 +8,7 @@
 #include <xen/softirq.h>
 
 #include <asm/alternative.h>
+#include <asm/bug.h>
 #include <asm/event.h>
 #include <asm/flushtlb.h>
 #include <asm/guest_walk.h>

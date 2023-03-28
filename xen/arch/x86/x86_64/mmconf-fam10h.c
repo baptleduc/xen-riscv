@@ -10,6 +10,7 @@
 #include <xen/init.h>
 #include <xen/dmi.h>
 #include <asm/amd.h>
+#include <asm/bug.h>
 #include <asm/e820.h>
 #include <asm/msr.h>
 #include <asm/processor.h>

@@ -11,6 +11,7 @@
 #include <xen/vmap.h>
 
 #include <asm/bitops.h>
+#include <asm/bug.h>
 #include <asm/byteorder.h>
 #include <asm/insn.h>
 #include <asm/livepatch.h>

@@ -25,6 +25,7 @@
 #include <xen/hypercall.h>
 #include <xen/pv_console.h>
 
+#include <asm/bug.h>
 #include <asm/fixmap.h>
 #include <asm/guest.h>
 

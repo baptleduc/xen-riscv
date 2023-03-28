@@ -10,6 +10,7 @@
 #include <xen/mm.h>
 #include <xen/vmap.h>
 
+#include <asm/bug.h>
 #include <asm/cpufeature.h>
 #include <asm/livepatch.h>
 

@@ -21,6 +21,7 @@
 #include <xen/serial.h>
 #include <public/domctl.h>
 #include <public/io/console.h>
+#include <asm/bug.h>
 #include <asm/pl011-uart.h>
 #include <asm/vgic-emul.h>
 #include <asm/vpl011.h>

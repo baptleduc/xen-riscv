@@ -42,6 +42,7 @@
 #include <xen/vmap.h>
 #include <xen/nospec.h>
 #include <xsm/xsm.h>
+#include <asm/bug.h>
 #include <asm/flushtlb.h>
 #include <asm/guest_atomics.h>
 

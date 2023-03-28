@@ -22,6 +22,7 @@
 #include <xen/lib.h>
 #include <xen/mm.h>
 
+#include <asm/bug.h>
 #include <asm/e820.h>
 #include <asm/guest.h>
 

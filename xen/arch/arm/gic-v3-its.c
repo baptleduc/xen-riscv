@@ -8,6 +8,7 @@
  */
 
 #include <xen/acpi.h>
+#include <asm/bug.h>
 #include <xen/lib.h>
 #include <xen/delay.h>
 #include <xen/iocap.h>

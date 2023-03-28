@@ -8,6 +8,7 @@
 #define __XEN_LIST_H__
 
 #include <xen/lib.h>
+#include <asm/bug.h>
 #include <asm/system.h>
 
 /*

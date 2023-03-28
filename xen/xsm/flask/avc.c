@@ -27,6 +27,7 @@
 #include <xen/init.h>
 #include <xen/rcupdate.h>
 #include <asm/atomic.h>
+#include <asm/bug.h>
 #include <asm/current.h>
 #include <public/xsm/flask_op.h>
 

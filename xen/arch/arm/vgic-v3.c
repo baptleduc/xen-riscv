@@ -17,6 +17,7 @@
 #include <xen/softirq.h>
 #include <xen/sizes.h>
 
+#include <asm/bug.h>
 #include <asm/cpregs.h>
 #include <asm/current.h>
 #include <asm/gic_v3_defs.h>

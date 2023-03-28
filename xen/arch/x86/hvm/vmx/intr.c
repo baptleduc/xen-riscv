@@ -23,6 +23,7 @@
 #include <xen/trace.h>
 #include <xen/event.h>
 #include <asm/apicdef.h>
+#include <asm/bug.h>
 #include <asm/current.h>
 #include <asm/cpufeature.h>
 #include <asm/processor.h>

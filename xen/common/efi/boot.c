@@ -15,6 +15,7 @@
 #include <xen/param.h>
 #include <xen/pci_regs.h>
 #include <xen/pfn.h>
+#include <asm/bug.h>
 #if EFI_PAGE_SIZE != PAGE_SIZE
 # error Cannot use xen/pfn.h here!
 #endif

@@ -27,6 +27,7 @@
 #include <asm/tboot.h>
 #include <asm/apic.h>
 #include <asm/guest.h>
+#include <asm/bug.h>
 
 enum reboot_type {
         BOOT_INVALID,

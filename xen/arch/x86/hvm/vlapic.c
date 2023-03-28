@@ -28,6 +28,7 @@
 #include <xen/lib.h>
 #include <xen/sched.h>
 #include <xen/numa.h>
+#include <asm/bug.h>
 #include <asm/current.h>
 #include <asm/page.h>
 #include <asm/apic.h>

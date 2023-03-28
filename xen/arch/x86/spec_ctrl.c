@@ -23,6 +23,7 @@
 #include <xen/warning.h>
 
 #include <asm/amd.h>
+#include <asm/bug.h>
 #include <asm/hvm/svm/svm.h>
 #include <asm/microcode.h>
 #include <asm/msr.h>

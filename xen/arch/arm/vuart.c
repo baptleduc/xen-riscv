@@ -29,6 +29,8 @@
 #include <asm/mmio.h>
 #include <xen/perfc.h>
 
+#include <asm/bug.h>
+
 #include "vuart.h"
 
 #define domain_has_vuart(d) ((d)->arch.vuart.info != NULL)

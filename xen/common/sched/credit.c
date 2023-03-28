@@ -24,6 +24,8 @@
 #include <xen/trace.h>
 #include <xen/err.h>
 
+#include <asm/bug.h>
+
 #include "private.h"
 
 /*

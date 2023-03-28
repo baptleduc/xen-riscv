@@ -15,6 +15,7 @@
 #include <xen/sizes.h>
 #include <xen/warning.h>
 #include <asm/atomic.h>
+#include <asm/bug.h>
 #include <asm/domain.h>
 #include <asm/gic.h>
 #include <asm/gic_v3_defs.h>

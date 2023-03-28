@@ -30,6 +30,7 @@
 #include <xen/errno.h>
 #include <xen/sched.h>
 #include <xen/trace.h>
+#include <asm/bug.h>
 #include <asm/hvm/hvm.h>
 #include <asm/hvm/io.h>
 #include <asm/hvm/save.h>

@@ -26,6 +26,7 @@ EMIT_FILE;
 #include <xen/nodemask.h>
 #include <xen/guest_access.h>
 #include <xen/mem_access.h>
+#include <asm/bug.h>
 #include <asm/current.h>
 #include <asm/asm_defns.h>
 #include <asm/page.h>

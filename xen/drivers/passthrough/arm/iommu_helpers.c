@@ -27,6 +27,7 @@
 #include <xen/lib.h>
 #include <xen/sched.h>
 
+#include <asm/bug.h>
 #include <asm/device.h>
 
 /* Should only be used if P2M Table is shared between the CPU and the IOMMU. */

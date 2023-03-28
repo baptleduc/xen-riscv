@@ -41,6 +41,7 @@
 #include <xsm/xsm.h>
 #include <xen/trace.h>
 #include <asm/setup.h>
+#include <asm/bug.h>
 
 #ifdef CONFIG_X86
 #include <asm/guest.h>

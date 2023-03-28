@@ -9,6 +9,7 @@
 #include <xen/guest_access.h>
 #include <xen/preempt.h>
 #include <public/sysctl.h>
+#include <asm/bug.h>
 #include <asm/processor.h>
 #include <asm/atomic.h>
 

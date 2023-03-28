@@ -16,6 +16,7 @@
 #include <xen/errno.h>
 #include <xen/sched.h>
 
+#include <asm/bug.h>
 #include <asm/gic.h>
 #include <asm/vgic.h>
 

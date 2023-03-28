@@ -5,6 +5,7 @@
 #include <xen/mm.h>
 #include <xen/sched.h>
 
+#include <asm/bug.h>
 #include <asm/current.h>
 
 #define COPY_flush_dcache   (1U << 0)

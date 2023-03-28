@@ -85,6 +85,7 @@
 #include <xen/sizes.h>
 #include <xen/vmap.h>
 #include <asm/atomic.h>
+#include <asm/bug.h>
 #include <asm/device.h>
 #include <asm/io.h>
 #include <asm/iommu_fwspec.h>

@@ -56,6 +56,8 @@ extern const struct cpu_policy system_policies[];
 /* Check that all previously present features are still available. */
 bool recheck_cpu_features(unsigned int cpu);
 
+struct domain;
+
 /* Allocate and initialise a CPUID policy suitable for the domain. */
 int init_domain_cpuid_policy(struct domain *d);
 

@@ -41,6 +41,8 @@
 #include <acpi/cpufreq/cpufreq.h>
 #include <xen/pmstat.h>
 
+#include <asm/bug.h>
+
 DEFINE_PER_CPU_READ_MOSTLY(struct pm_px *, cpufreq_statistic_data);
 
 /*

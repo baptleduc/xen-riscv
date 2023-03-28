@@ -37,7 +37,6 @@
  *	- support for fwspec
  */
 
-
 #include <xen/delay.h>
 #include <xen/errno.h>
 #include <xen/err.h>
@@ -50,6 +49,7 @@
 #include <xen/sched.h>
 #include <xen/sizes.h>
 #include <asm/atomic.h>
+#include <asm/bug.h>
 #include <asm/device.h>
 #include <asm/io.h>
 #include <asm/iommu_fwspec.h>
