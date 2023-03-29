@@ -1,11 +1,11 @@
 #include <xen/compiler.h>
 #include <xen/init.h>
 #include <xen/kernel.h>
+#include <xen/mm.h>
 
 #include <asm/early_printk.h>
 #include <asm/config.h>
 #include <asm/csr.h>
-#include <asm/mm.h>
 #include <asm/page.h>
 #include <asm/processor.h>
 
