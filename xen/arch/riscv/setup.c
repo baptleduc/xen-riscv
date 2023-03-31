@@ -2,6 +2,7 @@
 #include <xen/compile.h>
 #include <xen/init.h>
 #include <xen/mm.h>
+#include <xen/percpu.h>
 #include <public/version.h>
 
 #include <asm/early_printk.h>
@@ -54,6 +55,8 @@ void __init noreturn cont_after_mmu_is_enabled(void)
     trap_init();
 
     test_macros_from_bug_h();
+
+    percpu_init_areas();
 
     early_printk("All set up\n");
 
