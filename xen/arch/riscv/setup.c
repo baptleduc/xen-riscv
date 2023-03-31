@@ -3,6 +3,7 @@
 #include <xen/init.h>
 #include <xen/mm.h>
 #include <xen/percpu.h>
+#include <xen/smp.h>
 #include <xen/virtual_region.h>
 #include <public/version.h>
 
@@ -60,6 +61,8 @@ void __init noreturn cont_after_mmu_is_enabled(void)
     percpu_init_areas();
 
     setup_virtual_regions(NULL, NULL);
+
+    smp_clear_cpu_maps();
 
     early_printk("All set up\n");
 
