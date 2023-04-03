@@ -16,6 +16,11 @@
 unsigned char __initdata cpu0_boot_stack[STACK_SIZE]
     __aligned(STACK_SIZE);
 
+static unsigned long fdt_paddr;
+
+unsigned long boot_phys_offset;
+unsigned long boot_cpu_id;
+
 domid_t max_init_domid = 0;
 struct bootinfo __initdata bootinfo;
 
@@ -46,6 +51,10 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
     early_printk("Hello from C env\n");
 
     setup_initial_pagetables();
+
+    fdt_paddr = dtb_addr;
+
+    boot_cpu_id = bootcpu_id;
 
     enable_mmu();
 

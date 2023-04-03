@@ -20,6 +20,8 @@ struct mmu_desc {
 };
 
 extern unsigned char cpu0_boot_stack[STACK_SIZE];
+extern unsigned long boot_phys_offset;
+extern unsigned long boot_cpu_id;
 
 #define PHYS_OFFSET ((unsigned long)_start - XEN_VIRT_START)
 #define LOAD_TO_LINK(addr) ((addr) - PHYS_OFFSET)
@@ -288,6 +290,8 @@ void __init setup_initial_pagetables(void)
                           linker_end,
                           load_start,
                           PTE_LEAF_DEFAULT);
+
+    boot_phys_offset = load_start - linker_start;
 }
 
 void __init noinline enable_mmu()
