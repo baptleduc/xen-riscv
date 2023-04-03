@@ -1,6 +1,7 @@
 #include <xen/bootfdt.h>
 #include <xen/bug.h>
 #include <xen/compile.h>
+#include <xen/device_tree.h>
 #include <xen/init.h>
 #include <xen/mm.h>
 #include <xen/percpu.h>
@@ -56,6 +57,13 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
 
     boot_cpu_id = bootcpu_id;
 
+    device_tree_flattened = early_fdt_map(fdt_paddr);
+    if ( !device_tree_flattened )
+    {
+        early_printk("wrong FDT\n");
+        die();
+    }
+
     enable_mmu();
 
     for ( ;; )
@@ -67,6 +75,8 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
 void __init noreturn cont_after_mmu_is_enabled(void)
 {
     struct bootmodule *xen_bootmodule;
+    size_t fdt_size;
+    const char *cmdline;
 
     trap_init();
 
@@ -84,6 +94,12 @@ void __init noreturn cont_after_mmu_is_enabled(void)
                         (paddr_t)(_end - _start), false);
 
     BUG_ON(!xen_bootmodule);
+
+    fdt_size = boot_fdt_info(device_tree_flattened, fdt_paddr);
+
+    cmdline = boot_fdt_cmdline(device_tree_flattened);
+    printk("Command line: %s\n", cmdline);
+    cmdline_parse(cmdline);
 
     early_printk("All set up\n");
 
