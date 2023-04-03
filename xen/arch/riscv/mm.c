@@ -2,6 +2,7 @@
 #include <xen/init.h>
 #include <xen/kernel.h>
 #include <xen/lib.h>
+#include <xen/libfdt/libfdt.h>
 #include <xen/mm.h>
 #include <xen/page-size.h>
 #include <asm/early_printk.h>
@@ -17,7 +18,7 @@ struct mmu_desc {
     unsigned int pgtbl_count;
     pte_t *next_pgtbl;
     pte_t *pgtbl_base;
-};
+} mmu_desc = { 0, 0, NULL, 0 };
 
 extern unsigned char cpu0_boot_stack[STACK_SIZE];
 extern unsigned long boot_phys_offset;
@@ -253,8 +254,6 @@ static bool __init check_pgtbl_mode_support(struct mmu_desc *mmu_desc,
  */
 void __init setup_initial_pagetables(void)
 {
-    struct mmu_desc mmu_desc = { 0, 0, NULL, 0 };
-
     /*
      * Access to _{stard, end } is always PC-relative
      * thereby when access them we will get load adresses
@@ -344,6 +343,24 @@ void __init noinline enable_mmu()
      * Jump to a brand new function as the stack was reseted
     */
     cont_after_mmu_is_enabled();
+}
+
+void* __init early_fdt_map(paddr_t fdt_paddr)
+{
+    unsigned long dt_phys_base = fdt_paddr;
+    unsigned long dt_virt_base;
+    unsigned long dt_virt_size;
+
+    dt_virt_base = LOAD_TO_LINK((unsigned long)_start) - fdt_totalsize(fdt_paddr);
+    dt_virt_base &= XEN_PT_LEVEL_MAP_MASK(0);
+    dt_virt_size = LOAD_TO_LINK((unsigned long)_start) - dt_virt_base;
+
+    /* Map device tree */
+    setup_initial_mapping(&mmu_desc, dt_virt_base,
+                    dt_virt_base + dt_virt_size,
+                    dt_phys_base, PTE_LEAF_DEFAULT);
+
+    return (void *)dt_virt_base;
 }
 
 unsigned long get_upper_mfn_bound(void)
