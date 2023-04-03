@@ -66,6 +66,8 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
 
 void __init noreturn cont_after_mmu_is_enabled(void)
 {
+    struct bootmodule *xen_bootmodule;
+
     trap_init();
 
     test_macros_from_bug_h();
@@ -75,6 +77,13 @@ void __init noreturn cont_after_mmu_is_enabled(void)
     setup_virtual_regions(NULL, NULL);
 
     smp_clear_cpu_maps();
+
+    /* Register Xen's load address as a boot module. */
+    xen_bootmodule = add_boot_module(BOOTMOD_XEN,
+                        (paddr_t)((unsigned long)_start + boot_phys_offset),
+                        (paddr_t)(_end - _start), false);
+
+    BUG_ON(!xen_bootmodule);
 
     early_printk("All set up\n");
 
