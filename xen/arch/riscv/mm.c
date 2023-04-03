@@ -330,6 +330,15 @@ void __init noinline enable_mmu()
     asm volatile ("mv sp, %0" : : "r"((unsigned long)cpu0_boot_stack + STACK_SIZE));
 
     /*
+     * tp register contains an address of physical cpu information.
+     * So write physical CPU info of boot cpu to tp register
+     * It will be used later by get_processor_id() to get process_id ( look at
+     * <asm/processor.h> ):
+     *   #define get_processor_id()    (tp->processor_id)
+     */
+    asm volatile ("mv tp, %0" : : "r"((unsigned long)&pcpu_info[boot_cpu_id]));
+
+    /*
      * We can't return to the caller because the stack was reseted
      * and it may have stash some variable on the stack.
      * Jump to a brand new function as the stack was reseted
