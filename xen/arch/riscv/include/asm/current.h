@@ -36,4 +36,12 @@ static inline struct cpu_info *get_cpu_info(void)
 
 #define guest_cpu_user_regs() (&get_cpu_info()->guest_cpu_user_regs)
 
+#define switch_stack_and_jump(stack, fn)                                \
+    asm volatile (                                                      \
+            "mv sp, %0 \n"                                              \
+            "j " #fn :: "r" (stack) :                                   \
+    )
+
+#define reset_stack_and_jump(fn) switch_stack_and_jump(get_cpu_info(), fn)
+
 #endif /* __ASM_CURRENT_H */
