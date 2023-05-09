@@ -37,6 +37,7 @@ static inline struct cpu_info *get_cpu_info(void)
 }
 
 #define guest_cpu_user_regs() (&get_cpu_info()->guest_cpu_user_regs)
+#define guest_regs(vcpu) (&vcpu->arch.cpu_info->guest_cpu_user_regs)
 
 #define switch_stack_and_jump(stack, fn) do {                           \
     asm volatile (                                                      \
