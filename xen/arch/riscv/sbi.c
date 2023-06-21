@@ -68,7 +68,7 @@ void sbi_cpumask_to_hartmask(const struct cpumask *cmask,
                  struct cpumask *hmask)
 {
     u32 cpu;
-    unsigned long hart;
+    unsigned long hart = INVALID_HARTID;
 
     if (!cmask || !hmask)
         return;
