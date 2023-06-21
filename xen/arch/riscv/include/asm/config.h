@@ -99,7 +99,7 @@
 #define MAX_FDT_SIZE_     MB(4)
 #define MAX_FIXMAP_SIZE   MB(2)
 
-#define XEN_VIRT_START    (0x80200000) /* (_AC(-1, UL) + 1 - GB(1)) */
+#define XEN_VIRT_START    (0xFFFFFFFFC0000000) /* (_AC(-1, UL) + 1 - GB(1)) */
 
 #define FDT_VIRT_START          (XEN_VIRT_START + MAX_XEN_SIZE)
 
