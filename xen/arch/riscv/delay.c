@@ -1,8 +1,8 @@
-#include <xen/bug.h>
+#include <xen/lib.h>
 
 void udelay(unsigned long usecs)
 {
-    assert_failed("need to be implemented");
+    printk("%s: need to be implemented\n", __func__);
 }
 EXPORT_SYMBOL(udelay);
 
