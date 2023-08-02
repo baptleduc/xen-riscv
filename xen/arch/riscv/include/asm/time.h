@@ -4,8 +4,10 @@
 #ifndef _ASM_RISCV_TIMEX_H
 #define _ASM_RISCV_TIMEX_H
 
+#include <asm/csr.h>
 #include <asm/processor.h>
 #include <xen/lib.h>
+#include <xen/time.h>
 
 #define DT_MATCH_TIMER                      \
     DT_MATCH_COMPATIBLE("sifive,clint0"), \
@@ -23,16 +25,10 @@ static inline uint64_t ns_to_ticks(s_time_t ns)
     return muldiv64(ns, 1000 * cpu_khz, SECONDS(1));
 }
 
-static inline cycles_t get_cycles_inline(void)
+static inline cycles_t get_cycles(void)
 {
-	cycles_t n;
-
-	__asm__ __volatile__ (
-		"rdtime %0"
-		: "=r" (n));
-	return n;
+	return csr_read(CSR_TIME);
 }
-#define get_cycles get_cycles_inline
 
 extern void force_update_vcpu_system_time(struct vcpu *v);
 
