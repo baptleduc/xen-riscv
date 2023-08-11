@@ -2,6 +2,8 @@
  * Kernel image loading.
  *
  * Copyright (C) 2011 Citrix Systems, Inc.
+ * (c) 2023 Microchip Technology Inc.
+ *
  */
 #include <xen/errno.h>
 #include <xen/init.h>
@@ -88,32 +90,13 @@ static void __init place_modules(struct kernel_info *info,
                                  paddr_t kernbase, paddr_t kernend)
 {
     const paddr_t modsize = fdt_totalsize(info->fdt);
-    const paddr_t rambase = info->mem.bank[0].start;
     const paddr_t ramsize = info->mem.bank[0].size;
-    const paddr_t ramend = rambase + ramsize;
     const paddr_t dtb_len = fdt_totalsize(info->fdt);
     const paddr_t kernsize = ROUNDUP(kernend, MB(2)) - kernbase;
-    const paddr_t ram128mb = rambase + MB(128);
-
-    paddr_t modbase;
 
     if ( modsize + kernsize > ramsize )
         panic("Not enough memory in the first bank for the kernel+dtb+initrd\n");
-
-    if ( ramend >= ram128mb + modsize && kernend < ram128mb )
-        modbase = ram128mb;
-    else if ( ramend - modsize > ROUNDUP(kernend, MB(2)) )
-        modbase = ramend - modsize;
-    else if ( kernbase - rambase > modsize )
-        modbase = kernbase - modsize;
-    else
-    {
-        panic("Unable to find suitable location for dtb+initrd\n");
-        return;
-    }
-
-    info->dtb_paddr = modbase;
-
+    info->dtb_paddr = ROUNDUP(kernend, MB(2));
     info->initrd_paddr = info->dtb_paddr + dtb_len;
 }
 

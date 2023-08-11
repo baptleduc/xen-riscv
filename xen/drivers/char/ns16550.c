@@ -1827,8 +1827,12 @@ static int __init ns16550_uart_dt_init(struct dt_device_node *dev,
 
     /* Register with generic serial driver. */
     serial_register_uart(uart - ns16550_com, &ns16550_driver, uart);
-
+#ifdef MCHP_HWEMU 
+    /* TO REMOVE: it is for a test with hardware emulated platform */
+    // dt_device_set_used_by(dev, DOMID_XEN);
+#else
     dt_device_set_used_by(dev, DOMID_XEN);
+#endif
 
     return 0;
 }

@@ -145,10 +145,10 @@ static void __init setup_initial_mapping(struct mmu_desc *mmu_desc,
                 if ( is_kernel_text(addr) ||
                      is_kernel_inittext(addr) )
                         permissions =
-                            PTE_EXECUTABLE | PTE_READABLE | PTE_VALID;
+                            PTE_EXECUTABLE | PTE_READABLE | PTE_VALID | PTE_ACCESSED;
 
                 if ( is_kernel_rodata(addr) )
-                    permissions = PTE_READABLE | PTE_VALID;
+                    permissions = PTE_READABLE | PTE_VALID | PTE_ACCESSED;
 
                 pte_to_be_written = paddr_to_pte(paddr, permissions);
 
@@ -176,8 +176,7 @@ static bool __init check_pgtbl_mode_support(struct mmu_desc *mmu_desc,
     bool is_mode_supported = false;
     unsigned int index;
     unsigned int page_table_level = (mmu_desc->num_levels - 1);
-    unsigned level_map_mask = XEN_PT_LEVEL_MAP_MASK(page_table_level);
-
+    unsigned long level_map_mask = XEN_PT_LEVEL_MAP_MASK(page_table_level);
     unsigned long aligned_load_start = load_start & level_map_mask;
     unsigned long aligned_page_size = XEN_PT_LEVEL_SIZE(page_table_level);
     unsigned long xen_size = (unsigned long)(_end - start);
@@ -194,7 +193,6 @@ static bool __init check_pgtbl_mode_support(struct mmu_desc *mmu_desc,
     index = pt_index(page_table_level, aligned_load_start);
     stage1_pgtbl_root[index] = paddr_to_pte(aligned_load_start,
                                             PTE_LEAF_DEFAULT | PTE_EXECUTABLE);
-
     sfence_vma();
     csr_write(CSR_SATP,
               PFN_DOWN((unsigned long)stage1_pgtbl_root) |

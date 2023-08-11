@@ -7,6 +7,7 @@
 
 #include <asm/p2m.h>
 #include <asm/vsbi_uart.h>
+#include <asm/gic.h>
 
 #include <public/hvm/params.h>
 
@@ -86,7 +87,7 @@ struct arch_vcpu
 
     struct cpu_info *cpu_info;
     void *stack;
-    struct vplic *vplic;
+    struct vgic *vgic;
     struct vtimer vtimer;
     bool vtimer_initialized;
 
@@ -104,6 +105,8 @@ struct arch_vcpu
     register_t htval;
     register_t htinst;
     register_t hgatp;
+    register_t hstateen0;
+
 #ifdef CONFIG_32BIT
     register_t henvcfgh;
     register_t htimedeltah;

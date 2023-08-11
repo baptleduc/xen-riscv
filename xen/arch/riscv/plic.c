@@ -13,10 +13,11 @@ void __init plic_init_secondary_cpu(void)
     printk("need to be implemented\n");
 }
 
-static void __init plic_dt_preinit(void)
+static int __init plic_dt_preinit(void)
 {
     int rc = -ENODEV;
     struct dt_device_node *node;
+    uint8_t num_plics = 0;
 
     dt_for_each_device_node( dt_host, node )
     {
@@ -36,6 +37,12 @@ static void __init plic_dt_preinit(void)
 
     dt_interrupt_controller = node;
     dt_device_set_used_by(node, DOMID_XEN);
+
+    if ( !num_plics ) {
+        return -ENODEV;
+    }
+
+    return 0;
 }
 
 void __init plic_preinit(void)

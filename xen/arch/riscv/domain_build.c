@@ -505,6 +505,16 @@ static int __init write_properties(struct domain *d, struct kernel_info *kinfo,
                  dt_property_name_is_equal(prop, "linux,uefi-mmap-desc-ver"))
                 continue;
 
+#ifdef MCHP_HWEMU
+            /* TO REMOVE: ugly patch until we get the passthrough working */
+            if(dt_property_name_is_equal(prop, "stdout-path")) {
+                const char * str="/serial@10416a000@19200";
+                 res = fdt_property(kinfo->fdt, "stdout-path", str, strlen(str));
+                if ( res )
+                    return res;
+            }
+#endif
+
             if ( dt_property_name_is_equal(prop, "xen,dom0-bootargs") )
             {
                 had_dom0_bootargs = 1;
@@ -620,11 +630,20 @@ static int __init handle_device(struct domain *d, struct dt_device_node *dev,
     return 0;
 }
 
-static int __init make_plic_node(const struct kernel_info *kinfo)
+static int __init make_gic_node(const struct domain *d, void *fdt,
+                                const struct dt_device_node *node)
 {
-    printk("%s: need to be implemented\n", __func__);
+    /*
+     * Xen currently supports only a single GIC. Discard any secondary
+     * GIC entries.
+     */
+    if ( node != dt_interrupt_controller )
+    {
+        dt_dprintk("  Skipping (secondary GIC)\n");
+        return 0;
+    }
 
-    return 0;
+    return  gic_make_hwdom_dt_node(d, node, fdt);
 }
 
 static int __init make_timer_node(const struct kernel_info *kinfo)
@@ -662,7 +681,6 @@ static int __init make_cpus_node(const struct domain *d, void *fdt)
         return -ENOENT;
     }
 
-    
     frequency_valid = dt_property_read_u32(cpus, "timebase-frequency",
                                            &timebase_frequency);
 
@@ -713,10 +731,20 @@ static int __init make_cpus_node(const struct domain *d, void *fdt)
 
     for ( cpu = 0; cpu < d->max_vcpus; cpu++ )
     {
-        char buf[13];
+        char buf[64];
+        u32 phandle = 0;
+        struct dt_device_node *cpu_ic;
         u32 reg = cpu_to_fdt32(cpu);
 
+         /* get interrupt controler phandle */
+        snprintf(buf, sizeof(buf), "/cpus/cpu@%u/interrupt-controller", cpu);
+        cpu_ic =  dt_find_node_by_path(buf);
+        if(cpu_ic) {
+            dt_property_read_u32(cpu_ic, "phandle", &phandle);
+        }
+
         snprintf(buf, sizeof(buf), "cpu@%u", cpu);
+
         res = fdt_begin_node(fdt, buf);
         if ( res )
             return res;
@@ -760,6 +788,12 @@ static int __init make_cpus_node(const struct domain *d, void *fdt)
         res = fdt_property(fdt, "interrupt-controller", NULL, 0);
         if ( res )
             return res;
+
+        if(phandle) {
+            res = fdt_property_u32(fdt, "phandle", phandle);
+            if ( res )
+                return res;
+        }
 
         /* end of interrupt-controller */
         res = fdt_end_node(fdt);
@@ -880,6 +914,7 @@ static int __init handle_node(struct domain *d, struct kernel_info *kinfo,
         DT_MATCH_COMPATIBLE("multiboot,module"),
         DT_MATCH_COMPATIBLE("syscon-poweroff"),
         DT_MATCH_COMPATIBLE("syscon-reboot"),
+        DT_MATCH_COMPATIBLE("riscv,imsics"),
         DT_MATCH_PATH("/cpus"),
         DT_MATCH_TYPE("memory"),
         { /* sentinel */ },
@@ -916,7 +951,32 @@ static int __init handle_node(struct domain *d, struct kernel_info *kinfo,
      * used_by DOMID_XEN so this check comes first.
      */
     if ( device_get_class(node) == DEVICE_GIC )
-        return make_plic_node(kinfo);
+        return make_gic_node(d, kinfo->fdt, node);
+
+#ifdef MCHP_HWEMU   
+    /* TO REMOVE: uses by hardware emulation platform 
+            (no passthrough implementation yet) */
+    if ( device_get_class(node) == DEVICE_SERIAL ) {
+        if (!dt_get_property(node, "dom0-uart", NULL)) {
+            dt_device_set_used_by(node, DOMID_XEN);
+        }
+        else {
+            const __be32 *regs;
+            uint64_t size, paddr = 0;
+            mfn_t m;
+            regs = dt_get_property(node, "reg", NULL);
+            dt_get_range(&regs, node, &paddr, &size);
+            if (!paddr) {
+                printk(XENLOG_ERR "%s: UART DOM0 failed\n", node->full_name);
+                return -EINVAL;
+            }
+            m.mfn = paddr >> 12;
+            res = guest_physmap_add_entry(d, _gfn(mfn_x(m)), m, get_order_from_bytes(size), p2mt);
+            if ( res )
+                panic("Failed map pages to UART: %d\n", res);
+        }
+    }
+#endif
 
     if ( dt_match_node(timer_matches, node) )
         return make_timer_node(kinfo);
@@ -1186,8 +1246,16 @@ static int __init construct_dom0(struct domain *d)
 
     if ( dom0_mem <= 0 )
     {
+#ifdef MCHP_HWEMU
+        /* TO REMOVE: Even if I can give this paramters to xen, it will not possible with
+         * the hardware emulation platform. Ugly tempporary fix
+         */
+        warning_add("PLEASE SPECIFY dom0_mem PARAMETER - USING 16M FOR NOW\n");
+        dom0_mem = MB(16);
+#else
         warning_add("PLEASE SPECIFY dom0_mem PARAMETER - USING 512M FOR NOW\n");
         dom0_mem = MB(512);
+#endif
     }
 
     d->max_pages = dom0_mem >> PAGE_SHIFT;

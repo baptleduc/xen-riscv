@@ -96,7 +96,7 @@ static struct page_info *p2m_get_clean_page(struct domain *d)
 {
     struct page_info *page;
 
-    page = alloc_domheap_pages(NULL, 1, 0);
+    page = alloc_domheap_pages(NULL, 2, 0);
     if ( page == NULL )
         return NULL;
 
@@ -107,7 +107,6 @@ static struct page_info *p2m_get_clean_page(struct domain *d)
 
 static struct page_info *p2m_allocate_root(struct domain *d)
 {
-    /* TODO: this must actually be 16KB aligned (not just 4K) */
     return p2m_get_clean_page(d);
 }
 
@@ -225,8 +224,8 @@ int guest_physmap_add_entry(struct domain *d,
     {
         paddr_t guest_addr = guest_start + (i * PAGE_SIZE);
         paddr_t supervisor_addr = mfn_to_maddr(mfn) + (i * PAGE_SIZE);
-        pt_update(root, guest_addr, supervisor_addr, false,
-                  d, PTE_READABLE | PTE_WRITABLE | PTE_EXECUTABLE | PTE_USER);
+        pt_update(root, guest_addr, supervisor_addr, false, d,
+            PTE_READABLE | PTE_WRITABLE | PTE_EXECUTABLE |  PTE_USER | PTE_DIRTY | PTE_ACCESSED);
 
         /* Remove this after pt_update/pt_walk stand the test of time */
         BUG_ON(pt_walk(root, guest_addr, false) != supervisor_addr);

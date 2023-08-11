@@ -1,10 +1,10 @@
-#include <xen/bug.h>
-#include <xen/errno.h>
-#include <xen/setup.h>
-#include <xen/sched.h>
-#include <xen/xmalloc.h>
-#include <asm/vplic.h>
 
+#include <xen/types.h>
+#include <xen/sched.h>
+
+#include <asm/vplic.h>
+#include <asm/setup.h>
+#include <asm/processor.h>
 
 #define PLIC_ENABLE_BASE 0x002000
 #define PLIC_ENABLE_END  0x1FFFFC
@@ -16,36 +16,15 @@
  */
 #define PLIC_ENABLE_BITS_PER_CONTEXT 0x80
 
-struct vplic *vplic_alloc(void)
+static bool is_plic_access(struct vcpu *vcpu, unsigned long addr)
 {
-    struct vplic *p;
-    
-    p = xzalloc(struct vplic);
-
-    if ( !p )
-        return NULL;
-
-    p->base = PLIC_BASE;
-    p->num_contexts = NR_VCPUS * 2;
-
-    if ( p->num_contexts > MAX_CONTEXTS )
-        goto err;
-
-    p->contexts = xzalloc_array(struct context, p->num_contexts);
-
-    if ( !p->contexts )
-        goto err;
-
-    return p;
-
-err:
-    xfree(p);
-    return NULL;
+    return PLIC_BASE < addr && addr < PLIC_END;
 }
 
-int vplic_emulate_load(struct vcpu *vcpu, unsigned long addr, void *out, int out_len)
+static int vplic_emulate_load(struct vcpu *vcpu, unsigned long addr, uint32_t *out)
 {
-    struct vplic *vplic = vcpu->arch.vplic;
+    /* TODO: rewrite the load function */
+    /* struct vplic *vplic = to_plic(vcpu->arch.vgic);
     struct context *ctx;
     unsigned context_num;
     unsigned long offset;
@@ -53,7 +32,7 @@ int vplic_emulate_load(struct vcpu *vcpu, unsigned long addr, void *out, int out
 
     BUG_ON( !out );
 
-    offset = addr - vplic->base;
+    offset = addr - vplic->addr;
 
     if ( PLIC_ENABLE_BASE <= offset && offset < PLIC_ENABLE_END )
     {
@@ -78,7 +57,45 @@ int vplic_emulate_load(struct vcpu *vcpu, unsigned long addr, void *out, int out
     {
         printk("vplic emulator doesn't support access to addr @ 0x%02lx yet\n", addr);
         return -EOPNOTSUPP;
-    }
+    } */
 
+    printk("vplic emulator doesn't support access to addr @ 0x%02lx yet\n", addr);
+     return -EOPNOTSUPP;
+}
+
+static int vplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t in)
+{
+    printk("TODO: emulate_store()\n");
     return 0;
+}
+
+struct vplic *vplic_alloc(struct vcpu *vcpu)
+{
+    struct vplic *p;
+    
+    p = xzalloc(struct vplic);
+
+    if ( !p )
+        return NULL;
+
+    p->base.emulate_load = vplic_emulate_load;
+    p->base.emulate_store = vplic_emulate_store;
+    p->base.is_access = is_plic_access;
+
+    p->addr = PLIC_BASE;
+    p->num_contexts = NR_VCPUS * 2;
+
+    if ( p->num_contexts > MAX_CONTEXTS )
+        goto err;
+
+    p->contexts = xzalloc_array(struct context, p->num_contexts);
+
+    if ( !p->contexts )
+        goto err;
+
+    return p;
+
+err:
+    xfree(p);
+    return NULL;
 }

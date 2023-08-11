@@ -1,0 +1,96 @@
+/*
+ * xen/arch/riscv/gic.h
+ *
+ * Generic Interrupt Controler
+ *
+ * (c) 2023 Microchip Technology Inc.
+ *
+ */
+
+#ifndef __ASM_RISCV_GIC_H__
+#define __ASM_RISCV_GIC_H__
+
+#include <xen/irq.h>
+#include <xen/init.h>
+
+enum gic_version {
+    GIC_INVALID = 0,    /* the default until explicitly set up */
+    GIC_PLIC,
+    GIC_APLIC,
+};
+
+struct gic_info {
+    /* GIC version */
+    enum gic_version hw_version;
+    /* Number of GIC lines supported */
+    unsigned int nr_lines;
+    /* Pointer to the device tree node representing the interrupt controller */
+    const struct dt_device_node *node;
+    /* private data pointer of the interrupt controller */
+    void *private;
+};
+
+struct gic_hw_operations {
+    /* Hold GIC HW information */
+    const struct gic_info *info;
+    /* Initialize the GIC and the boot CPU */
+    int (*init)(void);
+    /* Save GIC registers */
+    void (*save_state)(struct vcpu *);
+    /* Restore GIC registers */
+    void (*restore_state)(const struct vcpu *);
+    /* Dump GIC LR register information */
+    void (*dump_state)(const struct vcpu *);
+
+    /* hw_irq_controller to enable/disable/eoi host irq */
+    hw_irq_controller *gic_host_irq_type;
+
+    /* hw_irq_controller to enable/disable/eoi guest irq */
+    hw_irq_controller *gic_guest_irq_type;
+
+    /* End of Interrupt */
+    void (*eoi_irq)(struct irq_desc *irqd);
+    /* Deactivate/reduce priority of irq */
+    void (*deactivate_irq)(struct irq_desc *irqd);
+    /* Read IRQ id and Ack */
+    unsigned int (*read_irq)(void);
+    /* Force the active state of an IRQ by accessing the distributor */
+    void (*set_active_state)(struct irq_desc *irqd, bool state);
+    /* Force the pending state of an IRQ by accessing the distributor */
+    void (*set_pending_state)(struct irq_desc *irqd, bool state);
+    /* Set IRQ type */
+    void (*set_irq_type)(struct irq_desc *desc, unsigned int type);
+    /* Set IRQ priority */
+    void (*set_irq_priority)(struct irq_desc *desc, unsigned int priority);
+    /* Disable CPU physical and virtual interfaces */
+    void (*disable_interface)(void);
+    /* Query the pending state of an interrupt at the distributor level. */
+    bool (*read_pending_state)(struct irq_desc *irqd);
+    /* Secondary CPU init */
+    int (*secondary_init)(void);
+    /* Create GIC node for domain */
+    int (*make_dom_dt_node)(const struct domain *d,
+                              const struct dt_device_node *gic, void *fdt);
+    /* Map extra GIC MMIO, irqs and other hw stuffs to the hardware domain. */
+    int (*map_hwdom_extra_mappings)(struct domain *d);
+    /* Deny access to GIC regions */
+    int (*iomem_deny_access)(struct domain *d);
+};
+
+struct vgic {
+    const struct gic_info *info;
+    int (*emulate_load)(struct vcpu *vcpu, unsigned long addr, uint32_t *out);
+    int (*emulate_store)(struct vcpu *vcpu, unsigned long addr, uint32_t in);
+    bool (*is_access)(struct vcpu *vcpu, unsigned long address);
+};
+
+void __init gic_preinit(void);
+void __init gic_init(void);
+void gic_ops_register(const struct gic_hw_operations *ops);
+int gic_make_hwdom_dt_node(const struct domain *d,
+                           const struct dt_device_node *gic,
+                           void *fdt);
+struct vgic* gic_alloc_vgic(struct vcpu *vcpu);
+void gic_free_vgic(struct vgic *v);
+
+#endif
