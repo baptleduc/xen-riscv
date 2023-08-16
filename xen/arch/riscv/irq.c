@@ -43,7 +43,11 @@ void smp_send_state_dump(unsigned int cpu)
 
 void arch_move_irqs(struct vcpu *v)
 {
-    assert_failed("need to be implemented");
+    /*
+     * TODO: there is no interrupt support in RISC-V for time being so
+     *       we can only print a message instead of assert
+     */
+    printk("%s: need to be implemented", __func__);
 }
 
 int setup_irq(unsigned int irq, unsigned int irqflags, struct irqaction *new)

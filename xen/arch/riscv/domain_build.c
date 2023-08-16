@@ -1224,6 +1224,8 @@ static int __init construct_domain(struct domain *d, struct kernel_info *kinfo)
         }
     }
 
+    domain_update_node_affinity(d); 
+
     v->is_initialised = 1;
     clear_bit(_VPF_down, &v->pause_flags);
     return 0;

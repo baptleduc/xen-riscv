@@ -12,16 +12,16 @@ void arch_flush_tlb_mask(const cpumask_t *mask)
     assert_failed("need to be implemented");
 }
 
+/*
+ * The utilization of the printk() function within this function has
+ * the potential to result in a deadlock.
+ */
 void smp_send_event_check_mask(const cpumask_t *mask)
 {
-    WARN();
-    printk("%s: smp not supported yet\n", __func__);
 }
 
 void smp_send_call_function_mask(const cpumask_t *mask)
 {
-    WARN();
-    printk("%s: smp not supported yet\n", __func__);
 }
 
 /*

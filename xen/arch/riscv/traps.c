@@ -11,11 +11,16 @@
 #include <xen/lib.h>
 #include <xen/sched.h>
 #include <xen/softirq.h>
+#include <xen/sched.h>
+#include <xen/softirq.h>
 
 #include <asm/csr.h>
 #include <asm/early_printk.h>
 #include <asm/guest_access.h>
+#include <asm/guest_access.h>
 #include <asm/processor.h>
+#include <asm/sbi.h>
+#include <asm/setup.h>
 #include <asm/sbi.h>
 #include <asm/setup.h>
 #include <asm/traps.h>
@@ -24,6 +29,11 @@
 
 #define cast_to_bug_frame(addr) \
     (const struct bug_frame *)(addr)
+
+#define print_csr(_csr) \
+    do {    \
+        printk("\t" #_csr ": 0x%02lx\n", csr_read(_csr)); \
+    } while ( 0 )
 
 #define print_csr(_csr) \
     do {    \
@@ -123,9 +133,15 @@ static const char *decode_cause(unsigned long cause)
 // static void do_unexpected_trap(const struct cpu_user_regs *regs)
 // {
 //     unsigned long cause = csr_read(CSR_SCAUSE);
+// static void do_unexpected_trap(const struct cpu_user_regs *regs)
+// {
+//     unsigned long cause = csr_read(CSR_SCAUSE);
 
 //     printk("Unhandled exception: %s\n", decode_cause(cause));
+//     printk("Unhandled exception: %s\n", decode_cause(cause));
 
+//     die();
+// }
 //     die();
 // }
 
@@ -780,6 +796,13 @@ void do_trap(struct cpu_user_regs *cpu_regs)
     else
     {
         uint32_t instr = read_instr(pc);
+    unsigned long cause = csr_read(CSR_SCAUSE);
+
+    if ( trap_from_guest )
+        enter_hypervisor_from_guest();
+    else
+    {
+        uint32_t instr = read_instr(pc);
 
         if ( is_valid_bugaddr(instr) )
         {
@@ -841,7 +864,70 @@ void vcpu_show_execution_state(struct vcpu *v)
 {
     assert_failed("need to be implented");
 }
+        if ( is_valid_bugaddr(instr) )
+        {
+            if ( !do_bug_frame(cpu_regs, pc) )
+            {
+                cpu_regs->sepc += GET_INSN_LENGTH(instr);
+                return;
+            }
+        }
+    }
 
+    if ( cause & CAUSE_IRQ_FLAG )
+    {
+        /* Handle interrupt */
+        unsigned long icause = cause & ~CAUSE_IRQ_FLAG;
+        switch ( icause )
+        {
+        case IRQ_S_TIMER:
+            timer_interrupt(cause, cpu_regs);
+            break;
+        default:
+            dump_csrs(cause);
+            break;
+        }
+    } else {
+        switch ( cause )
+        {
+        case CAUSE_VIRTUAL_SUPERVISOR_ECALL:
+            handle_guest_sbi(cpu_regs);
+            break;
+        case CAUSE_LOAD_GUEST_PAGE_FAULT:
+        case CAUSE_STORE_GUEST_PAGE_FAULT:
+            handle_guest_page_fault(cause, cpu_regs);
+            break;
+        default:
+            dump_csrs(cause);
+            break;
+        }
+    }
+
+    if ( trap_from_guest )
+        leave_hypervisor_to_guest();
+    else
+        stay_in_hypervisor();
+}
+
+enum mc_disposition arch_do_multicall_call(struct mc_state *state)
+{
+    assert_failed("need to be implented");
+    return mc_continue;
+}
+
+void arch_hypercall_tasklet_result(struct vcpu *v, long res)
+{
+    assert_failed("need to be implented");
+}
+
+void vcpu_show_execution_state(struct vcpu *v)
+{
+    assert_failed("need to be implented");
+}
+
+unsigned long __trap_from_guest(void)
+{
+    return tp->stack_cpu_regs == &tp->guest_cpu_info->guest_cpu_user_regs;
 unsigned long __trap_from_guest(void)
 {
     return tp->stack_cpu_regs == &tp->guest_cpu_info->guest_cpu_user_regs;

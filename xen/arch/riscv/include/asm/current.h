@@ -22,6 +22,11 @@ struct cpu_info {
     struct cpu_user_regs guest_cpu_user_regs;
 };
 
+/*
+ * TODO: should be reworked! instead of using stack for cpu_info purposes
+ *       tp register would be more proper way to implement get cpu info
+ *       in RISC-V.
+ */
 static inline struct cpu_info *get_cpu_info(void)
 {
 #ifdef __clang__
@@ -38,14 +43,6 @@ static inline struct cpu_info *get_cpu_info(void)
 
 #define guest_cpu_user_regs() (&get_cpu_info()->guest_cpu_user_regs)
 #define guest_regs(vcpu) (&vcpu->arch.cpu_info->guest_cpu_user_regs)
-
-#define switch_stack_and_jump(stack, fn) do {                           \
-    asm volatile (                                                      \
-            "mv sp, %0 \n"                                              \
-            "j " #fn :: "r" (stack) :                                   \
-    );                                                                  \
-    unreachable();                                                      \
-} while ( false )
 
 #define reset_stack_and_jump(fn) switch_stack_and_jump(get_cpu_info(), fn)
 

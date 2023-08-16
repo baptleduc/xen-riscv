@@ -1,4 +1,5 @@
 #include <asm/asm.h>
+#include <asm/asm-offsets.h>
 #include <asm/riscv_encoding.h>
 
 /*
@@ -47,6 +48,7 @@ ENTRY(start)
         add     t3, t3, __SIZEOF_POINTER__
         bltu    t3, t4, .L_clear_bss
 
+        la      t0, cpu0_boot_stack
         jal     reset_stack
 
         /*
@@ -73,6 +75,7 @@ ENTRY(start)
          * recalculated after jump from 1:1 mapping world as 1:1 mapping
          * will be removed soon in start_xen().
          */
+        la      t0, cpu0_boot_stack
         jal     reset_stack
 
         /* restore bootcpu_id and dtb address */
@@ -84,8 +87,8 @@ ENTRY(start)
         .section .text, "ax", %progbits
 
 ENTRY(reset_stack)
-        la      sp, cpu0_boot_stack
-        li      t0, STACK_SIZE
+        mv      sp, t0
+        li      t0, STACK_SIZE - CPU_INFO_SIZE
         add     sp, sp, t0
 
         ret
@@ -105,8 +108,8 @@ ENTRY(secondary_start_sbi)
         li      t0, SSTATUS_FS
         csrc    CSR_SSTATUS, t0
 
-        li      t0, STACK_SIZE
-        add     sp, a1, t0
+        mv      t0, a1
+        jal     reset_stack
 
         /*
          * Save hart id and private data passed by boot cpu as they can be
@@ -125,7 +128,8 @@ ENTRY(secondary_start_sbi)
          * case of linker address != load address ) so it should be updated
          * taking into account phys offset.
          */
-        sub     sp, a1, t1
+        mv      t0, s1
+        jal     reset_stack
 
         /* restore hart id and private data passed by boot cpu */
         mv      a0, s0

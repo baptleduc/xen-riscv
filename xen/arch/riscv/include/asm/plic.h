@@ -1,5 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-
 /*
  * RISC-V Platform-Level Interrupt Controller support
  */

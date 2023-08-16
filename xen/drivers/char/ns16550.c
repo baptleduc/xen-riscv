@@ -1777,6 +1777,9 @@ static int __init ns16550_uart_dt_init(struct dt_device_node *dev,
 
     ns16550_init_common(uart);
 
+    if ( strstr(opt_com1, "poll") )
+        uart->intr_works = polling;
+
     uart->baud      = BAUD_AUTO;
     uart->data_bits = 8;
     uart->parity    = UART_PARITY_NONE;
@@ -1813,7 +1816,8 @@ static int __init ns16550_uart_dt_init(struct dt_device_node *dev,
         printk("there is no interrupt property, polling will be used\n");
         uart->intr_works = polling;
     }
-    uart->irq = res;
+    else
+        uart->irq = res;
 
     uart->dw_usr_bsy = dt_device_is_compatible(dev, "snps,dw-apb-uart");
 

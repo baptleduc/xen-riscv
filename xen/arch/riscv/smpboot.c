@@ -256,8 +256,6 @@ void __init smp_setup_processor_id(unsigned long boot_cpu_hartid)
  */
 void __init smp_callin(unsigned int cpuid)
 {
-    early_printk(__func__);
-
     asm volatile ("mv tp, %0" : : "r"((unsigned long)&pcpu_info[cpuid]));
 
     set_processor_id(cpuid);
@@ -291,6 +289,10 @@ void __init smp_callin(unsigned int cpuid)
     init_timer_interrupt();
 
     printk(XENLOG_DEBUG "CPU %u booted.\n", smp_processor_id());
+
+    /* Enable floating point and other extensions for guest. */
+    csr_clear(CSR_SSTATUS, SSTATUS_FS | SSTATUS_XS);
+    csr_set(CSR_SSTATUS, SSTATUS_FS_INITIAL | SSTATUS_XS_INITIAL);
 
     startup_cpu_idle_loop();
 }
