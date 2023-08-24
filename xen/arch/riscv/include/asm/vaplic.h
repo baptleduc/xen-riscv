@@ -10,13 +10,25 @@
 #ifndef __ASM_RISCV_VAPLIC_H__
 #define __ASM_RISCV_VAPLIC_H__
 
+#include <asm/aplic.h>
 #include <asm/gic.h>
+#include <xen/types.h>
 
 #define to_vaplic(v) container_of(v, struct vaplic, base)
 
+
+struct vaplic_regs {
+    uint32_t domaincfg;
+    uint32_t smsiaddrcfg;
+    uint32_t smsiaddrcfgh;
+};
+
+
 struct vaplic {
-    unsigned int guest_file;
     struct vgic base;
+    struct vaplic_regs regs;
+    unsigned int guest_file;
+    uint32_t *auth_irq_bmp;
 };
 
 struct vaplic* vaplic_alloc(struct vcpu *vcpu);

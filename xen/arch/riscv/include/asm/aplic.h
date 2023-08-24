@@ -18,6 +18,7 @@
 
 #define APLIC_MAX_IDC           BIT(14, UL)
 #define APLIC_MAX_SOURCE        1024
+#define APLIC_BMP_SOURCE        (APLIC_MAX_SOURCE / sizeof(uint32_t))
 #define APLIC_REG_OFFSET_MASK   0x3FFF
 
 #define APLIC_DOMAINCFG			0x0000
@@ -85,15 +86,19 @@
 #define APLIC_IRQBITS_PER_REG       32
 
 #define APLIC_SETIP_BASE            0x1c00
+#define APLIC_SETIP_LAST            0x1c7c
 #define APLIC_SETIPNUM              0x1cdc
 
 #define APLIC_CLRIP_BASE            0x1d00
+#define APLIC_CLRIP_LAST            0x1d7c
 #define APLIC_CLRIPNUM              0x1ddc
 
 #define APLIC_SETIE_BASE            0x1e00
+#define APLIC_SETIE_LAST             0x1e7c
 #define APLIC_SETIENUM              0x1edc
 
 #define APLIC_CLRIE_BASE            0x1f00
+#define APLIC_CLRIE_LAST            0x1f7c
 #define APLIC_CLRIENUM              0x1fdc
 
 #define APLIC_SETIPNUM_LE           0x2000

@@ -152,6 +152,9 @@ int arch_domain_create(struct domain *d,
 {
     int rc = 0;
 
+    d->arch.gic_phandle = 0;
+    d->arch.gic_cell = 0;
+
     if ( is_idle_domain(d) )
         return 0;
 

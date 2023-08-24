@@ -10,10 +10,14 @@
 #include <xen/setup.h>
 #include <xen/sizes.h>
 #include <xen/warning.h>
+#include <xen/iocap.h>
+#include <xen/iommu.h>
 #include <xen/libfdt/libfdt.h>
+#include <xen/device_tree.h>
 
 #include <asm/kernel.h>
 #include <asm/vsbi_uart.h>
+#include <asm/p2m.h>
 
 static unsigned int __initdata opt_dom0_max_vcpus;
 integer_param("dom0_max_vcpus", opt_dom0_max_vcpus);
@@ -505,7 +509,8 @@ static int __init write_properties(struct domain *d, struct kernel_info *kinfo,
                  dt_property_name_is_equal(prop, "linux,uefi-mmap-desc-ver"))
                 continue;
 
-#ifdef MCHP_HWEMU
+// #ifdef MCHP_HWEMU
+#if 0
             /* TO REMOVE: ugly patch until we get the passthrough working */
             if(dt_property_name_is_equal(prop, "stdout-path")) {
                 const char * str="/serial@10416a000@19200";
@@ -617,6 +622,62 @@ void __init evtchn_allocate(struct domain *d)
 
     printk("%s: need to be implemented\n", __func__);
 }
+
+// /*
+//  * handle_device_interrupts retrieves the interrupts configuration from
+//  * a device tree node and maps those interrupts to the target domain.
+//  *
+//  * Returns:
+//  *   < 0 error
+//  *   0   success
+//  */
+// static int __init handle_device_interrupts(struct domain *d,
+//                                            struct dt_device_node *dev,
+//                                            bool need_mapping)
+// {
+//     unsigned int i, nirq;
+//     int res;
+//     struct dt_raw_irq rirq;
+
+//     nirq = dt_number_of_irq(dev);
+
+//     /* Give permission and map IRQs */
+//     for ( i = 0; i < nirq; i++ )
+//     {
+//         res = dt_device_get_raw_irq(dev, i, &rirq);
+//         if ( res )
+//         {
+//             printk(XENLOG_ERR "Unable to retrieve irq %u for %s\n",
+//                    i, dt_node_full_name(dev));
+//             return res;
+//         }
+
+//         /*
+//          * Don't map IRQ that have no physical meaning
+//          * ie: IRQ whose controller is not the GIC
+//          */
+//         if ( rirq.controller != dt_interrupt_controller )
+//         {
+//             dt_dprintk("irq %u not connected to primary controller. Connected to %s\n",
+//                       i, dt_node_full_name(rirq.controller));
+//             continue;
+//         }
+
+//         res = platform_get_irq(dev, i);
+//         if ( res < 0 )
+//         {
+//             printk(XENLOG_ERR "Unable to get irq %u for %s\n",
+//                    i, dt_node_full_name(dev));
+//             return res;
+//         }
+
+//         // res = map_irq_to_domain(d, res, need_mapping, dt_node_name(dev));
+//         // if ( res )
+//         //     return res;
+//     }
+
+//     return 0;
+// }
 
 static int __init handle_device(struct domain *d, struct dt_device_node *dev,
                                 p2m_type_t p2mt)
@@ -953,7 +1014,8 @@ static int __init handle_node(struct domain *d, struct kernel_info *kinfo,
     if ( device_get_class(node) == DEVICE_GIC )
         return make_gic_node(d, kinfo->fdt, node);
 
-#ifdef MCHP_HWEMU   
+// #ifdef MCHP_HWEMU  
+#if 0
     /* TO REMOVE: uses by hardware emulation platform 
             (no passthrough implementation yet) */
     if ( device_get_class(node) == DEVICE_SERIAL ) {
@@ -1424,18 +1486,325 @@ int __init make_chosen_node(const struct kernel_info *kinfo)
     return res;
 }
 
+static int __init check_partial_fdt(void *pfdt, size_t size)
+{
+    int res;
+
+    if ( fdt_magic(pfdt) != FDT_MAGIC )
+    {
+        dprintk(XENLOG_ERR, "Partial FDT is not a valid Flat Device Tree");
+        return -EINVAL;
+    }
+
+    res = fdt_check_header(pfdt);
+    if ( res )
+    {
+        dprintk(XENLOG_ERR, "Failed to check the partial FDT (%d)", res);
+        return -EINVAL;
+    }
+
+    if ( fdt_totalsize(pfdt) > size )
+    {
+        dprintk(XENLOG_ERR, "Partial FDT totalsize is too big");
+        return -EINVAL;
+    }
+
+    return 0;
+}
+
+static int __init handle_passthrough_prop(struct kernel_info *kinfo,
+                                          const struct fdt_property *xen_reg,
+                                          const struct fdt_property *xen_path,
+                                          bool xen_force,
+                                          uint32_t address_cells, uint32_t size_cells)
+{
+    const __be32 *cell;
+    unsigned int i, len;
+    // struct dt_device_node *node;
+    int res;
+    paddr_t mstart, size, gstart;
+
+    /* xen,reg specifies where to map the MMIO region */
+    cell = (const __be32 *)xen_reg->data;
+    len = fdt32_to_cpu(xen_reg->len) / ((address_cells * 2 + size_cells) *
+                                        sizeof(uint32_t));
+
+    for ( i = 0; i < len; i++ )
+    {
+        device_tree_get_reg(&cell, address_cells, size_cells,
+                            &mstart, &size);
+        gstart = dt_next_cell(address_cells, &cell);
+
+        if ( gstart & ~PAGE_MASK || mstart & ~PAGE_MASK || size & ~PAGE_MASK )
+        {
+            printk(XENLOG_ERR
+                    "DomU passthrough config has not page aligned addresses/sizes\n");
+            return -EINVAL;
+        }
+
+        res = iomem_permit_access(kinfo->d, paddr_to_pfn(mstart),
+                                  paddr_to_pfn(PAGE_ALIGN(mstart + size - 1)));
+        if ( res )
+        {
+            printk(XENLOG_ERR "Unable to permit to dom%d access to"
+                   " 0x%"PRIpaddr" - 0x%"PRIpaddr"\n",
+                   kinfo->d->domain_id,
+                   mstart & PAGE_MASK, PAGE_ALIGN(mstart + size) - 1);
+            return res;
+        }
+
+        res = guest_physmap_add_entry(
+            kinfo->d, gaddr_to_gfn(gstart),
+            maddr_to_mfn(mstart),
+            get_order_from_bytes(size),
+            p2m_mmio_direct_c);
+        if ( res < 0 )
+        {
+            printk(XENLOG_ERR
+                   "Failed to map %"PRIpaddr" to the guest at%"PRIpaddr"\n",
+                   mstart, gstart);
+            return -EFAULT;
+        }
+    }
+
+     return xen_force ? 0 : -EINVAL;
+
+    // /*
+    //  * If xen_force, we let the user assign a MMIO region with no
+    //  * associated path.
+    //  */
+    // if ( xen_path == NULL )
+    //     return xen_force ? 0 : -EINVAL;
+
+    // /*
+    //  * xen,path specifies the corresponding node in the host DT.
+    //  * Both interrupt mappings and IOMMU settings are based on it,
+    //  * as they are done based on the corresponding host DT node.
+    //  */
+    // node = dt_find_node_by_path(xen_path->data);
+    // if ( node == NULL )
+    // {
+    //     printk(XENLOG_ERR "Couldn't find node %s in host_dt!\n",
+    //            (char *)xen_path->data);
+    //     return -EINVAL;
+    // }
+
+    // res = handle_device_interrupts(kinfo->d, node, true);
+    // if ( res < 0 )
+    //     return res;
+
+    // // res = iommu_add_dt_device(node);
+    // // if ( res < 0 )
+    // //     return res;
+
+    // /* If xen_force, we allow assignment of devices without IOMMU protection. */
+    // if ( xen_force && !dt_device_is_protected(node) )
+    //     return 0;
+    // else {
+    //     panic("TODO: IOMMU is not implemented");
+    // }
+    // return iommu_assign_dt_device(kinfo->d, node);
+}
+
+static int __init handle_prop_pfdt(struct kernel_info *kinfo,
+                                   const void *pfdt, int nodeoff,
+                                   uint32_t address_cells, uint32_t size_cells,
+                                   bool scan_passthrough_prop)
+{
+    void *fdt = kinfo->fdt;
+    int propoff, nameoff, res;
+    const struct fdt_property *prop, *xen_reg = NULL, *xen_path = NULL;
+    const char *name;
+    bool found, xen_force = false;
+
+    fdt_for_each_property_offset(propoff,pfdt, nodeoff)
+    {
+        if ( !(prop = fdt_get_property_by_offset(pfdt, propoff, NULL)) )
+            return -FDT_ERR_INTERNAL;
+
+        found = false;
+        nameoff = fdt32_to_cpu(prop->nameoff);
+        name = fdt_string(pfdt, nameoff);
+
+        if ( scan_passthrough_prop )
+        {
+            if ( dt_prop_cmp("xen,reg", name) == 0 )
+            {
+                xen_reg = prop;
+                found = true;
+            }
+            else if ( dt_prop_cmp("xen,path", name) == 0 )
+            {
+                xen_path = prop;
+                found = true;
+            }
+            else if ( dt_prop_cmp("xen,force-assign-without-iommu", name) == 0 )
+            {
+                xen_force = true;
+                found = true;
+            } else if (dt_prop_cmp("interrupts-extended", name) == 0) {
+                int irq_cell = (kinfo->d->arch.gic_cell + 1); 
+                int nb_elem = fdt32_to_cpu(prop->len) / (irq_cell * sizeof(fdt32_t));
+                const fdt32_t *p = (const fdt32_t*) &prop->data[0];
+                for(int i = 0; i < nb_elem; i++) {
+                    int irq_num = fdt32_to_cpu(p[1]);
+                    // TODO : review if only suppport APLIC
+                    kinfo->d->arch.auth_irq_bmp[irq_num / 32] |= 1 << (irq_num % 32);
+                    p += irq_cell;
+                }
+            } else if (dt_prop_cmp("interrupt", name) == 0) {
+
+            }
+        }
+
+        /*
+         * Copy properties other than the ones above: xen,reg, xen,path,
+         * and xen,force-assign-without-iommu.
+         */
+        if ( !found )
+        {
+            res = fdt_property(fdt, name, prop->data, fdt32_to_cpu(prop->len));
+            if ( res )
+                return res;
+        }
+    }
+
+    /*
+     * Only handle passthrough properties if both xen,reg and xen,path
+     * are present, or if xen,force-assign-without-iommu is specified.
+     */
+    if ( xen_reg != NULL && (xen_path != NULL || xen_force) )
+    {
+        res = handle_passthrough_prop(kinfo, xen_reg, xen_path, xen_force,
+                                      address_cells, size_cells);
+        if ( res < 0 )
+        {
+            printk(XENLOG_ERR "Failed to assign device to %pd\n", kinfo->d);
+            return res;
+        }
+    }
+    else if ( (xen_path && !xen_reg) || (xen_reg && !xen_path && !xen_force) )
+    {
+        printk(XENLOG_ERR "xen,reg or xen,path missing for %pd\n",
+               kinfo->d);
+        return -EINVAL;
+    }
+
+    /* FDT_ERR_NOTFOUND => There is no more properties for this node */
+    return ( propoff != -FDT_ERR_NOTFOUND ) ? propoff : 0;
+}
+
+
+static int __init scan_pfdt_node(struct kernel_info *kinfo, const void *pfdt,
+                                 int nodeoff,
+                                 uint32_t address_cells, uint32_t size_cells,
+                                 bool scan_passthrough_prop)
+{
+    int rc = 0;
+    void *fdt = kinfo->fdt;
+    int node_next;
+
+    rc = fdt_begin_node(fdt, fdt_get_name(pfdt, nodeoff, NULL));
+    if ( rc )
+        return rc;
+
+    rc = handle_prop_pfdt(kinfo, pfdt, nodeoff, address_cells, size_cells,
+                          scan_passthrough_prop);
+    if ( rc )
+        return rc;
+
+    address_cells = device_tree_get_u32(pfdt, nodeoff, "#address-cells",
+                                        DT_ROOT_NODE_ADDR_CELLS_DEFAULT);
+    size_cells = device_tree_get_u32(pfdt, nodeoff, "#size-cells",
+                                     DT_ROOT_NODE_SIZE_CELLS_DEFAULT);
+
+    node_next = fdt_first_subnode(pfdt, nodeoff);
+    while ( node_next > 0 )
+    {
+        scan_pfdt_node(kinfo, pfdt, node_next, address_cells, size_cells,
+                       scan_passthrough_prop);
+        node_next = fdt_next_subnode(pfdt, node_next);
+    }
+
+    return fdt_end_node(fdt);
+}
+
+
 static int __init domain_handle_dtb_bootmodule(struct domain *d,
                                                struct kernel_info *kinfo)
 {
-    printk("%s isn't supported\n", __func__);
-    return -EOPNOTSUPP;
+    void *pfdt;
+    int res, node_next;
+
+    pfdt = ioremap_cache(kinfo->dtb_bootmodule->start,
+                         kinfo->dtb_bootmodule->size);
+    if ( pfdt == NULL )
+        return -EFAULT;
+
+    res = check_partial_fdt(pfdt, kinfo->dtb_bootmodule->size);
+    if ( res < 0 )
+        return res;
+
+    for ( node_next = fdt_first_subnode(pfdt, 0); 
+          node_next > 0;
+          node_next = fdt_next_subnode(pfdt, node_next) )
+    {
+        const char *name = fdt_get_name(pfdt, node_next, NULL);
+
+        if ( name == NULL )
+            continue;
+
+        /*
+         * Only scan /gic /aliases /passthrough, ignore the rest.
+         * They don't have to be parsed in order.
+         *
+         * Take the GIC phandle value from the special /gic node in the
+         * DTB fragment.
+         */
+        if ( dt_node_cmp(name, "gic") == 0 )
+        {
+            int len;
+            const fdt32_t *irq_cell;
+            irq_cell = fdt_getprop(pfdt, node_next, "#interrupt-cells", &len);
+            if (!irq_cell) {
+                printk(XENLOG_WARNING "Missing '#interrupt-cellS' field in gic node\n");
+            } else {
+                kinfo->d->arch.gic_cell = fdt32_to_cpu(*irq_cell);
+            }
+            kinfo->d->arch.gic_phandle = fdt_get_phandle(pfdt, node_next);
+            continue;
+        }
+
+        if ( dt_node_cmp(name, "aliases") == 0 )
+        {
+            res = scan_pfdt_node(kinfo, pfdt, node_next,
+                                 DT_ROOT_NODE_ADDR_CELLS_DEFAULT,
+                                 DT_ROOT_NODE_SIZE_CELLS_DEFAULT,
+                                 false);
+            if ( res )
+                return res;
+            continue;
+        }
+        if ( dt_node_cmp(name, "passthrough") == 0 )
+        {
+            res = scan_pfdt_node(kinfo, pfdt, node_next,
+                                 DT_ROOT_NODE_ADDR_CELLS_DEFAULT,
+                                 DT_ROOT_NODE_SIZE_CELLS_DEFAULT,
+                                 true);
+            if ( res )
+                return res;
+            continue;
+        }
+    }
+
+    iounmap(pfdt);
+
+    return res;
 }
 
 static int __init make_gic_domU_node(struct kernel_info *kinfo)
 {
-    printk("%s isn't supported\n", __func__);
-
-    /* TODO: need rework... */
+    gic_make_domu_dt_node(kinfo->d, kinfo->fdt);
     return 0;
 }
 
@@ -1502,7 +1871,7 @@ static int __init prepare_dtb_domU(struct domain *d, struct kernel_info *kinfo)
     /*
      * domain_handle_dtb_bootmodule has to be called before the rest of
      * the device tree is generated because it depends on the value of
-     * the field phandle_gic.
+     * the field gic_phandle.
      */
     if ( kinfo->dtb_bootmodule )
     {

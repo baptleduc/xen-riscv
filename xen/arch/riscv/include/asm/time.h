@@ -27,7 +27,13 @@ static inline uint64_t ns_to_ticks(s_time_t ns)
 
 static inline cycles_t get_cycles(void)
 {
-	return csr_read(CSR_TIME);
+    /* TODO: implement the detection of sstc extension */
+    // return csr_read(CSR_TIME);
+    uint64_t n;
+    __asm__ __volatile__ (
+        "rdtime %0"
+        : "=r" (n));
+    return n;
 }
 
 extern void force_update_vcpu_system_time(struct vcpu *v);

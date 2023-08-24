@@ -7,6 +7,13 @@
 #include <xen/percpu.h>
 #include <asm/processor.h>
 
+#define switch_stack_and_jump(stack, fn) do {               \
+    asm volatile (                                          \
+            "mv sp, %0\n"                                   \
+            "j " #fn :: "r" (stack), "X" (fn) : "memory" ); \
+    unreachable();                                          \
+} while ( false )
+
 struct vcpu;
 
 /* Which VCPU is "current" on this PCPU. */

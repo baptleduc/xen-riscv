@@ -24,21 +24,116 @@ bool vaplic_is_access(struct vcpu *vcpu, unsigned long addr) {
 int vaplic_emulate_load(struct vcpu *vcpu, unsigned long addr, uint32_t *out) {
     struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
     struct aplic_priv *priv = vaplic->base.info->private;
+    unsigned long offset = addr & APLIC_REG_OFFSET_MASK;
+
+    switch(offset) {
+        case APLIC_DOMAINCFG:
+            *out = vaplic->regs.domaincfg;
+            return 0;
+
+        case APLIC_SMSICFGADDR:
+            *out = vaplic->regs.smsiaddrcfg;
+            return 0;
+
+        case APLIC_SMSICFGADDRH:
+            *out = vaplic->regs.smsiaddrcfgh;
+            return 0;
+
+        case APLIC_SETIPNUM:
+        case APLIC_CLRIPNUM:
+        case APLIC_SETIENUM:
+            *out = 0;
+            return 0;
+
+        case APLIC_SETIP_BASE ... APLIC_SETIP_LAST:
+           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start) & 
+                    vaplic->auth_irq_bmp[offset - APLIC_SETIP_BASE];
+            break;
+
+        case APLIC_CLRIP_BASE ... APLIC_CLRIP_LAST:
+           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start) & 
+                    vaplic->auth_irq_bmp[offset - APLIC_CLRIP_BASE];
+            break;
+
+        case APLIC_SETIE_BASE ... APLIC_SETIE_LAST:
+           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start) & 
+                    vaplic->auth_irq_bmp[offset - APLIC_SETIE_BASE];
+            break;
+
+        case APLIC_CLRIE_BASE ... APLIC_CLRIE_LAST:
+           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start) & 
+                    vaplic->auth_irq_bmp[offset - APLIC_CLRIE_BASE];
+            break;
+
+        case APLIC_TARGET_BASE ... APLIC_TARGET_LAST:
+           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start) & 
+                    vaplic->auth_irq_bmp[offset - APLIC_CLRIE_BASE];
+            break;
+
+    }
     *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start);
     return 0;
 }
 
 int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value) {
+    unsigned long tmp_val;
     struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
     struct aplic_priv *priv = vaplic->base.info->private;
     unsigned long offset = addr & APLIC_REG_OFFSET_MASK;
+    unsigned long aplic_addr = addr - priv->paddr_start;
 
-    if( offset >= APLIC_TARGET_BASE && offset <= APLIC_TARGET_LAST) {
-        value &= APLIC_TARGET_EIID_MASK;
-        value |= (vaplic->guest_file << APLIC_TARGET_GUEST_IDX_SHIFT) | 
+    switch(offset) {
+        case APLIC_SETIP_BASE ... APLIC_SETIP_LAST:
+            tmp_val = APLIC_REG_GET(priv->regs, aplic_addr) & ~vaplic->auth_irq_bmp[offset - APLIC_SETIP_BASE];
+            value &= vaplic->auth_irq_bmp[offset - APLIC_SETIP_BASE];
+            value |= tmp_val;
+            break;
+
+        case APLIC_CLRIP_BASE ... APLIC_CLRIP_LAST:
+            tmp_val = APLIC_REG_GET(priv->regs, aplic_addr) & ~vaplic->auth_irq_bmp[offset - APLIC_CLRIP_BASE];
+            value &= vaplic->auth_irq_bmp[offset - APLIC_CLRIP_BASE];
+            value |= tmp_val;
+            break;
+
+        case APLIC_SETIE_BASE ... APLIC_SETIE_LAST:
+            tmp_val = APLIC_REG_GET(priv->regs, aplic_addr) & ~vaplic->auth_irq_bmp[offset - APLIC_SETIE_BASE];
+            value &= vaplic->auth_irq_bmp[offset - APLIC_SETIE_BASE];
+            value |= tmp_val;
+            break;
+
+        case APLIC_CLRIE_BASE ... APLIC_CLRIE_LAST:
+            tmp_val = APLIC_REG_GET(priv->regs, aplic_addr) & ~vaplic->auth_irq_bmp[offset - APLIC_CLRIE_BASE];
+            value &= vaplic->auth_irq_bmp[offset - APLIC_CLRIE_BASE];
+            value |= tmp_val;
+            break;
+
+        case APLIC_TARGET_BASE ... APLIC_TARGET_LAST:
+            value &= APLIC_TARGET_EIID_MASK;
+            value |= (vaplic->guest_file << APLIC_TARGET_GUEST_IDX_SHIFT) | 
                 (vcpu->processor << APLIC_TARGET_HART_IDX_SHIFT);
-    }
+            break;
 
+        case APLIC_SETIPNUM:
+        case APLIC_CLRIPNUM:
+        case APLIC_SETIENUM:
+            if (vaplic->auth_irq_bmp[value / APLIC_BMP_SOURCE] & (1 << (value % APLIC_BMP_SOURCE)))
+                break;
+            else 
+                return 0;
+
+        case APLIC_DOMAINCFG:
+            /* nothing to do, domaincfg is set by aplic during initialization */
+            vaplic->regs.domaincfg = value;
+            return 0;
+
+        case APLIC_SMSICFGADDR:
+            vaplic->regs.smsiaddrcfg = value;
+            return 0;
+
+        case APLIC_SMSICFGADDRH:
+            vaplic->regs.smsiaddrcfgh = value;
+            return 0;
+    }
     APLIC_REG_SET(priv->regs, addr - priv->paddr_start, value);
     return 0;
 }
@@ -55,6 +150,7 @@ struct vaplic* vaplic_alloc(struct vcpu *vcpu)
     v->base.emulate_store = vaplic_emulate_store;
     v->base.is_access = vaplic_is_access;
     v->guest_file = imsic_guest_file_alloc(vcpu->domain->domain_id);
+    v->auth_irq_bmp = vcpu->domain->arch.auth_irq_bmp;
     vcpu->arch.hstatus = (vcpu->arch.hstatus & ~HSTATUS_VGEIN ) |
                          (v->guest_file << HSTATUS_VGEIN_SHIFT);
     printk(XENLOG_INFO "Assigns guest interrupts file %d for domain %u\n", 

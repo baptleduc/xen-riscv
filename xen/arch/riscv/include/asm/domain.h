@@ -58,6 +58,11 @@ struct arch_domain
 
     struct vsbi_uart vsbi_uart;
 
+    uint32_t gic_phandle;
+    uint32_t gic_cell;
+
+    uint32_t auth_irq_bmp[32];
+
 }  __cacheline_aligned;
 
 struct arch_vcpu

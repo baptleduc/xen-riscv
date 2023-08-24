@@ -11,6 +11,7 @@
 #include <xen/errno.h>
 #include <xen/vmap.h>
 #include <xen/irq.h>
+#include <xen/sched.h>
 #include <xen/libfdt/libfdt.h>
 
 #include <asm/device.h>
@@ -22,7 +23,6 @@
 
 static struct gic_info aplic_info = {
     .hw_version = GIC_INVALID,
-    .nr_lines = 0,
     .node = NULL,
     .private = NULL
 };
@@ -43,15 +43,23 @@ static void aplic_init_hw_interrupts(struct aplic_priv *priv)
     }
 
     /* Clear APLIC domaincfg */
-    priv->regs->mmsiaddrcfg = 0;
+    priv->regs->domaincfg = APLIC_DOMAINCFG_IE | APLIC_DOMAINCFG_DM;
 }
 
 static int aplic_irq_xlate(const uint32_t *intspec, unsigned int intsize,
                    unsigned int *out_hwirq,
                    unsigned int *out_type)
 {
-    /* TODO */
-    return -EINVAL;
+    if ( intsize < 2 )
+        return -EINVAL;
+
+    /* Mapping 1:1 */
+    *out_hwirq = intspec[0];
+
+    if ( out_type )
+        *out_type = intspec[1] & IRQ_TYPE_SENSE_MASK;
+
+    return 0;
 }
 
 static int aplic_setup_msi(
@@ -192,7 +200,6 @@ static int __init aplic_init(void)
     priv->regs = ioremap(paddr, size);
     if ( !priv->regs )
         panic("%s: unable to map\n", node->full_name);
-    aplic_info.private = (void*) priv;
 
     /* Setup initial state APLIC interrupts */
     aplic_init_hw_interrupts(priv);
@@ -467,9 +474,9 @@ static int aplic_make_dom_dt_node(const struct domain *d,
     if (res)
         return res;
 
-    if(aplic_node->phandle) {
-        dt_dprintk("  Set phandle = 0x%x\n", aplic_node->phandle);
-        res = fdt_property_cell(fdt, "phandle", aplic_node->phandle);
+    if (d->arch.gic_phandle != 0) {
+        dt_dprintk("  Set APLIC phandle = 0x%x\n", d->arch.gic_phandle);
+        res = fdt_property_cell(fdt, "phandle", d->arch.gic_phandle);
         if (res)
             return res;
     }

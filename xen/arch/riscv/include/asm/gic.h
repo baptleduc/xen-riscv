@@ -22,8 +22,6 @@ enum gic_version {
 struct gic_info {
     /* GIC version */
     enum gic_version hw_version;
-    /* Number of GIC lines supported */
-    unsigned int nr_lines;
     /* Pointer to the device tree node representing the interrupt controller */
     const struct dt_device_node *node;
     /* private data pointer of the interrupt controller */
@@ -90,6 +88,7 @@ void gic_ops_register(const struct gic_hw_operations *ops);
 int gic_make_hwdom_dt_node(const struct domain *d,
                            const struct dt_device_node *gic,
                            void *fdt);
+int gic_make_domu_dt_node(const struct domain *d, void *fdt);
 struct vgic* gic_alloc_vgic(struct vcpu *vcpu);
 void gic_free_vgic(struct vgic *v);
 

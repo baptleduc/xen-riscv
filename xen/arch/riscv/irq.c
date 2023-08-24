@@ -52,9 +52,10 @@ void arch_move_irqs(struct vcpu *v)
 
 int setup_irq(unsigned int irq, unsigned int irqflags, struct irqaction *new)
 {
-    assert_failed(__func__);
-
-    return -ENOSYS;
+    /*
+     * TODO: review, not used for the moment
+     */
+    return 0;
 }
 
 int platform_get_irq(const struct dt_device_node *device, int index)

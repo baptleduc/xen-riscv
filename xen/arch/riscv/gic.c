@@ -21,8 +21,12 @@ int gic_make_hwdom_dt_node(const struct domain *d,
                            void *fdt)
 {
     ASSERT(gic == dt_interrupt_controller);
-    // gic_hw_ops->info->node = gic;
     return gic_hw_ops->make_dom_dt_node(d, gic, fdt);
+}
+
+int gic_make_domu_dt_node(const struct domain *d, void *fdt)
+{
+    return gic_hw_ops->make_dom_dt_node(d, gic_hw_ops->info->node, fdt);
 }
 
 void gic_ops_register(const struct gic_hw_operations *ops)
@@ -88,6 +92,7 @@ struct vgic* gic_alloc_vgic(struct vcpu *vcpu) {
             return NULL;
     }
     v->info = gic_hw_ops->info;
+    /* phandle will be updated during the dom0/domU creation */
     return v;
 }
 
