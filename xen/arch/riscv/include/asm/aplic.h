@@ -18,7 +18,6 @@
 
 #define APLIC_MAX_IDC           BIT(14, UL)
 #define APLIC_MAX_SOURCE        1024
-#define APLIC_BMP_SOURCE        (APLIC_MAX_SOURCE / sizeof(uint32_t))
 #define APLIC_REG_OFFSET_MASK   0x3FFF
 
 #define APLIC_DOMAINCFG			0x0000
@@ -28,6 +27,7 @@
 #define APLIC_DOMAINCFG_BE      BIT(0, UL)
 
 #define APLIC_SOURCECFG_BASE            0x0004
+#define APLIC_SOURCECFG_LAST            0x0ffc
 #define APLIC_SOURCECFG_D               BIT(10,UL)
 #define APLIC_SOURCECFG_CHILDIDX_MASK   0x000003ff
 #define APLIC_SOURCECFG_SM_MASK         0x00000007

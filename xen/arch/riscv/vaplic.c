@@ -46,28 +46,28 @@ int vaplic_emulate_load(struct vcpu *vcpu, unsigned long addr, uint32_t *out) {
             return 0;
 
         case APLIC_SETIP_BASE ... APLIC_SETIP_LAST:
-           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start) & 
-                    vaplic->auth_irq_bmp[offset - APLIC_SETIP_BASE];
+           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start);
+                    // & vaplic->auth_irq_bmp[offset - APLIC_SETIP_BASE];
             break;
 
         case APLIC_CLRIP_BASE ... APLIC_CLRIP_LAST:
-           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start) & 
-                    vaplic->auth_irq_bmp[offset - APLIC_CLRIP_BASE];
+           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start);
+                    // & vaplic->auth_irq_bmp[offset - APLIC_CLRIP_BASE];
             break;
 
         case APLIC_SETIE_BASE ... APLIC_SETIE_LAST:
-           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start) & 
-                    vaplic->auth_irq_bmp[offset - APLIC_SETIE_BASE];
+           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start);
+                    // & vaplic->auth_irq_bmp[offset - APLIC_SETIE_BASE];
             break;
 
         case APLIC_CLRIE_BASE ... APLIC_CLRIE_LAST:
-           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start) & 
-                    vaplic->auth_irq_bmp[offset - APLIC_CLRIE_BASE];
+           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start);
+                    // & vaplic->auth_irq_bmp[offset - APLIC_CLRIE_BASE];
             break;
 
         case APLIC_TARGET_BASE ... APLIC_TARGET_LAST:
-           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start) & 
-                    vaplic->auth_irq_bmp[offset - APLIC_CLRIE_BASE];
+           *out = APLIC_REG_GET(priv->regs, addr - priv->paddr_start);
+                    // & vaplic->auth_irq_bmp[offset - APLIC_CLRIE_BASE];
             break;
 
     }
@@ -75,36 +75,54 @@ int vaplic_emulate_load(struct vcpu *vcpu, unsigned long addr, uint32_t *out) {
     return 0;
 }
 
+__attribute__((optimize("-O0")))
 int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value) {
-    unsigned long tmp_val;
+    uint32_t tmp_val, tmp;
+    uint32_t index, shift;
     struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
     struct aplic_priv *priv = vaplic->base.info->private;
-    unsigned long offset = addr & APLIC_REG_OFFSET_MASK;
+    uint32_t offset = addr & APLIC_REG_OFFSET_MASK;
     unsigned long aplic_addr = addr - priv->paddr_start;
 
+    tmp = value;
     switch(offset) {
         case APLIC_SETIP_BASE ... APLIC_SETIP_LAST:
-            tmp_val = APLIC_REG_GET(priv->regs, aplic_addr) & ~vaplic->auth_irq_bmp[offset - APLIC_SETIP_BASE];
-            value &= vaplic->auth_irq_bmp[offset - APLIC_SETIP_BASE];
+            index = (offset - APLIC_SETIP_LAST) / 4;
+            tmp_val = APLIC_REG_GET(priv->regs, aplic_addr) & ~vaplic->auth_irq_bmp[index];
+            value &= vaplic->auth_irq_bmp[index];
             value |= tmp_val;
             break;
 
         case APLIC_CLRIP_BASE ... APLIC_CLRIP_LAST:
-            tmp_val = APLIC_REG_GET(priv->regs, aplic_addr) & ~vaplic->auth_irq_bmp[offset - APLIC_CLRIP_BASE];
-            value &= vaplic->auth_irq_bmp[offset - APLIC_CLRIP_BASE];
+            index = (offset - APLIC_CLRIP_BASE) / 4;
+            tmp_val = APLIC_REG_GET(priv->regs, aplic_addr) & ~vaplic->auth_irq_bmp[index];
+            value &= vaplic->auth_irq_bmp[index];
             value |= tmp_val;
             break;
 
         case APLIC_SETIE_BASE ... APLIC_SETIE_LAST:
-            tmp_val = APLIC_REG_GET(priv->regs, aplic_addr) & ~vaplic->auth_irq_bmp[offset - APLIC_SETIE_BASE];
-            value &= vaplic->auth_irq_bmp[offset - APLIC_SETIE_BASE];
+            index = (offset - APLIC_SETIE_BASE) / 4;
+            tmp_val = APLIC_REG_GET(priv->regs, aplic_addr) & ~vaplic->auth_irq_bmp[index];
+            value &= vaplic->auth_irq_bmp[index];
             value |= tmp_val;
             break;
 
         case APLIC_CLRIE_BASE ... APLIC_CLRIE_LAST:
-            tmp_val = APLIC_REG_GET(priv->regs, aplic_addr) & ~vaplic->auth_irq_bmp[offset - APLIC_CLRIE_BASE];
-            value &= vaplic->auth_irq_bmp[offset - APLIC_CLRIE_BASE];
+            index = (offset - APLIC_CLRIE_BASE) / 4;
+            tmp_val = APLIC_REG_GET(priv->regs, aplic_addr) & ~vaplic->auth_irq_bmp[index];
+            value &= vaplic->auth_irq_bmp[index];
             value |= tmp_val;
+            break;
+
+        case APLIC_SOURCECFG_BASE ... APLIC_SOURCECFG_LAST:
+            index = (offset - APLIC_DOMAINCFG) / 128;
+            shift = (((offset - APLIC_DOMAINCFG) / 4) % 32);
+            if(vaplic->auth_irq_bmp[index] & (1 << shift)) {
+                break;
+            } else {
+                /* interrupt not enabled, ignore it */
+                return 0;
+            }
             break;
 
         case APLIC_TARGET_BASE ... APLIC_TARGET_LAST:
@@ -116,10 +134,10 @@ int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value) 
         case APLIC_SETIPNUM:
         case APLIC_CLRIPNUM:
         case APLIC_SETIENUM:
-            if (vaplic->auth_irq_bmp[value / APLIC_BMP_SOURCE] & (1 << (value % APLIC_BMP_SOURCE)))
+            if (vaplic->auth_irq_bmp[value / 32] & (1 << (value % 32))) {
                 break;
-            else 
-                return 0;
+            }
+            return 0;
 
         case APLIC_DOMAINCFG:
             /* nothing to do, domaincfg is set by aplic during initialization */
@@ -134,7 +152,7 @@ int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value) 
             vaplic->regs.smsiaddrcfgh = value;
             return 0;
     }
-    APLIC_REG_SET(priv->regs, addr - priv->paddr_start, value);
+    APLIC_REG_SET(priv->regs, aplic_addr, value);
     return 0;
 }
 

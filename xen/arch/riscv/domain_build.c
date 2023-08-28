@@ -509,17 +509,6 @@ static int __init write_properties(struct domain *d, struct kernel_info *kinfo,
                  dt_property_name_is_equal(prop, "linux,uefi-mmap-desc-ver"))
                 continue;
 
-// #ifdef MCHP_HWEMU
-#if 0
-            /* TO REMOVE: ugly patch until we get the passthrough working */
-            if(dt_property_name_is_equal(prop, "stdout-path")) {
-                const char * str="/serial@10416a000@19200";
-                 res = fdt_property(kinfo->fdt, "stdout-path", str, strlen(str));
-                if ( res )
-                    return res;
-            }
-#endif
-
             if ( dt_property_name_is_equal(prop, "xen,dom0-bootargs") )
             {
                 had_dom0_bootargs = 1;
@@ -1014,32 +1003,6 @@ static int __init handle_node(struct domain *d, struct kernel_info *kinfo,
     if ( device_get_class(node) == DEVICE_GIC )
         return make_gic_node(d, kinfo->fdt, node);
 
-// #ifdef MCHP_HWEMU  
-#if 0
-    /* TO REMOVE: uses by hardware emulation platform 
-            (no passthrough implementation yet) */
-    if ( device_get_class(node) == DEVICE_SERIAL ) {
-        if (!dt_get_property(node, "dom0-uart", NULL)) {
-            dt_device_set_used_by(node, DOMID_XEN);
-        }
-        else {
-            const __be32 *regs;
-            uint64_t size, paddr = 0;
-            mfn_t m;
-            regs = dt_get_property(node, "reg", NULL);
-            dt_get_range(&regs, node, &paddr, &size);
-            if (!paddr) {
-                printk(XENLOG_ERR "%s: UART DOM0 failed\n", node->full_name);
-                return -EINVAL;
-            }
-            m.mfn = paddr >> 12;
-            res = guest_physmap_add_entry(d, _gfn(mfn_x(m)), m, get_order_from_bytes(size), p2mt);
-            if ( res )
-                panic("Failed map pages to UART: %d\n", res);
-        }
-    }
-#endif
-
     if ( dt_match_node(timer_matches, node) )
         return make_timer_node(kinfo);
 
@@ -1311,7 +1274,7 @@ static int __init construct_dom0(struct domain *d)
     if ( dom0_mem <= 0 )
     {
 #ifdef MCHP_HWEMU
-        /* TO REMOVE: Even if I can give this paramters to xen, it will not possible with
+        /* TO REMOVE: Even if I can give this parameter to xen, it will not possible with
          * the hardware emulation platform. Ugly tempporary fix
          */
         warning_add("PLEASE SPECIFY dom0_mem PARAMETER - USING 16M FOR NOW\n");
@@ -1461,6 +1424,13 @@ int __init make_chosen_node(const struct kernel_info *kinfo)
     {
         bootargs = &kinfo->cmdline[0];
         res = fdt_property(fdt, "bootargs", bootargs, strlen(bootargs) + 1);
+        if ( res )
+           return res;
+    }
+
+    if(kinfo->d->arch.stdout_path) {
+        bootargs = kinfo->d->arch.stdout_path;
+        res = fdt_property(fdt, "stdout-path", bootargs, strlen(bootargs) + 1);
         if ( res )
            return res;
     }
@@ -1960,6 +1930,9 @@ static int __init construct_domU(struct domain *d,
            d->max_vcpus, mem);
 
     kinfo.vsbi_uart = dt_property_read_bool(node, "vsbi_uart");
+
+    d->arch.stdout_path = NULL;
+    dt_property_read_string(node, "stdout-path", (const char **) &d->arch.stdout_path);
 
     rc = dt_property_read_string(node, "xen,enhanced", &dom0less_enhanced);
     if ( rc == -EILSEQ ||
