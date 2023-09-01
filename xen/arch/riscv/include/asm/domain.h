@@ -62,7 +62,6 @@ struct arch_domain
     uint32_t gic_cell;
 
     uint32_t auth_irq_bmp[32];
-    char *stdout_path;
 
 }  __cacheline_aligned;
 

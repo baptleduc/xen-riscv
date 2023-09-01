@@ -1428,13 +1428,6 @@ int __init make_chosen_node(const struct kernel_info *kinfo)
            return res;
     }
 
-    if(kinfo->d->arch.stdout_path) {
-        bootargs = kinfo->d->arch.stdout_path;
-        res = fdt_property(fdt, "stdout-path", bootargs, strlen(bootargs) + 1);
-        if ( res )
-           return res;
-    }
-
     /*
      * If the bootloader provides an initrd, we must create a placeholder
      * for the initrd properties. The values will be replaced later.
@@ -1930,9 +1923,6 @@ static int __init construct_domU(struct domain *d,
            d->max_vcpus, mem);
 
     kinfo.vsbi_uart = dt_property_read_bool(node, "vsbi_uart");
-
-    d->arch.stdout_path = NULL;
-    dt_property_read_string(node, "stdout-path", (const char **) &d->arch.stdout_path);
 
     rc = dt_property_read_string(node, "xen,enhanced", &dom0less_enhanced);
     if ( rc == -EILSEQ ||

@@ -30,7 +30,7 @@ static void ctxt_switch_from(struct vcpu *p)
 
     vtimer_save(p);
 
-    context_save_csrs(p);
+    // context_save_csrs(p);
 }
 
 static void ctxt_switch_to(struct vcpu *n)
@@ -50,7 +50,7 @@ static void ctxt_switch_to(struct vcpu *n)
 
     vtimer_restore(n);
 
-    context_restore_csrs(n);
+    // context_restore_csrs(n);
 }
 
 static void schedule_tail(struct vcpu *prev)

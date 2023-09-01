@@ -205,12 +205,7 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
     scheduler_init();
     set_current(idle_vcpu[0]);
 
-#ifndef MCHP_HWEMU
-    /* TODO : implement AIA for S mode in XEN
-       WARNING !!! need to be commented for HW emulation platform
-       otherwise the uart ouput will be very slow */
     console_init_postirq();
-#endif
 
     smp_prepare_cpus();
 
