@@ -30,7 +30,7 @@ static void ctxt_switch_from(struct vcpu *p)
 
     vtimer_save(p);
 
-    // context_save_csrs(p);
+    context_save_csrs(p);
 }
 
 static void ctxt_switch_to(struct vcpu *n)
@@ -50,7 +50,7 @@ static void ctxt_switch_to(struct vcpu *n)
 
     vtimer_restore(n);
 
-    // context_restore_csrs(n);
+    context_restore_csrs(n);
 }
 
 static void schedule_tail(struct vcpu *prev)
@@ -84,9 +84,9 @@ void context_switch(struct vcpu *prev, struct vcpu *next)
 
     set_current(next);
 
-    ctxt_switch_from(prev);
+    // ctxt_switch_from(prev);
 
-    ctxt_switch_to(current);
+    // ctxt_switch_to(current);
 
     tp->guest_cpu_info = next->arch.cpu_info;
     tp->stack_cpu_regs = &next->arch.cpu_info->guest_cpu_user_regs;
@@ -263,10 +263,10 @@ int arch_vcpu_reset(struct vcpu *v)
 
 extern void noreturn return_to_new_vcpu64(void);
 
-static void continue_new_vcpu(void)
-{
-    reset_stack_and_jump(return_to_new_vcpu64);
-}
+// static void continue_new_vcpu(void)
+// {
+//     reset_stack_and_jump(return_to_new_vcpu64);
+// }
 
 static void vcpu_csr_init(struct vcpu *v)
 {
@@ -307,6 +307,8 @@ static void vcpu_csr_init(struct vcpu *v)
     csr_clear(CSR_SSTATUS, SSTATUS_FS | SSTATUS_XS);
     csr_set(CSR_SSTATUS, SSTATUS_FS_INITIAL | SSTATUS_XS_INITIAL);
 }
+
+void continue_new_vcpu(struct vcpu *prev);
 
 int arch_vcpu_create(struct vcpu *v)
 {
@@ -398,6 +400,17 @@ void idle_loop(void)
         do_softirq();
     }
 }
+
+void continue_new_vcpu(struct vcpu *prev)
+{
+    schedule_tail(prev);
+
+    if ( is_idle_vcpu(current) )
+        reset_stack_and_jump(idle_loop);
+    else
+        reset_stack_and_jump(return_to_new_vcpu64);
+}
+
 
 void noreturn startup_cpu_idle_loop(void)
 {

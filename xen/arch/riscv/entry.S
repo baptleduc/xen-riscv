@@ -148,8 +148,12 @@ restore_registers:
 
 /* t0 is used as a temporary reg and is clobbered to oblivion */
 ENTRY(return_to_new_vcpu64)
+        jal     __trap_from_guest
+        beqz    a0, skip_leave_hypervisor_to_guest
+
         jal     leave_hypervisor_to_guest
 
+skip_leave_hypervisor_to_guest:
         /* Store stack pointer to tp->vcpu->arch.guest_cpu_user_regs.sp */
         REG_S   sp, PCPU_INFO_GUEST_CPU_INFO(tp)
 
