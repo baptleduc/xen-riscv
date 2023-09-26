@@ -30,6 +30,12 @@
 #define SBI_EXT_RFENCE                      0x52464E43
 #define SBI_EXT_HSM                         0x48534D
 
+/* SBI function IDs for HSM extension */
+#define SBI_EXT_HSM_HART_START			0x0
+#define SBI_EXT_HSM_HART_STOP			0x1
+#define SBI_EXT_HSM_HART_GET_STATUS		0x2
+#define SBI_EXT_HSM_HART_SUSPEND		0x3
+
 /* SBI function IDs for BASE extension */
 #define SBI_EXT_BASE_GET_SPEC_VERSION   0x0
 #define SBI_EXT_BASE_GET_IMP_ID         0x1
@@ -62,21 +68,17 @@
 #define SBI_EXT_VENDOR_END      0x09FFFFFF
 
 /* SBI return error codes */
-#define SBI_SUCCESS             0
-#define SBI_ERR_FAILURE         -1
-#define SBI_ERR_NOT_SUPPORTED   -2
-#define SBI_ERR_INVALID_PARAM   -3
-#define SBI_ERR_DENIED          -4
-#define SBI_ERR_INVALID_ADDRESS -5
+#define SBI_SUCCESS                0
+#define SBI_ERR_FAILED            -1
+#define SBI_ERR_NOT_SUPPORTED     -2
+#define SBI_ERR_INVALID_PARAM     -3
+#define SBI_ERR_DENIED            -4
+#define SBI_ERR_INVALID_ADDRESS   -5
+#define SBI_ERR_ALREADY_AVAILABLE -6
+#define SBI_ERR_ALREADY_STARTED   -7
+#define SBI_ERR_ALREADY_STOPPED   -8
 
 #define SBI_SPEC_VERSION_DEFAULT	0x1
-
-enum sbi_ext_hsm_fid {
-	SBI_EXT_HSM_HART_START = 0,
-	SBI_EXT_HSM_HART_STOP,
-	SBI_EXT_HSM_HART_STATUS,
-	SBI_EXT_HSM_HART_SUSPEND,
-};
 
 struct cpumask;
 

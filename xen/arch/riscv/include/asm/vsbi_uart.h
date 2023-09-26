@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-#ifndef __ASM_RISCV_VSBI_H__
-#define __ASM_RISCV_VSBI_H__
+#ifndef __ASM_RISCV_VSBI_UART_H__
+#define __ASM_RISCV_VSBI_UART_H__
 
 #include <public/domctl.h>
 #include <public/io/ring.h>
