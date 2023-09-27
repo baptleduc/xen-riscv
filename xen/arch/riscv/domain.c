@@ -393,8 +393,7 @@ void idle_loop(void)
     {
         if ( unlikely(tasklet_work_to_do(cpu)) )
             do_tasklet();
-        else if ( !softirq_pending(cpu) && !scrub_free_pages() &&
-                  !softirq_pending(cpu) )
+        else if ( !softirq_pending(cpu) && !scrub_free_pages())
             do_idle();
         do_softirq();
     }
@@ -421,4 +420,20 @@ void noreturn startup_cpu_idle_loop(void)
 
     /* This function is noreturn */
     BUG();
+}
+
+#include <asm/sbi.h>
+
+void vcpu_kick(struct vcpu *vcpu)
+{
+    unsigned long mask = 1UL << vcpu->processor;
+    bool running = vcpu->is_running;
+
+    vcpu_unblock(vcpu);
+    sbi_send_ipi(&mask);
+    if ( running && vcpu != current )
+    {
+        perfc_incr(vcpu_kick);
+        smp_send_event_check_mask(cpumask_of(vcpu->processor));
+    }
 }

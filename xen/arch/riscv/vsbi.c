@@ -9,6 +9,7 @@
 #include <asm/sbi.h>
 #include <asm/vsbi.h>
 #include <asm/vtimer.h>
+#include <asm/event.h>
 
 static int vsbi_timer_set(struct vcpu *v, struct cpu_user_regs *regs)
 {
@@ -71,7 +72,7 @@ static int vsbi_rfence(struct cpu_user_regs *regs)
     }
 }
 
-static int __attribute__((optimize("-O0"))) vsbi_ext_hsm(struct vcpu *vcpu, struct cpu_user_regs *regs)
+static int vsbi_ext_hsm(struct vcpu *vcpu, struct cpu_user_regs *regs)
 {
     unsigned long fid = regs->a6;
 	struct domain *d = vcpu->domain;
@@ -97,12 +98,12 @@ static int __attribute__((optimize("-O0"))) vsbi_ext_hsm(struct vcpu *vcpu, stru
         if(rvcpu->runstate.state == RUNSTATE_running)
             return SBI_ERR_ALREADY_AVAILABLE;
 
-		rvcpu->new_state = RUNSTATE_running;
-        rvcpu->runstate.state = RUNSTATE_running;
-        rvcpu->runstate.state_entry_time = NOW();
-		guest_regs(rvcpu)->a0 = rvcpu->vcpu_id;
-		guest_regs(rvcpu)->a1 = regs->a2;
-		guest_regs(rvcpu)->sepc = regs->a1;
+        guest_regs(rvcpu)->a0 = rvcpu->vcpu_id;
+        guest_regs(rvcpu)->a1 = regs->a2;
+        guest_regs(rvcpu)->sepc = regs->a1;
+        clear_bit(_VPF_down, &rvcpu->pause_flags);
+        set_bit(_VPF_blocked, &rvcpu->pause_flags);
+        vcpu_kick(rvcpu);
 		return SBI_SUCCESS;
 
     case SBI_EXT_HSM_HART_STOP:
