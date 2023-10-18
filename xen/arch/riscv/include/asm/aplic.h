@@ -193,6 +193,4 @@ struct aplic_priv {
     const struct imsic_config *imsic_cfg;
 };
 
-// struct aplic_msicfg* aplic_get_msicfg(void);
-
 #endif

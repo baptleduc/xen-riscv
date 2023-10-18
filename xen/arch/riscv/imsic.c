@@ -140,7 +140,6 @@ static int imsic_set_interrupt_extended_prop(struct domain *d, void *fdt) {
             irq_ext[pos++] = cpu_to_be32(IRQ_S_EXT);
             len += sizeof(u32);
         }
-        printk("@@@@ CPU %u phandle=%u\n", cpu, phandle);
     }
     return fdt_property(fdt, "interrupts-extended", (void*)irq_ext, len);  
 }

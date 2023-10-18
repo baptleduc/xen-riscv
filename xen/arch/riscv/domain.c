@@ -58,9 +58,6 @@ static void schedule_tail(struct vcpu *prev)
 {
     ASSERT(prev != current);
 
-    // printk("@@@@ switch form vpcu%u-domu%u to vpcu%u-domu%u\n", 
-    //     prev->vcpu_id, prev->domain->domain_id, current->vcpu_id, current->domain->domain_id);
-
     ctxt_switch_from(prev);
 
     ctxt_switch_to(current);
@@ -96,7 +93,6 @@ void context_switch(struct vcpu *prev, struct vcpu *next)
     tp->stack_cpu_regs = &next->arch.cpu_info->guest_cpu_user_regs;
 
     prev = __context_switch(prev, next);
-    // printk("@@@@ %s\n", __func__);
     schedule_tail(prev);
 }
 
@@ -403,15 +399,12 @@ void idle_loop(void)
 
 void continue_new_vcpu(struct vcpu *prev)
 {
-    // printk("@@@@ %s\n", __func__);
     schedule_tail(prev);
 
     if ( is_idle_vcpu(current) ) {
-        // printk("@@@@@ idle_loop\n");
         reset_stack_and_jump(idle_loop);
     }
     else {
-        // printk("@@@@@ return_to_new_vcpu64\n");
         reset_stack_and_jump(return_to_new_vcpu64);
     }
 }

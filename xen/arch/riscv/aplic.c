@@ -63,66 +63,6 @@ static int aplic_irq_xlate(const uint32_t *intspec, unsigned int intsize,
     return 0;
 }
 
-// static int aplic_setup_msi(const struct dt_device_node *node)
-// {
-//     struct aplic_msicfg *mc = &aplic.msicfg;
-//     const struct imsic_config *imsic_cfg = imsic_get_config();
-
-//     if (!imsic_cfg) {
-//         printk(XENLOG_ERR "%s: IMSIC config not found\n",
-//             node->full_name);
-//         return -ENODEV;
-//     }
-
-//     /* Find number of guest index bits (LHXS) */
-//     mc->lhxs = imsic_cfg->guest_index_bits;
-//     if (APLIC_xMSICFGADDRH_LHXS_MASK < mc->lhxs) {
-//         printk(XENLOG_ERR "%s: IMSIC guest index bits big for APLIC LHXS\n",
-//             node->full_name);
-//         return -EINVAL;
-//     }
-
-//     /* Find number of HART index bits (LHXW) */
-//     mc->lhxw = imsic_cfg->hart_index_bits;
-//     if (APLIC_xMSICFGADDRH_LHXW_MASK < mc->lhxw) {
-//         printk(XENLOG_ERR "%s: IMSIC hart index bits big for APLIC LHXW\n",
-//             node->full_name);
-//         return -EINVAL;
-//     }
-
-//     /* Find number of group index bits (HHXW) */
-//     mc->hhxw = imsic_cfg->group_index_bits;
-//     if (APLIC_xMSICFGADDRH_HHXW_MASK < mc->hhxw) {
-//         printk(XENLOG_ERR "%s: IMSIC group index bits big for APLIC HHXW\n",
-//             node->full_name);
-//         return -EINVAL;
-//     }
-
-//     /* Find first bit position of group index (HHXS) */
-//     mc->hhxs = imsic_cfg->group_index_shift;
-//     if (mc->hhxs < (2 * APLIC_xMSICFGADDR_PPN_SHIFT)) {
-//         printk(XENLOG_ERR "%s: IMSIC group index shift should be >= %d\n",
-//             node->full_name, 2 * APLIC_xMSICFGADDR_PPN_SHIFT);
-//         return -EINVAL;
-//     }
-//     mc->hhxs -= (2 * APLIC_xMSICFGADDR_PPN_SHIFT);
-//     if (APLIC_xMSICFGADDRH_HHXS_MASK < mc->hhxs) {
-//         printk(XENLOG_ERR "%s: IMSIC group index shift big for APLIC HHXS\n",
-//             node->full_name);
-//         return -EINVAL;
-//     }
-
-//     /* Compute PPN base */
-//     mc->base_ppn = imsic_cfg->paddr_start >> APLIC_xMSICFGADDR_PPN_SHIFT;
-//     mc->base_ppn &= ~APLIC_xMSICFGADDR_PPN_HART(mc->lhxs);
-//     mc->base_ppn &= ~APLIC_xMSICFGADDR_PPN_LHX(mc->lhxw, mc->lhxs);
-//     mc->base_ppn &= ~APLIC_xMSICFGADDR_PPN_HHX(mc->hhxw, mc->hhxs);
-
-//     aplic.imsic_cfg = imsic_cfg;
-
-//     return 0;
-// }
-
 static int __init aplic_init(void)
 {
     int rc, err;
@@ -188,9 +128,6 @@ static int __init aplic_init(void)
     if ( !aplic.regs )
         panic("%s: unable to map\n", node->full_name);
 
-    // aplic.vaddr_start = (vaddr_t) aplic.regs;
-    // aplic.vaddr_end = (vaddr_t) (aplic.regs) + size;
-
     /* Setup initial state APLIC interrupts */
     aplic_init_hw_interrupts();
 
@@ -201,10 +138,6 @@ static int __init aplic_init(void)
         /* @@@@ TODO: implement IDC */
         panic("%s: IDC mode not supported\n", node->full_name);
     }
-    //  else {
-    //     aplic_setup_msi(node);
-    // }
-
     return 0;
 
 aplic_dev_dt_preinit_err1:
@@ -433,10 +366,6 @@ static void * aplic_get_private(void)
 {
     return aplic_info.private;
 }
-
-// struct aplic_msicfg* aplic_get_msicfg(void) {
-//     return &aplic.msicfg;
-// }
 
 static hw_irq_controller aplic_host_irq_type = {
     .typename     = "aplic",

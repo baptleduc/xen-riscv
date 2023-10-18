@@ -29,7 +29,6 @@ struct vaplic {
     struct vaplic_regs regs;
     int guest_file_id;
     uint32_t *auth_irq_bmp;
-    // struct aplic_msicfg *msicfg;
 };
 
 struct vaplic* vaplic_alloc(struct vcpu *vcpu);
