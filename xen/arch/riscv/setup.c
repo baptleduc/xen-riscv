@@ -32,6 +32,9 @@
 #include <asm/traps.h>
 #include <asm/uart.h>
 
+/* TODO: review, this is just to compile cpu pool mechanism */
+bool __read_mostly acpi_disabled = true;
+
 /* Xen stack for bringing up the first CPU. */
 unsigned char __initdata cpu0_boot_stack[STACK_SIZE]
     __aligned(STACK_SIZE);

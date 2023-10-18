@@ -16,12 +16,14 @@
  */
 #define PLIC_ENABLE_BITS_PER_CONTEXT 0x80
 
-static bool is_plic_access(struct vcpu *vcpu, unsigned long addr)
+static int is_plic_access(struct vcpu *vcpu, unsigned long addr)
 {
-    return PLIC_BASE < addr && addr < PLIC_END;
+    if(PLIC_BASE < addr && addr < PLIC_END)
+        return 1;
+    return 0;
 }
 
-static int vplic_emulate_load(struct vcpu *vcpu, unsigned long addr, uint32_t *out)
+static int vplic_emulate_load(struct vcpu *vcpu, int type, unsigned long addr, uint32_t *out)
 {
     /* TODO: rewrite the load function */
     /* struct vplic *vplic = to_plic(vcpu->arch.vgic);
@@ -63,7 +65,7 @@ static int vplic_emulate_load(struct vcpu *vcpu, unsigned long addr, uint32_t *o
      return -EOPNOTSUPP;
 }
 
-static int vplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t in)
+static int vplic_emulate_store(struct vcpu *vcpu, int type, unsigned long addr, uint32_t in)
 {
     printk("TODO: emulate_store()\n");
     return 0;

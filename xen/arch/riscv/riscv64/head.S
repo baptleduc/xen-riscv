@@ -128,7 +128,7 @@ ENTRY(secondary_start_sbi)
          * case of linker address != load address ) so it should be updated
          * taking into account phys offset.
          */
-        mv      t0, s1
+        sub     t0, s1, t1
         jal     reset_stack
 
         /* restore hart id and private data passed by boot cpu */

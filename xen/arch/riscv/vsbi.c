@@ -94,7 +94,6 @@ static int vsbi_ext_hsm(struct vcpu *vcpu, struct cpu_user_regs *regs)
 		}
         
         /* TODO: check if address is valid SBI_ERR_INVALID_ADDRESS */
-
         if(rvcpu->runstate.state == RUNSTATE_running)
             return SBI_ERR_ALREADY_AVAILABLE;
 
@@ -103,7 +102,8 @@ static int vsbi_ext_hsm(struct vcpu *vcpu, struct cpu_user_regs *regs)
         guest_regs(rvcpu)->sepc = regs->a1;
         clear_bit(_VPF_down, &rvcpu->pause_flags);
         set_bit(_VPF_blocked, &rvcpu->pause_flags);
-        vcpu_kick(rvcpu);
+        if(vcpu->processor != rvcpu->processor)
+            vcpu_kick(rvcpu);
 		return SBI_SUCCESS;
 
     case SBI_EXT_HSM_HART_STOP:

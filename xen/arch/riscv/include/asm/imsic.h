@@ -39,44 +39,46 @@
 #define IMSIC_MMIO_SETIPNUM_LE	0x00
 #define IMSIC_MMIO_SETIPNUM_BE	0x04
 
-struct imsic_global_config {
-	/*
-	 * MSI Target Address Scheme
-	 *
-	 * XLEN-1                                                12     0
-	 * |                                                     |     |
-	 * -------------------------------------------------------------
-	 * |xxxxxx|Group Index|xxxxxxxxxxx|HART Index|Guest Index|  0  |
-	 * -------------------------------------------------------------
-	 */
+#define LOG_1(n) (((n) >= 2) ? 1 : 0)
+#define LOG_2(n) (((n) >= 1<<2) ? (2 + LOG_1((n)>>2)) : LOG_1(n))
 
+#define IMSIC_GEILEN	7 /* TODO: use config file => CONFIG_IMSIC_GEILEN */
+#define IMSIC_D			(LOG_2(IMSIC_GEILEN + 1) + IMSIC_MMIO_PAGE_SHIFT)
+
+struct imsic_config {
 	/* Bits representing Guest index, HART index, and Group index */
 	uint32_t guest_index_bits;
 	uint32_t hart_index_bits;
 	uint32_t group_index_bits;
 	uint32_t group_index_shift;
 
-	/* Global base address matching all target MSI addresses */
-	paddr_t base_addr;
+	/* imsic base physical address */
+	paddr_t paddr_start;
+	paddr_t paddr_end;
 
-	/* number off guest interrupt files */
-	uint32_t nr_guest_ids;
+	/* imsic base virtual address */
+	vaddr_t vaddr_start;
+	vaddr_t vaddr_end;
 
-	/* Number of interrupt identities */
+	/* imsic size */
+	uint64_t size;
+
+	/* imsic phandle */
+	int32_t phandle;
+
+	/* number of parent irq */
+	uint32_t nr_parent_irqs;
+
+	/* number off interrupt identities */
 	uint32_t nr_ids;
 };
 
-struct imsic_local_config {
-	paddr_t msi_pa;
-	void *msi_va;
-};
+int __init imsic_init(struct dt_device_node *node);
+int imsic_register_domain(const struct domain *d);
+int imsic_unregister_domain(const struct domain *d);
+int imsic_make_dt_node(struct domain *d, void *fdt, const struct dt_device_node *node);
+int imsic_get_guest_interrupt_file(const struct domain *d);
 
-void __init imsic_init(void);
-int imsic_parse_node(struct dt_device_node *node);
-const struct imsic_global_config *imsic_get_global_config(void);
-const struct imsic_local_config *imsic_get_local_config(unsigned int cpu);
-
-unsigned int imsic_guest_file_alloc(domid_t domain_id);
-void imsic_guest_file_free(unsigned int guest_file);
+const struct imsic_config *imsic_get_config(void);
 
 #endif

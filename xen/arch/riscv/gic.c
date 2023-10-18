@@ -14,24 +14,49 @@
 #include <asm/vplic.h>
 #include <asm/vaplic.h>
 
-static const struct gic_hw_operations *gic_hw_ops;
+static const struct gic_hw_operations *gic_ops = NULL;
 
-int gic_make_hwdom_dt_node(const struct domain *d,
+void * gic_get_private(void) {
+    if(gic_ops->get_private) {
+        return gic_ops->get_private();
+    }
+    return NULL;
+}
+
+int gic_make_hwdom_dt_node(struct domain *d,
                            const struct dt_device_node *gic,
                            void *fdt)
 {
     ASSERT(gic == dt_interrupt_controller);
-    return gic_hw_ops->make_dom_dt_node(d, gic, fdt);
+    if(gic_ops && gic_ops->make_dom_dt_node)
+        return gic_ops->make_dom_dt_node(d, gic, fdt);
+    return 0;
 }
 
-int gic_make_domu_dt_node(const struct domain *d, void *fdt)
+int gic_make_domu_dt_node(struct domain *d, void *fdt)
 {
-    return gic_hw_ops->make_dom_dt_node(d, gic_hw_ops->info->node, fdt);
+    if(gic_ops && gic_ops->make_dom_dt_node)
+        return gic_ops->make_dom_dt_node(d, gic_ops->info->node, fdt);
+    return 0;
+}
+
+int gic_register_domain(const struct domain *d)
+{
+    if(gic_ops && gic_ops->register_domain)
+        return gic_ops->register_domain(d);
+    return 0;
+}
+
+int gic_unregister_domain(const struct domain *d)
+{
+    if(gic_ops && gic_ops->unregister_domain)
+        return gic_ops->unregister_domain(d);
+    return 0;
 }
 
 void gic_ops_register(const struct gic_hw_operations *ops)
 {
-    gic_hw_ops = ops;
+    gic_ops = ops;
 }
 
 static void __init gic_dt_preinit(void)
@@ -46,7 +71,7 @@ static void __init gic_dt_preinit(void)
             continue;
 
         if ( !dt_get_parent(node) )
-            continue;
+            continue;        
 
         rc = device_init(node, DEVICE_GIC, NULL);
         if ( !rc )
@@ -67,21 +92,18 @@ static void __init gic_dt_preinit(void)
 
 void __init gic_init(void)
 {
-    if ( gic_hw_ops->init() )
+    if ( gic_ops->init() )
         panic("Failed to initialize the GIC drivers\n");
 }
 
 void __init gic_preinit(void)
 {
-    // if ( acpi_disabled )
-        gic_dt_preinit();
-    // else
-    //     panic("ACPI not supported\n");
+    gic_dt_preinit();
 }
 
 struct vgic* gic_alloc_vgic(struct vcpu *vcpu) {
     struct vgic *v;
-    switch(gic_hw_ops->info->hw_version) {
+    switch(gic_ops->info->hw_version) {
         case GIC_APLIC:
             v = &vaplic_alloc(vcpu)->base;
             break;
@@ -91,13 +113,13 @@ struct vgic* gic_alloc_vgic(struct vcpu *vcpu) {
         default:
             return NULL;
     }
-    v->info = gic_hw_ops->info;
+    v->info = gic_ops->info;
     /* phandle will be updated during the dom0/domU creation */
     return v;
 }
 
 void gic_free_vgic(struct vgic *v) {
-    switch(gic_hw_ops->info->hw_version) {
+    switch(gic_ops->info->hw_version) {
         case GIC_APLIC:
             vaplic_free(to_vaplic(v));
             break;

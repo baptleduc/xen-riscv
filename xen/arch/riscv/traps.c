@@ -428,7 +428,7 @@ static int emulate_load(struct vcpu *vcpu, unsigned long fault_addr,
     // uint16_t data16;
     uint32_t data32;
     // uint64_t data64;
-    int rc;
+    int rc, type;
 	unsigned long insn;
 	int shift = 0, len = 0, insn_len = 0;
 	struct riscv_trap utrap = { 0 };
@@ -508,12 +508,12 @@ static int emulate_load(struct vcpu *vcpu, unsigned long fault_addr,
 
     // printk("emulating load: pc=0x%02lx, addr=0x%02lx, len=%d, shift=%d\n",
     //         guest_regs(vcpu)->sepc, fault_addr, len, shift);
-
-    if (vgic->is_access(vcpu, fault_addr))
+    type = vgic->is_access(vcpu, fault_addr);
+    if (type)
     {
         /* PLIC/APLIC access are always on 32bit */
         ASSERT(len == 4);
-        rc = vgic->emulate_load(vcpu, fault_addr, &data32);
+        rc = vgic->emulate_load(vcpu, type, fault_addr, &data32);
             if ( rc < 0 )
                 return rc;
             SET_RD(insn, guest_regs(vcpu), ((unsigned long)data32 << shift) >> shift);
@@ -532,7 +532,7 @@ static int emulate_store(struct vcpu *vcpu, unsigned long fault_addr,
     // uint16_t data16;
     uint32_t data32;
     // uint64_t data64;
-    int rc;
+    int rc, type;
 	unsigned long insn;
 	int len = 0, insn_len = 0;
 	struct riscv_trap utrap = { 0 };
@@ -600,12 +600,12 @@ static int emulate_store(struct vcpu *vcpu, unsigned long fault_addr,
 		return -EIO;
 
     // printk("emulating_store: pc=0x%02lx, addr=0x%02lx\n", guest_regs(vcpu)->sepc, fault_addr);
-
-    if (vgic->is_access(vcpu, fault_addr))
+    type = vgic->is_access(vcpu, fault_addr);
+    if (type)
     {
         /* PLIC/APLIC access are always on 32bit */
         ASSERT(len == 4);
-        rc = vgic->emulate_store(vcpu, fault_addr, data32);
+        rc = vgic->emulate_store(vcpu, type, fault_addr, data32);
         if ( rc < 0 )
             return rc;
     } else {

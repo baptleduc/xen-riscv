@@ -39,7 +39,7 @@ int __cpu_up(unsigned int cpu)
 {
     unsigned long boot_addr = LINK_TO_LOAD(secondary_start_sbi);
     unsigned long hartid = cpuid_to_hartid_map(cpu);
-    unsigned long hsm_data = LINK_TO_LOAD(&cpu_stack[STACK_SIZE * cpu]);
+    unsigned long hsm_data = LINK_TO_LOAD(&cpu_stack[STACK_SIZE * (cpu -1)]);
     int ret = 0;
     s_time_t deadline;
 

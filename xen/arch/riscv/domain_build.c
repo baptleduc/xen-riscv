@@ -612,61 +612,94 @@ void __init evtchn_allocate(struct domain *d)
     printk("%s: need to be implemented\n", __func__);
 }
 
-// /*
-//  * handle_device_interrupts retrieves the interrupts configuration from
-//  * a device tree node and maps those interrupts to the target domain.
-//  *
-//  * Returns:
-//  *   < 0 error
-//  *   0   success
-//  */
-// static int __init handle_device_interrupts(struct domain *d,
-//                                            struct dt_device_node *dev,
-//                                            bool need_mapping)
-// {
-//     unsigned int i, nirq;
-//     int res;
-//     struct dt_raw_irq rirq;
+static int __init map_irq_to_domain(struct domain *d, unsigned int irq,
+                             bool need_mapping, const char *devname)
+{
+    int res;
 
-//     nirq = dt_number_of_irq(dev);
+    res = irq_permit_access(d, irq);
+    if ( res )
+    {
+        printk(XENLOG_ERR "Unable to permit to %pd access to IRQ %u\n", d, irq);
+        return res;
+    }
 
-//     /* Give permission and map IRQs */
-//     for ( i = 0; i < nirq; i++ )
-//     {
-//         res = dt_device_get_raw_irq(dev, i, &rirq);
-//         if ( res )
-//         {
-//             printk(XENLOG_ERR "Unable to retrieve irq %u for %s\n",
-//                    i, dt_node_full_name(dev));
-//             return res;
-//         }
+    if ( need_mapping )
+    {
+        /*
+         * Checking the return of vgic_reserve_virq is not
+         * necessary. It should not fail except when we try to map
+         * the IRQ twice. This can legitimately happen if the IRQ is shared
+         */
+        // vgic_reserve_virq(d, irq);
 
-//         /*
-//          * Don't map IRQ that have no physical meaning
-//          * ie: IRQ whose controller is not the GIC
-//          */
-//         if ( rirq.controller != dt_interrupt_controller )
-//         {
-//             dt_dprintk("irq %u not connected to primary controller. Connected to %s\n",
-//                       i, dt_node_full_name(rirq.controller));
-//             continue;
-//         }
+        // res = route_irq_to_guest(d, irq, irq, devname);
+        // if ( res < 0 )
+        // {
+        //     printk(XENLOG_ERR "Unable to map IRQ%u to %pd\n", irq, d);
+        //     return res;
+        // }
+    }
 
-//         res = platform_get_irq(dev, i);
-//         if ( res < 0 )
-//         {
-//             printk(XENLOG_ERR "Unable to get irq %u for %s\n",
-//                    i, dt_node_full_name(dev));
-//             return res;
-//         }
+    dt_dprintk("  - IRQ: %u\n", irq);
+    return 0;
+}
 
-//         // res = map_irq_to_domain(d, res, need_mapping, dt_node_name(dev));
-//         // if ( res )
-//         //     return res;
-//     }
+/*
+ * handle_device_interrupts retrieves the interrupts configuration from
+ * a device tree node and maps those interrupts to the target domain.
+ *
+ * Returns:
+ *   < 0 error
+ *   0   success
+ */
+static int __init handle_device_interrupts(struct domain *d,
+                                           struct dt_device_node *dev,
+                                           bool need_mapping)
+{
+    unsigned int i, nirq;
+    int res;
+    struct dt_raw_irq rirq;
 
-//     return 0;
-// }
+    nirq = dt_number_of_irq(dev);
+
+    /* Give permission and map IRQs */
+    for ( i = 0; i < nirq; i++ )
+    {
+        res = dt_device_get_raw_irq(dev, i, &rirq);
+        if ( res )
+        {
+            printk(XENLOG_ERR "Unable to retrieve irq %u for %s\n",
+                   i, dt_node_full_name(dev));
+            return res;
+        }
+
+        /*
+         * Don't map IRQ that have no physical meaning
+         * ie: IRQ whose controller is not the GIC
+         */
+        if ( rirq.controller != dt_interrupt_controller )
+        {
+            dt_dprintk("irq %u not connected to primary controller. Connected to %s\n",
+                      i, dt_node_full_name(rirq.controller));
+            continue;
+        }
+
+        res = platform_get_irq(dev, i);
+        if ( res < 0 )
+        {
+            printk(XENLOG_ERR "Unable to get irq %u for %s\n",
+                   i, dt_node_full_name(dev));
+            return res;
+        }
+
+        res = map_irq_to_domain(d, res, need_mapping, dt_node_name(dev));
+        if ( res )
+            return res;
+    }
+
+    return 0;
+}
 
 static int __init handle_device(struct domain *d, struct dt_device_node *dev,
                                 p2m_type_t p2mt)
@@ -680,7 +713,7 @@ static int __init handle_device(struct domain *d, struct dt_device_node *dev,
     return 0;
 }
 
-static int __init make_gic_node(const struct domain *d, void *fdt,
+static int __init make_gic_node(struct domain *d, void *fdt,
                                 const struct dt_device_node *node)
 {
     /*
@@ -1483,7 +1516,7 @@ static int __init handle_passthrough_prop(struct kernel_info *kinfo,
 {
     const __be32 *cell;
     unsigned int i, len;
-    // struct dt_device_node *node;
+    struct dt_device_node *node;
     int res;
     paddr_t mstart, size, gstart;
 
@@ -1512,10 +1545,10 @@ static int __init handle_passthrough_prop(struct kernel_info *kinfo,
             printk(XENLOG_ERR "Unable to permit to dom%d access to"
                    " 0x%"PRIpaddr" - 0x%"PRIpaddr"\n",
                    kinfo->d->domain_id,
-                   mstart & PAGE_MASK, PAGE_ALIGN(mstart + size) - 1);
+                   mstart & PAGE_MASK, PAGE_ALIGN(mstart + size - 1));
             return res;
         }
-
+        
         res = guest_physmap_add_entry(
             kinfo->d, gaddr_to_gfn(gstart),
             maddr_to_mfn(mstart),
@@ -1530,35 +1563,34 @@ static int __init handle_passthrough_prop(struct kernel_info *kinfo,
         }
     }
 
-     return xen_force ? 0 : -EINVAL;
+    /*
+     * If xen_force, we let the user assign a MMIO region with no
+     * associated path.
+     */
+    if ( xen_path == NULL )
+        return xen_force ? 0 : -EINVAL;
 
-    // /*
-    //  * If xen_force, we let the user assign a MMIO region with no
-    //  * associated path.
-    //  */
-    // if ( xen_path == NULL )
-    //     return xen_force ? 0 : -EINVAL;
+    /*
+     * xen,path specifies the corresponding node in the host DT.
+     * Both interrupt mappings and IOMMU settings are based on it,
+     * as they are done based on the corresponding host DT node.
+     */
+    node = dt_find_node_by_path(xen_path->data);
+    if ( node == NULL )
+    {
+        printk(XENLOG_ERR "Couldn't find node %s in host_dt!\n",
+               (char *)xen_path->data);
+        return -EINVAL;
+    }
 
-    // /*
-    //  * xen,path specifies the corresponding node in the host DT.
-    //  * Both interrupt mappings and IOMMU settings are based on it,
-    //  * as they are done based on the corresponding host DT node.
-    //  */
-    // node = dt_find_node_by_path(xen_path->data);
-    // if ( node == NULL )
-    // {
-    //     printk(XENLOG_ERR "Couldn't find node %s in host_dt!\n",
-    //            (char *)xen_path->data);
-    //     return -EINVAL;
-    // }
+    res = handle_device_interrupts(kinfo->d, node, true);
+    if ( res < 0 )
+        return res;
+    return res;
 
-    // res = handle_device_interrupts(kinfo->d, node, true);
+    // res = iommu_add_dt_device(node);
     // if ( res < 0 )
     //     return res;
-
-    // // res = iommu_add_dt_device(node);
-    // // if ( res < 0 )
-    // //     return res;
 
     // /* If xen_force, we allow assignment of devices without IOMMU protection. */
     // if ( xen_force && !dt_device_is_protected(node) )
@@ -1605,19 +1637,7 @@ static int __init handle_prop_pfdt(struct kernel_info *kinfo,
             {
                 xen_force = true;
                 found = true;
-            } else if (dt_prop_cmp("interrupts-extended", name) == 0) {
-                int irq_cell = (kinfo->d->arch.gic_cell + 1); 
-                int nb_elem = fdt32_to_cpu(prop->len) / (irq_cell * sizeof(fdt32_t));
-                const fdt32_t *p = (const fdt32_t*) &prop->data[0];
-                for(int i = 0; i < nb_elem; i++) {
-                    int irq_num = fdt32_to_cpu(p[1]);
-                    // TODO : review if only suppport APLIC
-                    kinfo->d->arch.auth_irq_bmp[irq_num / 32] |= 1 << (irq_num % 32);
-                    p += irq_cell;
-                }
-            } else if (dt_prop_cmp("interrupt", name) == 0) {
-
-            }
+            } 
         }
 
         /*
@@ -1626,9 +1646,37 @@ static int __init handle_prop_pfdt(struct kernel_info *kinfo,
          */
         if ( !found )
         {
-            res = fdt_property(fdt, name, prop->data, fdt32_to_cpu(prop->len));
-            if ( res )
-                return res;
+            /* enable the interrupts for this domain */
+            if ( dt_prop_cmp("interrupts", name) == 0 ) {
+                int field = kinfo->d->arch.irq_cell_size * sizeof(__be32);
+                for(int i = 0; i < be32_to_cpu(prop->len) / field; i++) {
+                    int irq_num = be32_to_cpu(*(__be32*)(prop->data + (i*field)));
+                    kinfo->d->arch.auth_irq_bmp[irq_num / 32] |= 1 << (irq_num % 32);
+                }
+            }
+            /* replace the phandle with the true interrupt controler phandle */
+            if ( dt_prop_cmp("interrupt-parent", name) == 0 ) {
+                struct fdt_property *tmp = (struct fdt_property *)prop;
+                *(__be32*)(tmp->data) = __cpu_to_be32(kinfo->d->arch.phandle_gic);
+                res = fdt_property(fdt, name, tmp->data, fdt32_to_cpu(tmp->len));
+                if ( res )
+                    return res;
+            } else if ( dt_prop_cmp("interrupts-extended", name) == 0 ) {
+                struct fdt_property *tmp = (struct fdt_property *)prop;
+                int field = (kinfo->d->arch.irq_cell_size + 1) * sizeof(__be32);
+                for(int i = 0; i < be32_to_cpu(prop->len) / field; i++) {
+                    int irq_num = be32_to_cpu(*(__be32*)(prop->data + (i*field) + sizeof(__be32)));
+                    *(__be32*)(tmp->data + (i*field)) = __cpu_to_be32(kinfo->d->arch.phandle_gic);
+                    res = fdt_property(fdt, name, tmp->data, fdt32_to_cpu(tmp->len));
+                    if ( res )
+                        return res;
+                    kinfo->d->arch.auth_irq_bmp[irq_num / 32] |= 1 << (irq_num % 32);
+                }
+            } else {
+                res = fdt_property(fdt, name, prop->data, fdt32_to_cpu(prop->len));
+                if ( res )
+                    return res;
+            }
         }
     }
 
@@ -1720,9 +1768,6 @@ static int __init domain_handle_dtb_bootmodule(struct domain *d,
         /*
          * Only scan /gic /aliases /passthrough, ignore the rest.
          * They don't have to be parsed in order.
-         *
-         * Take the GIC phandle value from the special /gic node in the
-         * DTB fragment.
          */
         if ( dt_node_cmp(name, "gic") == 0 )
         {
@@ -1732,11 +1777,11 @@ static int __init domain_handle_dtb_bootmodule(struct domain *d,
             if (!irq_cell) {
                 printk(XENLOG_WARNING "Missing '#interrupt-cellS' field in gic node\n");
             } else {
-                kinfo->d->arch.gic_cell = fdt32_to_cpu(*irq_cell);
+                kinfo->d->arch.irq_cell_size = fdt32_to_cpu(*irq_cell);
             }
-            kinfo->d->arch.gic_phandle = fdt_get_phandle(pfdt, node_next);
             continue;
         }
+
 
         if ( dt_node_cmp(name, "aliases") == 0 )
         {
@@ -1831,21 +1876,16 @@ static int __init prepare_dtb_domU(struct domain *d, struct kernel_info *kinfo)
     if ( ret )
         goto err;
 
-    /*
-     * domain_handle_dtb_bootmodule has to be called before the rest of
-     * the device tree is generated because it depends on the value of
-     * the field gic_phandle.
-     */
+    ret = make_gic_domU_node(kinfo);
+    if ( ret )
+        goto err;
+
     if ( kinfo->dtb_bootmodule )
     {
         ret = domain_handle_dtb_bootmodule(d, kinfo);
         if ( ret )
             return ret;
     }
-
-    ret = make_gic_domU_node(kinfo);
-    if ( ret )
-        goto err;
 
     ret = make_timer_node(kinfo);
     if ( ret )
@@ -1937,6 +1977,11 @@ static int __init construct_domU(struct domain *d,
     else if ( rc == 0 && !strcmp(dom0less_enhanced, "no-xenstore") )
         kinfo.dom0less_feature = DOM0LESS_ENHANCED_NO_XS;
 
+    rc = gic_register_domain(d);
+    if(rc) {
+        return rc;
+    }
+
     if ( vcpu_create(d, 0) == NULL )
         return -ENOMEM;
 
@@ -1974,16 +2019,19 @@ static int __init construct_domU(struct domain *d,
 
     rc = prepare_dtb_domU(d, &kinfo);
     if ( rc < 0 )
-        return rc;
+        goto construct_domU_err1;
 
     rc = construct_domain(d, &kinfo);
-    if ( rc < 0 )
-        return rc;
+    if (rc)
+        goto construct_domU_err1;
+    return 0;
 
+construct_domU_err1:
+    gic_unregister_domain(d);
     return rc;
 }
 
-void __init create_domUs(void)
+void __init __attribute__((optimize("O0"))) create_domUs(void)
 {
     struct dt_device_node *node;
     const struct dt_device_node *cpupool_node,

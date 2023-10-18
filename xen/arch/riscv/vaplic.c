@@ -15,16 +15,50 @@
 #include <asm/imsic.h>
 #include <asm/setup.h>
 
-bool vaplic_is_access(struct vcpu *vcpu, unsigned long addr) {
+#define IMSIC_REG_GET(addr) (*(uint32_t *)((uint64_t)addr))
+#define IMSIC_REG_SET(addr, value) ((*(uint32_t *)((uint64_t)addr) = value))
+#define IS_SETIPNUM_LE_ACCESS(addr) ((addr % IMSIC_MMIO_PAGE_SZ) == IMSIC_MMIO_SETIPNUM_LE)
+
+static int vaplic_imsic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value) {
+    const struct imsic_config *imsic = imsic_get_config();
     struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
-    struct aplic_priv *priv = vaplic->base.info->private;
-    return priv->paddr_start <= addr && addr < priv->paddr_end;
+    unsigned long offset = addr - imsic->paddr_start;
+
+    if (IS_SETIPNUM_LE_ACCESS(addr)) {
+        uint64_t hart_id = offset/IMSIC_MMIO_PAGE_SZ;
+        paddr_t msi_addr = imsic->vaddr_start + (hart_id << IMSIC_D) + ((uint64_t)vaplic->guest_file_id << IMSIC_MMIO_PAGE_SHIFT);
+        IMSIC_REG_SET(msi_addr, value);
+    } else {
+        panic("IMSIC store access not implemented, addr=%lx val=%u guestid=%u\n", addr, value, vaplic->guest_file_id);
+    }
+
+    return 0;
 }
 
-int vaplic_emulate_load(struct vcpu *vcpu, unsigned long addr, uint32_t *out) {
+int vaplic_is_access(struct vcpu *vcpu, unsigned long addr) {
+    struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
+    struct aplic_priv *priv = vaplic->base.info->private;
+
+    /* check if it is an APLIC access */
+    if(priv->paddr_start <= addr && addr < priv->paddr_end) {
+        return 1;
+    } 
+    /* check if it is an IMSIC access */
+    if(priv->imsic_cfg->paddr_start <= addr && addr < priv->imsic_cfg->paddr_end) {
+        return 2;
+    }
+    return 0;
+}
+
+int vaplic_emulate_load(struct vcpu *vcpu, int type, unsigned long addr, uint32_t *out) {
     struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
     struct aplic_priv *priv = vaplic->base.info->private;
     unsigned long offset = addr & APLIC_REG_OFFSET_MASK;
+
+    if (type == 2) {
+        /* imsic access */
+        panic("panic in vaplic_emulate_load\n");
+    }
 
     switch(offset) {
         case APLIC_DOMAINCFG:
@@ -75,15 +109,18 @@ int vaplic_emulate_load(struct vcpu *vcpu, unsigned long addr, uint32_t *out) {
     return 0;
 }
 
-int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value) {
-    uint32_t tmp_val, tmp;
+int vaplic_emulate_store(struct vcpu *vcpu, int type, unsigned long addr, uint32_t value) {
+    uint32_t tmp_val;
     uint32_t index, shift;
     struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
     struct aplic_priv *priv = vaplic->base.info->private;
     uint32_t offset = addr & APLIC_REG_OFFSET_MASK;
     unsigned long aplic_addr = addr - priv->paddr_start;
 
-    tmp = value;
+    if (type == 2) {
+        /* imsic access */
+        return vaplic_imsic_emulate_store(vcpu, addr, value);
+    }
     switch(offset) {
         case APLIC_SETIP_BASE ... APLIC_SETIP_LAST:
             index = (offset - APLIC_SETIP_LAST) / 4;
@@ -131,9 +168,8 @@ int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value) 
                 return 0;
             }
             value &= APLIC_TARGET_EIID_MASK;
-            value |= vaplic->guest_file << APLIC_TARGET_GUEST_IDX_SHIFT;
+            value |= vaplic->guest_file_id << APLIC_TARGET_GUEST_IDX_SHIFT;
             value |= vcpu->processor << APLIC_TARGET_HART_IDX_SHIFT;
-            // printk("@@@@ addr=%lx guest=%u cpu=%u idx=%u val=%x\n", addr, vaplic->guest_file, vcpu->processor, index, value);
             break;
 
         case APLIC_SETIPNUM:
@@ -168,20 +204,27 @@ struct vaplic* vaplic_alloc(struct vcpu *vcpu)
     v = xzalloc(struct vaplic);
     if ( !v )
         return NULL;
-
+        
     v->base.emulate_load = vaplic_emulate_load;
     v->base.emulate_store = vaplic_emulate_store;
     v->base.is_access = vaplic_is_access;
-    v->guest_file = imsic_guest_file_alloc(vcpu->domain->domain_id);
     v->auth_irq_bmp = vcpu->domain->arch.auth_irq_bmp;
-    vcpu->arch.hstatus = (vcpu->arch.hstatus & ~HSTATUS_VGEIN ) |
-                         (v->guest_file << HSTATUS_VGEIN_SHIFT);
-    printk(XENLOG_INFO "Assigns guest interrupts file %d for domain %u (%lx)\n", 
-        v->guest_file, vcpu->domain->domain_id, vcpu->arch.hstatus);
+
+    if ( vcpu->domain->domain_id != DOMID_IDLE ) {
+        v->guest_file_id = imsic_get_guest_interrupt_file(vcpu->domain);
+        if(v->guest_file_id > 0) {
+            vcpu->arch.hgeie = 1 << v->guest_file_id;
+            vcpu->arch.hstatus |= v->guest_file_id << HSTATUS_VGEIN_SHIFT;
+            printk(XENLOG_INFO "assigns guest interrupts file %d for domain %u and vcpu %u\n", 
+                v->guest_file_id, vcpu->domain->domain_id, vcpu->vcpu_id);
+        } else {
+            printk(XENLOG_ERR "unable to get guest interrupts file for domain %u and vpcu %u\n", 
+                vcpu->domain->domain_id, vcpu->vcpu_id);
+        }
+    }
     return v;
 }
 
 void vaplic_free(struct vaplic *v) {
-    imsic_guest_file_free(v->guest_file);
     xfree(v);
 }

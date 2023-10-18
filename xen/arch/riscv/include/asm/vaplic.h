@@ -27,8 +27,9 @@ struct vaplic_regs {
 struct vaplic {
     struct vgic base;
     struct vaplic_regs regs;
-    unsigned int guest_file;
+    int guest_file_id;
     uint32_t *auth_irq_bmp;
+    // struct aplic_msicfg *msicfg;
 };
 
 struct vaplic* vaplic_alloc(struct vcpu *vcpu);

@@ -58,9 +58,13 @@ struct arch_domain
 
     struct vsbi_uart vsbi_uart;
 
-    uint32_t gic_phandle;
-    uint32_t gic_cell;
+    /* GIC phandle */
+    uint32_t phandle_gic;
 
+    /* passhtrough device irq cell size*/
+    uint32_t irq_cell_size;
+
+    /* irq enabled for this domain */
     uint32_t auth_irq_bmp[32];
 
 }  __cacheline_aligned;

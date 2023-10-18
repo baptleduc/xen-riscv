@@ -10,6 +10,7 @@
 #include <asm/traps.h>
 #include <asm/vplic.h>
 #include <asm/vtimer.h>
+#include <asm/imsic.h>
 #include <public/domctl.h>
 #include <public/xen.h>
 
@@ -57,6 +58,9 @@ static void schedule_tail(struct vcpu *prev)
 {
     ASSERT(prev != current);
 
+    // printk("@@@@ switch form vpcu%u-domu%u to vpcu%u-domu%u\n", 
+    //     prev->vcpu_id, prev->domain->domain_id, current->vcpu_id, current->domain->domain_id);
+
     ctxt_switch_from(prev);
 
     ctxt_switch_to(current);
@@ -92,7 +96,7 @@ void context_switch(struct vcpu *prev, struct vcpu *next)
     tp->stack_cpu_regs = &next->arch.cpu_info->guest_cpu_user_regs;
 
     prev = __context_switch(prev, next);
-
+    // printk("@@@@ %s\n", __func__);
     schedule_tail(prev);
 }
 
@@ -152,8 +156,7 @@ int arch_domain_create(struct domain *d,
 {
     int rc = 0;
 
-    d->arch.gic_phandle = 0;
-    d->arch.gic_cell = 0;
+    d->arch.phandle_gic = 0;
 
     if ( is_idle_domain(d) )
         return 0;
@@ -292,7 +295,6 @@ static void vcpu_csr_init(struct vcpu *v)
      * PROTIUM
      */
     v->arch.hstateen0 = 0x1C00000000000000UL;
-    v->arch.hgeie = 1;
     v->arch.hstatus = HSTATUS_SPV | HSTATUS_SPVP;
     v->arch.hideleg = MIP_VSTIP | MIP_VSEIP | MIP_VSSIP;
     v->arch.hie = MIP_VSTIP | MIP_VSEIP | MIP_VSSIP;
@@ -401,12 +403,17 @@ void idle_loop(void)
 
 void continue_new_vcpu(struct vcpu *prev)
 {
+    // printk("@@@@ %s\n", __func__);
     schedule_tail(prev);
 
-    if ( is_idle_vcpu(current) )
+    if ( is_idle_vcpu(current) ) {
+        // printk("@@@@@ idle_loop\n");
         reset_stack_and_jump(idle_loop);
-    else
+    }
+    else {
+        // printk("@@@@@ return_to_new_vcpu64\n");
         reset_stack_and_jump(return_to_new_vcpu64);
+    }
 }
 
 

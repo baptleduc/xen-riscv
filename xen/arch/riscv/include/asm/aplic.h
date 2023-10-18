@@ -13,6 +13,8 @@
 #include <asm/types.h>
 #include <xen/const.h>
 
+#include <asm/imsic.h>
+
 #define APLIC_REG_GET(addr, offset) (*(uint32_t *)((uint64_t)addr + offset))
 #define APLIC_REG_SET(addr, offset, value) ((*(uint32_t *)((uint64_t)addr + offset) = value))
 
@@ -175,31 +177,22 @@ struct aplic_regs {
     uint32_t target[1023];
 };
 
-struct aplic_msi {
-    unsigned int    hw_irq;
-    unsigned int    parent_irq;
-    paddr_t         msg_addr;
-    uint32_t        msg_data;
-    struct aplic_priv   *priv;
-};
-
-struct aplic_msicfg {
-    paddr_t     base_ppn;
-    uint32_t    hhxs;
-    uint32_t    hhxw;
-    uint32_t    lhxs;
-    uint32_t    lhxw;
-};
-
 struct aplic_priv {
-    uint32_t            nr_irqs;
-    paddr_t             paddr_start;
-    paddr_t             paddr_end;
+    /* number of irqs */
+    uint32_t   nr_irqs;
+
+    /* base physical address and size */
+    paddr_t    paddr_start;
+    paddr_t    paddr_end;
+    uint64_t   size;
+
+    /* registers */
     struct aplic_regs   *regs;
-    struct aplic_msi    *msis;
-    struct aplic_msicfg msicfg;
+
+    /* imsic configuration */
+    const struct imsic_config *imsic_cfg;
 };
 
-void __init aplic_preinit(void);
+// struct aplic_msicfg* aplic_get_msicfg(void);
 
 #endif
