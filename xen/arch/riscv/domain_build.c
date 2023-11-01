@@ -755,6 +755,7 @@ static int __init make_cpus_node(const struct domain *d, void *fdt)
     u32 len_compatible, len_isa, len_mmu;
     u32 timebase_frequency;
     bool frequency_valid;
+    unsigned int harts[NR_CPUS] = {[0 ... NR_CPUS-1] = 0};
 
     dt_dprintk("Create cpus node\n");
 
@@ -812,6 +813,14 @@ static int __init make_cpus_node(const struct domain *d, void *fdt)
         res = fdt_property_cell(fdt, "timebase-frequency", timebase_frequency);
     }
 
+    if (cpupool_get_id(d) != (~0)) {
+        int i = 0;
+        for_each_cpu(cpu, cpupool_valid_cpus(d->cpupool)) {
+            harts[i++] = cpu;
+        }
+        ASSERT(i == d->max_vcpus);
+    }
+
     for ( cpu = 0; cpu < d->max_vcpus; cpu++ )
     {
         char buf[64];
@@ -819,8 +828,14 @@ static int __init make_cpus_node(const struct domain *d, void *fdt)
         struct dt_device_node *cpu_ic;
         u32 reg = cpu_to_fdt32(cpu);
 
-         /* get interrupt controler phandle */
-        snprintf(buf, sizeof(buf), "/cpus/cpu@%u/interrupt-controller", cpu);
+        /* get interrupt controler phandle */
+        if (cpupool_get_id(d) != (~0)) {
+            printk("@@@@ DOM%d HART %u\n", d->domain_id, harts[cpu]);
+            snprintf(buf, sizeof(buf), "/cpus/cpu@%u/interrupt-controller", harts[cpu]);
+        } else {
+            printk("@@@@ DOM%d HART %u\n", d->domain_id, cpu);
+            snprintf(buf, sizeof(buf), "/cpus/cpu@%u/interrupt-controller", cpu);
+        }
         cpu_ic =  dt_find_node_by_path(buf);
         if(cpu_ic) {
             dt_property_read_u32(cpu_ic, "phandle", &phandle);
