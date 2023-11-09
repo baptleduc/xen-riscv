@@ -293,12 +293,10 @@ static int aplic_make_dom_dt_node(struct domain *d,
     if (res)
         return res;
 
-    if(aplic_node->phandle) {
-        res = fdt_property_cell(fdt, "phandle", aplic_node->phandle);
-        if (res)
-            return res;
-		d->arch.phandle_gic = aplic_node->phandle;
-    }
+    /* generate a phandle */
+    res = fdt_generate_phandle(fdt, &d->arch.phandle_gic);
+    if ( res )
+        return res;
 
     data = dt_get_property(aplic_node, "#interrupt-cells", &len);
     if (!data) {
@@ -309,21 +307,21 @@ static int aplic_make_dom_dt_node(struct domain *d,
     if (res)
         return res;
 
-    data = dt_get_property(aplic_node, "riscv,num-sources", &len);
-    if (!data) {
-        printk("%s: Can't find 'riscv,num-sources' property\n", aplic_node->full_name);
-        return -FDT_ERR_XEN(ENOENT);
-    }
-    res = fdt_property(fdt, "riscv,num-sources", data, len);
-    if (res)
-        return res;
-
     regs = dt_get_property(aplic_node, "reg", &len);
     if (!regs) {
         printk("%s: Can't find 'reg' property\n", aplic_node->full_name);
         return -FDT_ERR_XEN(ENOENT);
     }
     res = fdt_property(fdt, "reg", regs, len);
+    if (res)
+        return res;
+
+    data = dt_get_property(aplic_node, "riscv,num-sources", &len);
+    if (!data) {
+        printk("%s: Can't find 'riscv,num-sources' property\n", aplic_node->full_name);
+        return -FDT_ERR_XEN(ENOENT);
+    }
+    res = fdt_property(fdt, "riscv,num-sources", data, len);
     if (res)
         return res;
 
@@ -340,23 +338,18 @@ static int aplic_make_dom_dt_node(struct domain *d,
     if (res)
         return res;
 
-    data = dt_get_property(aplic_node, "msi-parent", &len);
-    if (data) {
-        res = fdt_property(fdt, "msi-parent", data, len);
-        if (res)
-            return res;
-    }
+    res = fdt_property_cell(fdt, "msi-parent", aplic.imsic_cfg->phandle);
+    if (res)
+        return res;
+
+    res = fdt_property_cell(fdt, "phandle", d->arch.phandle_gic);
+    if (res)
+        return res;
 
     return fdt_end_node(fdt);
 }
 
 static int aplic_map_hwdom_extra_mappings(struct domain *d)
-{
-    printk(XENLOG_WARNING "WARNING !!! TODO: implement %s\n", __func__);
-    return 0;
-}
-
-static int aplic_iomem_deny_access(struct domain *d)
 {
     printk(XENLOG_WARNING "WARNING !!! TODO: implement %s\n", __func__);
     return 0;
@@ -411,7 +404,7 @@ const static struct gic_hw_operations aplic_ops = {
     .read_pending_state  = aplic_read_pending_state,
     .make_dom_dt_node    = aplic_make_dom_dt_node,
     .map_hwdom_extra_mappings = aplic_map_hwdom_extra_mappings,
-    .iomem_deny_access   = aplic_iomem_deny_access,
+    .iomem_deny_access   = imsic_iomem_deny_access,
     .get_private         = aplic_get_private,
 };
 

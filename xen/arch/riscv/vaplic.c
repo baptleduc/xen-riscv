@@ -19,22 +19,6 @@
 #define IMSIC_REG_SET(addr, value) ((*(uint32_t *)((uint64_t)addr) = value))
 #define IS_SETIPNUM_LE_ACCESS(addr) ((addr % IMSIC_MMIO_PAGE_SZ) == IMSIC_MMIO_SETIPNUM_LE)
 
-static int vaplic_imsic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value) {
-    const struct imsic_config *imsic = imsic_get_config();
-    struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
-    unsigned long offset = addr - imsic->paddr_start;
-
-    if (IS_SETIPNUM_LE_ACCESS(addr)) {
-        uint64_t hart_id = offset/IMSIC_MMIO_PAGE_SZ;
-        paddr_t msi_addr = imsic->vaddr_start + (hart_id << IMSIC_D) + ((uint64_t)vaplic->guest_file_id << IMSIC_MMIO_PAGE_SHIFT);
-        IMSIC_REG_SET(msi_addr, value);
-    } else {
-        panic("IMSIC store access not implemented, addr=%lx val=%u guestid=%u\n", addr, value, vaplic->guest_file_id);
-    }
-
-    return 0;
-}
-
 int vaplic_is_access(struct vcpu *vcpu, unsigned long addr) {
     struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
     struct aplic_priv *priv = vaplic->base.info->private;
@@ -54,11 +38,6 @@ int vaplic_emulate_load(struct vcpu *vcpu, int type, unsigned long addr, uint32_
     struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
     struct aplic_priv *priv = vaplic->base.info->private;
     unsigned long offset = addr & APLIC_REG_OFFSET_MASK;
-
-    if (type == 2) {
-        /* imsic access */
-        panic("panic in vaplic_emulate_load\n");
-    }
 
     switch(offset) {
         case APLIC_DOMAINCFG:
@@ -117,10 +96,6 @@ int vaplic_emulate_store(struct vcpu *vcpu, int type, unsigned long addr, uint32
     uint32_t offset = addr & APLIC_REG_OFFSET_MASK;
     unsigned long aplic_addr = addr - priv->paddr_start;
 
-    if (type == 2) {
-        /* imsic access */
-        return vaplic_imsic_emulate_store(vcpu, addr, value);
-    }
     switch(offset) {
         case APLIC_SETIP_BASE ... APLIC_SETIP_LAST:
             index = (offset - APLIC_SETIP_LAST) / 4;
@@ -169,7 +144,7 @@ int vaplic_emulate_store(struct vcpu *vcpu, int type, unsigned long addr, uint32
             }
             value &= APLIC_TARGET_EIID_MASK;
             value |= vaplic->guest_file_id << APLIC_TARGET_GUEST_IDX_SHIFT;
-            value |= vcpu->processor << APLIC_TARGET_HART_IDX_SHIFT;
+            value |= cpuid_to_hartid_map(vcpu->processor) << APLIC_TARGET_HART_IDX_SHIFT;
             break;
 
         case APLIC_SETIPNUM:

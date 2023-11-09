@@ -40,6 +40,13 @@ int gic_make_domu_dt_node(struct domain *d, void *fdt)
     return 0;
 }
 
+int gic_iomem_deny_access(struct domain *d)
+{
+    if(gic_ops && gic_ops->iomem_deny_access)
+        return gic_ops->iomem_deny_access(d);
+    return 0;
+}
+
 int gic_register_domain(const struct domain *d)
 {
     if(gic_ops && gic_ops->register_domain)

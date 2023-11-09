@@ -99,47 +99,71 @@ const struct imsic_config *imsic_get_config(void)
     return (const struct imsic_config*) &imsic_cfg;
 }
 
+int imsic_iomem_deny_access(struct domain *d) {
+    int res;
+    u32 cpu;
+    vaddr_t paddr;
+    paddr_t vaddr = imsic_cfg.paddr_start;
+    uint64_t guest_offset = imsic_get_guest_interrupt_file(d) * IMSIC_MMIO_PAGE_SZ;
+
+    for ( cpu = 0; cpu < d->max_vcpus; cpu++ ) {
+        uint64_t hart_id = cpuid_to_hartid_map(d->vcpu[cpu]->processor);
+        paddr = vaddr + (IMSIC_HART_OFFSET * hart_id) + guest_offset;
+
+        res = iomem_permit_access(d, paddr_to_pfn(paddr),
+                                paddr_to_pfn(PAGE_ALIGN(paddr + IMSIC_MMIO_PAGE_SZ - 1)));
+        if ( res )
+        {
+            printk(XENLOG_ERR "Unable to permit to dom%d access to"
+                " 0x%"PRIpaddr" - 0x%"PRIpaddr"\n",
+                d->domain_id, paddr & PAGE_MASK, PAGE_ALIGN(paddr + IMSIC_MMIO_PAGE_SZ - 1));
+            return res;
+        }
+        
+        res = guest_physmap_add_entry(d, gaddr_to_gfn(vaddr + (IMSIC_MMIO_PAGE_SZ * cpu)),
+            maddr_to_mfn(paddr),
+            get_order_from_bytes(IMSIC_MMIO_PAGE_SZ),
+            p2m_mmio_direct_c);
+        if ( res < 0 )
+        {
+            printk(XENLOG_ERR
+                   "Failed to map %"PRIpaddr" to the guest at%"PRIpaddr"\n",
+                   paddr, vaddr + (IMSIC_MMIO_PAGE_SZ * cpu));
+            return -EFAULT;
+        }
+    }
+
+    return 0;
+
+}
+
 static int imsic_make_reg_property(
                     struct domain *d, 
                     void *fdt, 
                     const struct dt_device_node *imsic_node) {
     __be32 regs[4];
-    int res = 0;
-
-    res = fdt_property_u32(fdt, "#addr-cells", 2);
-    if (res)
-        return res;
-
-    res = fdt_property_u32(fdt, "#size-cells", 2);
-    if (res)
-        return res;
 
     regs[0] = __cpu_to_be32(imsic_cfg.paddr_start >> 32);
     regs[1] = __cpu_to_be32(imsic_cfg.paddr_start);
-    regs[2] = __cpu_to_be32((IMSIC_MMIO_PAGE_SZ * imsic_cfg.nr_parent_irqs) >> 32);
-    regs[3] = __cpu_to_be32(IMSIC_MMIO_PAGE_SZ * imsic_cfg.nr_parent_irqs);
+    regs[2] = __cpu_to_be32((IMSIC_MMIO_PAGE_SZ * d->max_vcpus) >> 32);
+    regs[3] = __cpu_to_be32(IMSIC_MMIO_PAGE_SZ * d->max_vcpus);
     return fdt_property(fdt, "reg", regs, sizeof(regs));
 }
 
 static int imsic_set_interrupt_extended_prop(struct domain *d, void *fdt) {
-    struct dt_device_node * cpu_ic;
     u32 len = 0, pos = 0, cpu, phandle, irq_ext[NR_CPUS*2];
     char buf[64];
-    int res;
 
-    for_each_cpu(cpu, cpupool_valid_cpus(d->cpupool)) {
+    for ( cpu = 0; cpu < d->max_vcpus; cpu++ ) {
         snprintf(buf, sizeof(buf), "/cpus/cpu@%u/interrupt-controller", cpu);
-        cpu_ic =  dt_find_node_by_path(buf);
-        if(cpu_ic) {
-            res = dt_property_read_u32(cpu_ic, "phandle", &phandle);
-            if(!res) {
-                return res;
-            }
-            irq_ext[pos++] = cpu_to_be32(phandle);
-            len += sizeof(u32);
-            irq_ext[pos++] = cpu_to_be32(IRQ_S_EXT);
-            len += sizeof(u32);
+        phandle = fdt_get_phandle(fdt, fdt_path_offset(fdt, buf));
+        if (phandle  <= 0) {
+            return phandle;
         }
+        irq_ext[pos++] = cpu_to_be32(phandle);
+        len += sizeof(u32);
+        irq_ext[pos++] = cpu_to_be32(IRQ_S_EXT);
+        len += sizeof(u32);
     }
     return fdt_property(fdt, "interrupts-extended", (void*)irq_ext, len);  
 }
@@ -154,28 +178,12 @@ int imsic_make_dt_node(struct domain *d, void *fdt, const struct dt_device_node 
     if (res)
         return res;
 
-    if(imsic_node->phandle) {
-        res = fdt_property_cell(fdt, "phandle", imsic_node->phandle);
-        if (res)
-            return res;
-        imsic_cfg.phandle = imsic_node->phandle;
-    }
-
-    data = dt_get_property(imsic_node, "#interrupt-cells", &len);
+    data = dt_get_property(imsic_node, "compatible", &len);
     if (!data) {
-        printk(XENLOG_ERR "%s: Can't find '#interrupt-cells' property\n", imsic_node->full_name);
+        printk(XENLOG_ERR "%s: Can't find 'compatible' property\n", imsic_node->full_name);
         return -ENOENT;
     }
-    res = fdt_property(fdt, "#interrupt-cells", data, len);
-    if (res)
-        return res;
-
-    data = dt_get_property(imsic_node, "riscv,num-ids", &len);
-    if (!data) {
-        printk(XENLOG_ERR "%s: Can't find 'riscv,num-ids' property\n", imsic_node->full_name);
-        return -ENOENT;
-    }
-    res = fdt_property(fdt, "riscv,num-ids", data, len);
+    res = fdt_property(fdt, "compatible", data, len);
     if (res)
         return res;
 
@@ -187,12 +195,12 @@ int imsic_make_dt_node(struct domain *d, void *fdt, const struct dt_device_node 
     if (res)
         return res;
 
-    data = dt_get_property(imsic_node, "compatible", &len);
+    data = dt_get_property(imsic_node, "riscv,num-ids", &len);
     if (!data) {
-        printk(XENLOG_ERR "%s: Can't find 'compatible' property\n", imsic_node->full_name);
+        printk(XENLOG_ERR "%s: Can't find 'riscv,num-ids' property\n", imsic_node->full_name);
         return -ENOENT;
     }
-    res = fdt_property(fdt, "compatible", data, len);
+    res = fdt_property(fdt, "riscv,num-ids", data, len);
     if (res)
         return res;
 
@@ -207,14 +215,35 @@ int imsic_make_dt_node(struct domain *d, void *fdt, const struct dt_device_node 
     if (res)
         return res;
 
+    res = fdt_property_u32(fdt, "#msi-cells", 0);
+    if (res)
+        return res;
+
     res = fdt_property(fdt, "interrupt-controller", NULL, 0);
     if ( res )
         return res;
 
+    data = dt_get_property(imsic_node, "#interrupt-cells", &len);
+    if (!data) {
+        printk(XENLOG_ERR "%s: Can't find '#interrupt-cells' property\n", imsic_node->full_name);
+        return -ENOENT;
+    }
+    res = fdt_property(fdt, "#interrupt-cells", data, len);
+    if (res)
+        return res;
+
+    res = fdt_generate_phandle(fdt, &imsic_cfg.phandle);
+    if ( res )
+        return res;
+
+    res = fdt_property_cell(fdt, "phandle", imsic_cfg.phandle);
+        if ( res )
+            return res;
+
     return fdt_end_node(fdt);
 }
 
-int __attribute__((optimize("O0"))) imsic_init(struct dt_device_node *node)
+int imsic_init(struct dt_device_node *node)
 {
     int rc;
     uint64_t size;

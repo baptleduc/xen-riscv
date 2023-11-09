@@ -33,6 +33,7 @@ obj-y += vaplic.o
 obj-y += vtimer.o
 obj-y += vsbi.o
 obj-y += vsbi_uart.o
+obj-$(CONFIG_DEBUG_FDT) += fdtdump.o
 
 $(TARGET): $(TARGET)-syms
 	$(OBJCOPY) -O binary -S $< $@

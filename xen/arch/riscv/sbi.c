@@ -88,12 +88,12 @@ void sbi_cpumask_to_hartmask(const struct cpumask *cmask,
 
     cpumask_clear(hmask);
     for_each_cpu(cpu, cmask) {
-        if (CONFIG_NR_CPUS <= cpu) {
+        if (NR_CPUS <= cpu) {
             printk(XENLOG_ERR "SBI: invalid hart=%lu for cpu=%d\n",
                      hart, cpu);
             continue;
         }
-        hart = pcpu_info[cpu].processor_id;
+        hart = cpuid_to_hartid_map(pcpu_info[cpu].processor_id);
         cpumask_set_cpu(hart, hmask);
     }
 }
@@ -183,47 +183,21 @@ static void __sbi_set_timer_v02(u64 stime_value)
 
 static int __sbi_send_ipi_v02(const unsigned long *hart_mask)
 {
-    struct cpumask tmask;
-    unsigned long hart, hmask, hbase;
+    unsigned long hart;
     struct sbiret ret = {0};
     int result;
 
-    if (!hart_mask) {
-        sbi_cpumask_to_hartmask(&cpu_online_map, &tmask);
-        hart_mask = cpumask_bits(&tmask);
-    }
-
-    hmask = hbase = 0;
-    for_each_set_bit(hart, hart_mask, CONFIG_NR_CPUS) {
-        if (hmask && ((hbase + BITS_PER_LONG) <= hart)) {
-            ret = sbi_ecall(SBI_EXT_IPI, SBI_EXT_IPI_SEND_IPI,
-                    hmask, hbase, 0, 0, 0, 0);
-            if (ret.error) {
-                result = sbi_err_map_xen_errno(ret.error);
-                printk("%s: hmask=0x%lx hbase=%lu failed "
-                       "(error %d)\n", __func__, hmask,
-                       hbase, result);
-                return result;
-            }
-            hmask = hbase = 0;
-        }
-        if (!hmask) {
-            hbase = hart;
-        }
-        hmask |= 1UL << (hart - hbase);
-    }
-    if (hmask) {
+    for_each_set_bit(hart, hart_mask, NR_CPUS) {
         ret = sbi_ecall(SBI_EXT_IPI, SBI_EXT_IPI_SEND_IPI,
-                hmask, hbase, 0, 0, 0, 0);
+                    1, hart, 0, 0, 0, 0);
         if (ret.error) {
             result = sbi_err_map_xen_errno(ret.error);
-            printk("%s: hmask=0x%lx hbase=%lu failed "
-                   "(error %d)\n", __func__, hmask,
-                   hbase, result);
+            printk("%s: cpu=0x%lx hbase=%lu failed "
+                   "(error %d)\n", __func__, hart,
+                   cpuid_to_hartid_map(hart), result);
             return result;
         }
     }
-
     return 0;
 }
 
@@ -295,7 +269,7 @@ static int __sbi_rfence_v02(unsigned long fid,
     }
 
     hmask = hbase = 0;
-    for_each_set_bit(hart, hart_mask, CONFIG_NR_CPUS) {
+    for_each_set_bit(hart, hart_mask, NR_CPUS) {
         if (hmask && ((hbase + BITS_PER_LONG) <= hart)) {
             result = __sbi_rfence_v02_real(fid, hmask, hbase,
                             start, size, arg4);

@@ -19,6 +19,10 @@
 #include <asm/vsbi_uart.h>
 #include <asm/p2m.h>
 
+#ifdef CONFIG_DEBUG_FDT
+#include "asm/fdtdump.h"
+#endif
+
 static unsigned int __initdata opt_dom0_max_vcpus;
 integer_param("dom0_max_vcpus", opt_dom0_max_vcpus);
 
@@ -755,7 +759,6 @@ static int __init make_cpus_node(const struct domain *d, void *fdt)
     u32 len_compatible, len_isa, len_mmu;
     u32 timebase_frequency;
     bool frequency_valid;
-    unsigned int harts[NR_CPUS] = {[0 ... NR_CPUS-1] = 0};
 
     dt_dprintk("Create cpus node\n");
 
@@ -813,33 +816,11 @@ static int __init make_cpus_node(const struct domain *d, void *fdt)
         res = fdt_property_cell(fdt, "timebase-frequency", timebase_frequency);
     }
 
-    if (cpupool_get_id(d) != (~0)) {
-        int i = 0;
-        for_each_cpu(cpu, cpupool_valid_cpus(d->cpupool)) {
-            harts[i++] = cpu;
-        }
-        ASSERT(i == d->max_vcpus);
-    }
-
     for ( cpu = 0; cpu < d->max_vcpus; cpu++ )
     {
         char buf[64];
         u32 phandle = 0;
-        struct dt_device_node *cpu_ic;
         u32 reg = cpu_to_fdt32(cpu);
-
-        /* get interrupt controler phandle */
-        if (cpupool_get_id(d) != (~0)) {
-            printk("@@@@ DOM%d HART %u\n", d->domain_id, harts[cpu]);
-            snprintf(buf, sizeof(buf), "/cpus/cpu@%u/interrupt-controller", harts[cpu]);
-        } else {
-            printk("@@@@ DOM%d HART %u\n", d->domain_id, cpu);
-            snprintf(buf, sizeof(buf), "/cpus/cpu@%u/interrupt-controller", cpu);
-        }
-        cpu_ic =  dt_find_node_by_path(buf);
-        if(cpu_ic) {
-            dt_property_read_u32(cpu_ic, "phandle", &phandle);
-        }
 
         snprintf(buf, sizeof(buf), "cpu@%u", cpu);
 
@@ -887,11 +868,13 @@ static int __init make_cpus_node(const struct domain *d, void *fdt)
         if ( res )
             return res;
 
-        if(phandle) {
-            res = fdt_property_u32(fdt, "phandle", phandle);
-            if ( res )
-                return res;
-        }
+        res = fdt_generate_phandle(fdt, &phandle);
+        if ( res )
+            return res;
+
+        res = fdt_property_u32(fdt, "phandle", phandle);
+        if ( res )
+            return res;
 
         /* end of interrupt-controller */
         res = fdt_end_node(fdt);
@@ -903,9 +886,7 @@ static int __init make_cpus_node(const struct domain *d, void *fdt)
             return res;
     }
 
-    res = fdt_end_node(fdt);
-
-    return res;
+    return fdt_end_node(fdt);
 }
 
 /*
@@ -1921,6 +1902,10 @@ static int __init prepare_dtb_domU(struct domain *d, struct kernel_info *kinfo)
     if ( ret < 0 )
         goto err;
 
+#ifdef CONFIG_DEBUG_FDT
+    fdt_dump(kinfo->fdt);
+#endif
+
     return 0;
 
   err:
@@ -1991,7 +1976,7 @@ static int __init construct_domU(struct domain *d,
     }
     else if ( rc == 0 && !strcmp(dom0less_enhanced, "no-xenstore") )
         kinfo.dom0less_feature = DOM0LESS_ENHANCED_NO_XS;
-
+        
     rc = gic_register_domain(d);
     if(rc) {
         return rc;

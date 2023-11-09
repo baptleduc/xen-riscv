@@ -89,6 +89,7 @@ struct vgic {
 
 void __init gic_preinit(void);
 void __init gic_init(void);
+
 void gic_ops_register(const struct gic_hw_operations *ops);
 int gic_register_domain(const struct domain *d);
 int gic_unregister_domain(const struct domain *d);
@@ -101,5 +102,7 @@ struct vgic* gic_alloc_vgic(struct vcpu *vcpu);
 void gic_free_vgic(struct vgic *v);
 
 void * gic_get_private(void);
+
+int gic_iomem_deny_access(struct domain *d);
 
 #endif

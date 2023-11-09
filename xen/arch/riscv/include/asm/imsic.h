@@ -39,11 +39,8 @@
 #define IMSIC_MMIO_SETIPNUM_LE	0x00
 #define IMSIC_MMIO_SETIPNUM_BE	0x04
 
-#define LOG_1(n) (((n) >= 2) ? 1 : 0)
-#define LOG_2(n) (((n) >= 1<<2) ? (2 + LOG_1((n)>>2)) : LOG_1(n))
-
 #define IMSIC_GEILEN	7 /* TODO: use config file => CONFIG_IMSIC_GEILEN */
-#define IMSIC_D			(LOG_2(IMSIC_GEILEN + 1) + IMSIC_MMIO_PAGE_SHIFT)
+#define IMSIC_HART_OFFSET ((1 + IMSIC_GEILEN) * IMSIC_MMIO_PAGE_SZ)
 
 struct imsic_config {
 	/* Bits representing Guest index, HART index, and Group index */
@@ -64,7 +61,7 @@ struct imsic_config {
 	uint64_t size;
 
 	/* imsic phandle */
-	int32_t phandle;
+	uint32_t phandle;
 
 	/* number of parent irq */
 	uint32_t nr_parent_irqs;
@@ -78,6 +75,7 @@ int imsic_register_domain(const struct domain *d);
 int imsic_unregister_domain(const struct domain *d);
 int imsic_make_dt_node(struct domain *d, void *fdt, const struct dt_device_node *node);
 int imsic_get_guest_interrupt_file(const struct domain *d);
+int imsic_iomem_deny_access(struct domain *d);
 
 const struct imsic_config *imsic_get_config(void);
 

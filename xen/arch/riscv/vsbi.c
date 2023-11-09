@@ -97,13 +97,14 @@ static int vsbi_ext_hsm(struct vcpu *vcpu, struct cpu_user_regs *regs)
         if(rvcpu->runstate.state == RUNSTATE_running)
             return SBI_ERR_ALREADY_AVAILABLE;
 
-        guest_regs(rvcpu)->a0 = rvcpu->vcpu_id;
-        guest_regs(rvcpu)->a1 = regs->a2;
-        guest_regs(rvcpu)->sepc = regs->a1;
-        clear_bit(_VPF_down, &rvcpu->pause_flags);
-        set_bit(_VPF_blocked, &rvcpu->pause_flags);
-        if(vcpu->processor != rvcpu->processor)
+        if(cpuid_to_hartid_map(vcpu->processor) != cpuid_to_hartid_map(rvcpu->processor)) {
+            clear_bit(_VPF_down, &rvcpu->pause_flags);
+            set_bit(_VPF_blocked, &rvcpu->pause_flags);
+            guest_regs(rvcpu)->a0 = rvcpu->vcpu_id;
+            guest_regs(rvcpu)->a1 = regs->a2;
+            guest_regs(rvcpu)->sepc = regs->a1;
             vcpu_kick(rvcpu);
+        }
 		return SBI_SUCCESS;
 
     case SBI_EXT_HSM_HART_STOP:

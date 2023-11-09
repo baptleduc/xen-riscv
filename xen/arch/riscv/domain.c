@@ -426,12 +426,10 @@ void noreturn startup_cpu_idle_loop(void)
 
 void vcpu_kick(struct vcpu *vcpu)
 {
-    unsigned long mask = 1UL << vcpu->processor;
     bool running = vcpu->is_running;
-
+    
     vcpu_unblock(vcpu);
-    sbi_send_ipi(&mask);
-    if ( running && vcpu != current )
+    if (running && vcpu != current )
     {
         perfc_incr(vcpu_kick);
         smp_send_event_check_mask(cpumask_of(vcpu->processor));
