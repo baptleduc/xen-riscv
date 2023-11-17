@@ -1813,10 +1813,10 @@ static int __init make_gic_domU_node(struct kernel_info *kinfo)
 }
 
 /*
- * The max size for DT is 2MB. However, the generated DT is small, 4KB
+ * The max size for DT is 2MB. However, the generated DT is small, 8KB
  * are enough for now, but we might have to increase it in the future.
  */
-#define DOMU_DTB_SIZE 4096
+#define DOMU_DTB_SIZE 8192
 static int __init prepare_dtb_domU(struct domain *d, struct kernel_info *kinfo)
 {
     int addrcells, sizecells;

@@ -30,8 +30,6 @@ static void ctxt_switch_from(struct vcpu *p)
     p2m_save_state(p);
 
     vtimer_save(p);
-
-    // context_save_csrs(p);
 }
 
 static void ctxt_switch_to(struct vcpu *n)
@@ -50,8 +48,6 @@ static void ctxt_switch_to(struct vcpu *n)
     p2m_restore_state(n);
 
     vtimer_restore(n);
-
-    // context_restore_csrs(n);
 }
 
 static void schedule_tail(struct vcpu *prev)
@@ -65,11 +61,6 @@ static void schedule_tail(struct vcpu *prev)
     local_irq_enable();
 
     sched_context_switched(prev, current);
-
-    // update_runstate_area(current);
-
-    /* Ensure that the vcpu has an up-to-date time base. */
-    // update_vcpu_system_time(current);
 }
 
 void context_switch(struct vcpu *prev, struct vcpu *next)
@@ -79,15 +70,9 @@ void context_switch(struct vcpu *prev, struct vcpu *next)
     ASSERT(!vcpu_cpu_dirty(next));
     ASSERT(is_idle_vcpu(prev) || trap_from_guest);
 
-    // update_runstate_area(prev);
-
     local_irq_disable();
 
     set_current(next);
-
-    // ctxt_switch_from(prev);
-
-    // ctxt_switch_to(current);
 
     tp->guest_cpu_info = next->arch.cpu_info;
     tp->stack_cpu_regs = &next->arch.cpu_info->guest_cpu_user_regs;
@@ -261,11 +246,6 @@ int arch_vcpu_reset(struct vcpu *v)
 }
 
 extern void noreturn return_to_new_vcpu64(void);
-
-// static void continue_new_vcpu(void)
-// {
-//     reset_stack_and_jump(return_to_new_vcpu64);
-// }
 
 static void vcpu_csr_init(struct vcpu *v)
 {

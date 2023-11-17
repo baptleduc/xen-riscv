@@ -120,15 +120,6 @@ static const char *decode_cause(unsigned long cause)
     return decode_trap_cause(cause);
 }
 
-// static void do_unexpected_trap(const struct cpu_user_regs *regs)
-// {
-//     unsigned long cause = csr_read(CSR_SCAUSE);
-
-//     printk("Unhandled exception: %s\n", decode_cause(cause));
-
-//     die();
-// }
-
 void show_execution_state(const struct cpu_user_regs *regs)
 {
     printk("implement show_execution_state(regs)\n");
@@ -428,7 +419,7 @@ static int emulate_load(struct vcpu *vcpu, unsigned long fault_addr,
     // uint16_t data16;
     uint32_t data32;
     // uint64_t data64;
-    int rc, type;
+    int rc;
 	unsigned long insn;
 	int shift = 0, len = 0, insn_len = 0;
 	struct riscv_trap utrap = { 0 };
@@ -506,14 +497,11 @@ static int emulate_load(struct vcpu *vcpu, unsigned long fault_addr,
 	if (fault_addr & (len - 1))
 		return -EIO;
 
-    // printk("emulating load: pc=0x%02lx, addr=0x%02lx, len=%d, shift=%d\n",
-    //         guest_regs(vcpu)->sepc, fault_addr, len, shift);
-    type = vgic->is_access(vcpu, fault_addr);
-    if (type)
+    if (vgic->is_access(vcpu, fault_addr))
     {
         /* PLIC/APLIC access are always on 32bit */
         ASSERT(len == 4);
-        rc = vgic->emulate_load(vcpu, type, fault_addr, &data32);
+        rc = vgic->emulate_load(vcpu, fault_addr, &data32);
             if ( rc < 0 )
                 return rc;
             SET_RD(insn, guest_regs(vcpu), ((unsigned long)data32 << shift) >> shift);
@@ -532,7 +520,7 @@ static int emulate_store(struct vcpu *vcpu, unsigned long fault_addr,
     // uint16_t data16;
     uint32_t data32;
     // uint64_t data64;
-    int rc, type;
+    int rc;
 	unsigned long insn;
 	int len = 0, insn_len = 0;
 	struct riscv_trap utrap = { 0 };
@@ -599,13 +587,11 @@ static int emulate_store(struct vcpu *vcpu, unsigned long fault_addr,
 	if (fault_addr & (len - 1))
 		return -EIO;
 
-    // printk("emulating_store: pc=0x%02lx, addr=0x%02lx\n", guest_regs(vcpu)->sepc, fault_addr);
-    type = vgic->is_access(vcpu, fault_addr);
-    if (type)
+    if (vgic->is_access(vcpu, fault_addr))
     {
         /* PLIC/APLIC access are always on 32bit */
         ASSERT(len == 4);
-        rc = vgic->emulate_store(vcpu, type, fault_addr, data32);
+        rc = vgic->emulate_store(vcpu, fault_addr, data32);
         if ( rc < 0 )
             return rc;
     } else {

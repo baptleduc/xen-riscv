@@ -82,8 +82,8 @@ struct gic_hw_operations {
 
 struct vgic {
     const struct gic_info *info;
-    int (*emulate_load)(struct vcpu *vcpu, int type, unsigned long addr, uint32_t *out);
-    int (*emulate_store)(struct vcpu *vcpu, int type, unsigned long addr, uint32_t in);
+    int (*emulate_load)(struct vcpu *vcpu, unsigned long addr, uint32_t *out);
+    int (*emulate_store)(struct vcpu *vcpu, unsigned long addr, uint32_t in);
     int (*is_access)(struct vcpu *vcpu, unsigned long address);
 };
 

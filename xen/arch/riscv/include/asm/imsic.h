@@ -10,6 +10,8 @@
 #ifndef __ASM_RISCV_IMSIC_H__
 #define __ASM_RISCV_IMSIC_H__
 
+#include <xen/config.h>
+
 #include <asm/types.h>
 #include <asm/device.h>
 
@@ -42,23 +44,26 @@
 #define IMSIC_GEILEN	7 /* TODO: use config file => CONFIG_IMSIC_GEILEN */
 #define IMSIC_HART_OFFSET ((1 + IMSIC_GEILEN) * IMSIC_MMIO_PAGE_SZ)
 
+
+struct imsic_msi {
+    paddr_t base_addr;
+    unsigned long offset;  
+};
+
+struct imsic_mmios {
+	paddr_t base_addr;
+	unsigned long size;
+    bool harts[NR_CPUS];
+};
+
 struct imsic_config {
+    /* base address */
+    uint64_t base_addr;
 	/* Bits representing Guest index, HART index, and Group index */
 	uint32_t guest_index_bits;
 	uint32_t hart_index_bits;
 	uint32_t group_index_bits;
 	uint32_t group_index_shift;
-
-	/* imsic base physical address */
-	paddr_t paddr_start;
-	paddr_t paddr_end;
-
-	/* imsic base virtual address */
-	vaddr_t vaddr_start;
-	vaddr_t vaddr_end;
-
-	/* imsic size */
-	uint64_t size;
 
 	/* imsic phandle */
 	uint32_t phandle;
@@ -68,6 +73,13 @@ struct imsic_config {
 
 	/* number off interrupt identities */
 	uint32_t nr_ids;
+
+    /* mmios */
+	uint32_t nr_mmios;
+    struct imsic_mmios *mmios;
+
+    /* MSI */
+	struct imsic_msi msi[NR_CPUS];
 };
 
 int __init imsic_init(struct dt_device_node *node);
