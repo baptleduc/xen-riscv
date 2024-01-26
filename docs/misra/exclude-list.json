@@ -14,7 +14,7 @@
             "comment": "Imported on Linux, ignore for now"
         },
         {
-            "rel_path": "arch/arm/arm64/lib/find_next_bit.c",
+            "rel_path": "xen/lib/find-next-bit.c",
             "comment": "Imported from Linux, ignore for now"
         },
         {
