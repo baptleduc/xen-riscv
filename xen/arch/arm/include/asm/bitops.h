@@ -157,8 +157,6 @@ static inline int fls(unsigned int x)
 }
 
 
-#define ffsl(x) ({ unsigned long __t = (x); flsl(ISOLATE_LSB(__t)); })
-
 /**
  * find_first_set_bit - find the first set bit in @word
  * @word: the word to search

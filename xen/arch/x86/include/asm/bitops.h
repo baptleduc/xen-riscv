@@ -419,16 +419,17 @@ static inline unsigned int find_first_set_bit(unsigned long word)
  *
  * This is defined the same way as the libc and compiler builtin ffs routines.
  */
-static inline int ffsl(unsigned long x)
+static inline unsigned int arch_ffsl(unsigned long x)
 {
-    long r;
+    long r = -1;
 
-    asm ( "bsf %1,%0\n\t"
-          "jnz 1f\n\t"
-          "mov $-1,%0\n"
-          "1:" : "=r" (r) : "rm" (x));
-    return (int)r+1;
+    asm ( "bsf %[val], %[res]"
+          : [res] "+r" (r)
+          : [val] "rm" (x) );
+
+    return r + 1;
 }
+#define arch_ffsl arch_ffsl
 
 static inline unsigned int arch_ffs(unsigned int x)
 {
