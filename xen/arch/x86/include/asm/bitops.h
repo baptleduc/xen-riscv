@@ -419,7 +419,7 @@ static inline unsigned int find_first_set_bit(unsigned long word)
  *
  * This is defined the same way as the libc and compiler builtin ffs routines.
  */
-static inline int ffsl(unsigned long x)
+static inline unsigned int ffsl(unsigned long x)
 {
     long r;
 
