@@ -12,6 +12,8 @@
 
 #include <asm/byteorder.h>
 
+#define ffz(x)  (ffs(~(x)) - 1)
+
 #ifndef find_next_bit
 /*
  * Find the next set bit in a memory region.
@@ -52,7 +54,7 @@ found_first:
 	if (tmp == 0UL)		/* Are any bits set? */
 		return result + size;	/* Nope. */
 found_middle:
-	return result + __ffs(tmp);
+	return result + ffs(tmp) - 1;
 }
 EXPORT_SYMBOL(find_next_bit);
 #endif
@@ -126,7 +128,7 @@ unsigned long find_first_bit(const unsigned long *addr, unsigned long size)
 	if (tmp == 0UL)		/* Are any bits set? */
 		return result + size;	/* Nope. */
 found:
-	return result + __ffs(tmp);
+	return result + ffs(tmp) - 1;
 }
 EXPORT_SYMBOL(find_first_bit);
 #endif
@@ -270,10 +272,10 @@ found_first:
 	if (tmp == 0UL)		/* Are any bits set? */
 		return result + size; /* Nope. */
 found_middle:
-	return result + __ffs(tmp);
+	return result + ffs(tmp) - 1;
 
 found_middle_swap:
-	return result + __ffs(ext2_swab(tmp));
+	return result + ffs(ext2_swab(tmp)) - 1;
 }
 EXPORT_SYMBOL(find_next_bit_le);
 #endif

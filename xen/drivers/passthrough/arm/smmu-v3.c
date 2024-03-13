@@ -1291,7 +1291,7 @@ static void arm_smmu_enable_ats(struct arm_smmu_master *master)
 		return;
 
 	/* Smallest Translation Unit: log2 of the smallest supported granule */
-	stu = __ffs(smmu->pgsize_bitmap);
+	stu = ffs(smmu->pgsize_bitmap) - 1;
 	pdev = to_pci_dev(master->dev);
 
 	atomic_inc(&smmu_domain->nr_ats_masters);
