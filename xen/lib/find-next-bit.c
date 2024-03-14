@@ -9,6 +9,7 @@
  * 2 of the License, or (at your option) any later version.
  */
 #include <xen/bitops.h>
+#include <xen/linux-compat.h>
 
 #include <asm/byteorder.h>
 
