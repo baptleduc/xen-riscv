@@ -69,6 +69,30 @@ static inline int generic_flsl(unsigned long x)
 
 #include <asm/bitops.h>
 
+static always_inline __pure int fls(unsigned int x)
+{
+    if (__builtin_constant_p(x))
+        return 32 - __builtin_clz(x);
+
+#ifndef arch_fls
+#define arch_fls(x) (32 - __builtin_clz(x))
+#endif
+
+    return arch_fls(x);
+}
+
+static always_inline __pure int flsl(unsigned long x)
+{
+    if (__builtin_constant_p(x))
+        return BITS_PER_LONG - __builtin_clzl(x);
+
+#ifndef arch_flsl
+#define arch_flsl(x) (BITS_PER_LONG - __builtin_clzl(x))
+#endif
+
+    return arch_flsl(x);
+}
+
 /*
  * Find First Set bit.  Bits are labelled from 1.
  */
