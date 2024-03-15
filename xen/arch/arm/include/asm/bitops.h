@@ -145,17 +145,17 @@ static inline int test_bit(int nr, const volatile void *addr)
  * the clz instruction for much better code efficiency.
  */
 
-static inline int arch_fls(unsigned int x)
-{
-        int ret;
+// static inline int arch_fls(unsigned int x)
+// {
+//         int ret;
 
-        if (__builtin_constant_p(x))
-               return generic_fls(x);
+//         if (__builtin_constant_p(x))
+//                return generic_fls(x);
 
-        asm("clz\t%"__OP32"0, %"__OP32"1" : "=r" (ret) : "r" (x));
-        return 32 - ret;
-}
-#define arch_fls arch_fls
+//         asm("clz\t%"__OP32"0, %"__OP32"1" : "=r" (ret) : "r" (x));
+//         return 32 - ret;
+// }
+// #define arch_fls arch_fls
 
 #define arch_ffs(x) ({ unsigned int __t = (x); fls(ISOLATE_LSB(__t)); })
 #define arch_ffsl(x) ({ unsigned long __t = (x); flsl(ISOLATE_LSB(__t)); })
