@@ -88,6 +88,8 @@ struct vgic {
     int (*emulate_load)(struct vcpu *vcpu, unsigned long addr, uint32_t *out);
     int (*emulate_store)(struct vcpu *vcpu, unsigned long addr, uint32_t in);
     int (*is_access)(struct vcpu *vcpu, unsigned long address);
+    int (*iomem_permit_access)(struct domain *d);
+    int (*map_iomem)(const struct  vcpu *vcpu);
 };
 
 void gic_preinit(void);

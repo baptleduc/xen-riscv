@@ -5,6 +5,7 @@
 
 #include <xen/timer.h>
 
+#include <asm/gic.h>
 #include <asm/p2m.h>
 #include <asm/vsbi_uart.h>
 

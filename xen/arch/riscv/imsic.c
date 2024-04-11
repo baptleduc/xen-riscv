@@ -142,6 +142,52 @@ const struct imsic_config *imsic_get_config(void)
     return (const struct imsic_config*) &imsic_cfg;
 }
 
+int imsic_map_iomem(const struct vcpu *vcpu)
+{
+    struct domain *d = vcpu->domain;
+    unsigned long hart_id = cpu_physical_id(vcpu->processor);
+    unsigned int guest_offset = imsic_get_guest_interrupt_file(d) * IMSIC_MMIO_PAGE_SZ;
+    paddr_t paddr = imsic_cfg.msi[hart_id].base_addr +
+                    imsic_cfg.msi[hart_id].offset + guest_offset;
+    vaddr_t gaddr = imsic_cfg.base_addr + (IMSIC_MMIO_PAGE_SZ * vcpu->vcpu_id);
+    int res;
+
+    res = guest_physmap_add_entry(d, gaddr_to_gfn(gaddr), maddr_to_mfn(paddr),
+                                  get_order_from_bytes(IMSIC_MMIO_PAGE_SZ),
+                                  p2m_ram_rw /* p2m_mmio_direct_c */);
+    if ( res < 0 )
+    {
+        printk(XENLOG_ERR
+            "%s: Failed to map %"PRIpaddr" to the guest at%"PRIpaddr"\n",
+            __func__, paddr, gaddr);
+
+        return -EFAULT;
+    }
+
+    return res;
+}
+
+int imsic_permit_access(struct domain *d)
+{
+    unsigned long imsic_region_size =
+            BIT(imsic_cfg.guest_index_bits, UL) * IMSIC_MMIO_PAGE_SZ * NR_CPUS;
+    paddr_t s = imsic_cfg.base_addr;
+    unsigned long e = PAGE_ALIGN(s + imsic_region_size - 1);
+    int res;
+
+    res = iomem_permit_access(d, paddr_to_pfn(s), paddr_to_pfn(e));
+    if ( res )
+    {
+        printk(XENLOG_ERR "Unable to permit to dom%d access to"
+            " 0x%"PRIpaddr" - 0x%"PRIpaddr"\n",
+            d->domain_id, s & PAGE_MASK, PAGE_ALIGN(s + IMSIC_MMIO_PAGE_SZ - 1));
+
+        return res;
+    }
+
+    return res;
+}
+
 int imsic_iomem_deny_access(struct domain *d)
 {
     int res;
