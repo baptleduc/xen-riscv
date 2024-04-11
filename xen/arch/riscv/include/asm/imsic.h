@@ -89,6 +89,9 @@ int imsic_make_dt_node(struct domain *d, void *fdt, const struct dt_device_node 
 int imsic_get_guest_interrupt_file(const struct domain *d);
 int imsic_iomem_deny_access(struct domain *d);
 
+int imsic_permit_access(struct domain *d);
+int imsic_map_iomem(const struct vcpu *vcpu);
+
 const struct imsic_config *imsic_get_config(void);
 
 #endif /* __ASM_RISCV_IMSIC_H__ */

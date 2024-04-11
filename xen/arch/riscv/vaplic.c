@@ -223,6 +223,12 @@ struct vaplic* vaplic_alloc(struct vcpu *vcpu)
     v->base.emulate_store = vaplic_emulate_store;
     v->base.is_access = vaplic_is_access;
     v->auth_irq_bmp = vcpu->domain->arch.auth_irq_bmp;
+    /*
+     * TODO: add a check in case of IMSIC isn't used?
+     *       Will we support a system without IMSIC?
+     */
+    v->base.iomem_permit_access = imsic_permit_access;
+    v->base.map_iomem = imsic_map_iomem;
 
     if ( vcpu->domain->domain_id != DOMID_IDLE )
     {

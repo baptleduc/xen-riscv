@@ -251,6 +251,9 @@ void p2m_restore_state(struct vcpu *n)
     }
 
     n->arch.hgatp = p2m->hgatp;
+
+    if ( n->arch.vgic->map_iomem )
+        n->arch.vgic->map_iomem(n);
 }
 
 /*
