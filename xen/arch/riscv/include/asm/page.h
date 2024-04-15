@@ -140,6 +140,43 @@ typedef struct {
 #endif
 } pt_t;
 
+typedef struct {
+    unsigned long v:1;
+    unsigned long r:1;
+    unsigned long w:1;
+    unsigned long x:1;
+    unsigned long u:1;
+    unsigned long g:1;
+    unsigned long a:1;
+    unsigned long d:1;
+    unsigned long type:2;
+#if RV_STAGE1_MODE == SATP_MODE_SV39
+    unsigned long ppn0:9;
+    unsigned long ppn1:9;
+    unsigned long ppn2:26;
+    unsigned long rsw2:7;
+    unsigned long pbmt:2;
+    unsigned long n:1;
+#elif RV_STAGE1_MODE == SATP_MODE_SV48
+    unsigned long ppn0:9;
+    unsigned long ppn1:9;
+    unsigned long ppn2:9;
+    unsigned long ppn3:17;
+    unsigned long rsw2:7;
+    unsigned long pbmt:2;
+    unsigned long n:1;
+#else
+#error "Add proper bits for SATP_MODE"
+#endif
+} p2m_t;
+
+typedef struct {
+    unsigned long pad1:10;
+    unsigned long ppn:44;
+    unsigned long pad2:10;
+} ppn_t;
+
+
 /* Page Table entry */
 typedef union {
 #ifdef CONFIG_RISCV_64
@@ -148,6 +185,8 @@ typedef union {
     uint32_t pte;
 #endif
 pt_t bits;
+p2m_t p2m;
+ppn_t ppn;
 } pte_t;
 
 static inline pte_t paddr_to_pte(paddr_t paddr,
