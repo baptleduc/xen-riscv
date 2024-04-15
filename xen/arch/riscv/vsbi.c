@@ -81,37 +81,31 @@ static int vsbi_ext_hsm(struct vcpu *vcpu, struct cpu_user_regs *regs)
     unsigned long fid = regs->a6;
     struct domain *d = vcpu->domain;
     struct vcpu *rvcpu = NULL;
+    struct domain* d1 = current->domain;
+
+    BUG_ON(d != d1);
 
     switch (fid)
     {
     case SBI_EXT_HSM_HART_START:
-        for ( int i = 0; i < d->max_vcpus; i++ )
-        {
-            if ( d->vcpu[i]->vcpu_id == regs->a0 )
-            {
-                rvcpu = d->vcpu[i];
-                break;
-            }
-        }
+        if ( (rvcpu = domain_vcpu(d, regs->a0)) == NULL )
+            return SBI_ERR_INVALID_PARAM;
 
-        if ( !rvcpu ||
-             rvcpu == vcpu ||
-             rvcpu->runstate.state == RUNSTATE_blocked )
-                return SBI_ERR_INVALID_PARAM;
+        if ( !test_bit(_VPF_down, &rvcpu->pause_flags) )
+            return SBI_ERR_ALREADY_STARTED;
 
-        /* TODO: check if address is valid SBI_ERR_INVALID_ADDRESS */
-        if(rvcpu->runstate.state == RUNSTATE_running)
-            return SBI_ERR_ALREADY_AVAILABLE;
+        domain_lock(d);
 
-        if ( cpu_physical_id(vcpu->processor) != cpu_physical_id(rvcpu->processor) )
-        {
-            clear_bit(_VPF_down, &rvcpu->pause_flags);
-            set_bit(_VPF_blocked, &rvcpu->pause_flags);
-            guest_regs(rvcpu)->a0 = rvcpu->vcpu_id;
-            guest_regs(rvcpu)->a1 = regs->a2;
-            guest_regs(rvcpu)->sepc = regs->a1;
-            vcpu_kick(rvcpu);
-        }
+        guest_regs(rvcpu)->a0 = rvcpu->vcpu_id;
+        guest_regs(rvcpu)->a1 = regs->a2;
+        guest_regs(rvcpu)->sepc = regs->a1;
+
+        rvcpu->is_initialised = 1;
+        clear_bit(_VPF_down, &rvcpu->pause_flags);
+
+        domain_unlock(d);
+
+        vcpu_wake(rvcpu);
 
         return SBI_SUCCESS;
 
