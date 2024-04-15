@@ -110,6 +110,24 @@ static inline int clean_and_invalidate_dcache_va_range
     return 0;
 }
 
+static inline int clean_dcache_va_range(const void *p, unsigned long size)
+{
+    const void *end = p + size;
+    p = (void *)((uintptr_t)p & ~(PAGE_SIZE - 1));
+    for ( ; p < end; p += PAGE_SIZE )
+        asm volatile ( "sfence.vma %0" : : "r" (p) : "memory" );
+    return 0;
+}
+
+/* Macros for flushing a single small item.  The predicate is always
+ * compile-time constant so this will compile down to 3 instructions in
+ * the common case. */
+#define clean_dcache(x) do {                \
+    typeof(x) *_p = &(x);                   \
+    clean_dcache_va_range(_p, sizeof(x));   \
+} while (0)
+
+
 typedef struct {
     unsigned long v:1;
     unsigned long r:1;

@@ -1,7 +1,9 @@
 #ifndef _XEN_P2M_H
 #define _XEN_P2M_H
 
+#include <xen/mem_access.h>
 #include <xen/mm.h>
+#include <xen/radix-tree.h>
 #include <xen/rwlock.h>
 
 #include <asm/page-bits.h>
@@ -14,6 +16,10 @@ extern void memory_type_changed(struct domain *);
 
 /* Per-p2m-table state */
 struct p2m_domain {
+    struct domain     *domain;   /* back pointer to domain */
+
+    bool clean_pte;
+
     /*
      * Lock that protects updates to the p2m.
      */
@@ -27,6 +33,31 @@ struct p2m_domain {
 
     /* Address Translation Table for the p2m */
     uint64_t hgatp;
+
+    /* Flushes may be deferred by setting 'need_flush' and then flushing
+     * when the p2m write lock is released.
+     *
+     * If an immediate flush is required (e.g, if a super page is
+     * shattered), call p2m_tlb_flush_sync().
+     */
+    bool need_flush;
+
+
+    /* Defines if mem_access is in use for the domain. */
+    bool mem_access_enabled;
+
+    /*
+     * Default P2M access type for each page in the the domain: new pages,
+     * swapped in pages, cleared pages, and pages that are ambiguously
+     * retyped get this access type.  See definition of p2m_access_t.
+     */
+    p2m_access_t default_access;
+
+    /*
+     * Radix tree to store the p2m_access_t settings as the pte's don't have
+     * enough available bits to store this information.
+     */
+    struct radix_tree_root mem_access_settings;
 };
 
 /*
@@ -116,6 +147,16 @@ static inline void p2m_read_lock(struct p2m_domain *p2m)
 static inline void p2m_read_unlock(struct p2m_domain *p2m)
 {
     read_unlock(&p2m->lock);
+}
+
+static inline int p2m_is_locked(struct p2m_domain *p2m)
+{
+    return rw_is_locked(&p2m->lock);
+}
+
+static inline int p2m_is_write_locked(struct p2m_domain *p2m)
+{
+    return rw_is_write_locked(&p2m->lock);
 }
 
 /* get host p2m table */

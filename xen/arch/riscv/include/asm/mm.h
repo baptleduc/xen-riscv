@@ -220,7 +220,7 @@ paddr_t __virt_to_maddr(vaddr_t va);
 #define __mfn_to_virt(mfn) (maddr_to_virt((paddr_t)(mfn) << PAGE_SHIFT))
 
 #define pte_get_mfn(pte) maddr_to_mfn(pte_to_paddr(pte))
-
+#define pte_set_mfn(pte, mfn) ((pte).ppn.ppn = mfn_x(mfn))
 /*
  * Page needs to be scrubbed. Since this bit can only be set on a page that is
  * free (i.e. in PGC_state_free) we can reuse PGC_allocated bit.
