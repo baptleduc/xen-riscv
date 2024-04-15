@@ -254,7 +254,6 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
 
     for_each_domain( d )
     {
-        gic_iomem_deny_access(d);
         domain_unpause_by_systemcontroller(d);
     }
 
