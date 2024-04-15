@@ -164,12 +164,12 @@ int imsic_iomem_deny_access(struct domain *d)
                 d->domain_id, paddr & PAGE_MASK, PAGE_ALIGN(paddr + IMSIC_MMIO_PAGE_SZ - 1));
             return res;
         }
-        
+
         res = guest_physmap_add_entry(d,
             gaddr_to_gfn(vaddr),
             maddr_to_mfn(paddr),
             get_order_from_bytes(IMSIC_MMIO_PAGE_SZ),
-            p2m_mmio_direct_c);
+            p2m_ram_rw /* p2m_mmio_direct_c */);
         if ( res < 0 )
         {
             printk(XENLOG_ERR

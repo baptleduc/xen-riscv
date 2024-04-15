@@ -1135,7 +1135,7 @@ static int __init handle_node(struct domain *d, struct kernel_info *kinfo,
 
 static int __init prepare_dtb_hwdom(struct domain *d, struct kernel_info *kinfo)
 {
-    const p2m_type_t default_p2mt = p2m_mmio_direct_c;
+    const p2m_type_t default_p2mt = p2m_ram_rw /* p2m_mmio_direct_c */;
     const void *fdt;
     int new_size;
     int ret;
@@ -1549,7 +1549,7 @@ static int __init handle_passthrough_prop(struct kernel_info *kinfo,
             kinfo->d, gaddr_to_gfn(gstart),
             maddr_to_mfn(mstart),
             get_order_from_bytes(size),
-            p2m_mmio_direct_c);
+            p2m_ram_rw /* p2m_mmio_direct_c */);
         if ( res < 0 )
         {
             printk(XENLOG_ERR
