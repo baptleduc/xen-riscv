@@ -103,6 +103,10 @@ struct arch_vcpu
     struct vtimer vtimer;
     bool vtimer_initialized;
 
+    rwlock_t vsfile_lock;
+    unsigned long vsfile_hgei; /* guest interrupt file id */
+    int vsfile_pcpu;
+
     /* CSRs */
     register_t hstatus;
     register_t hedeleg;

@@ -7,6 +7,7 @@
 #include <asm/cpufeature.h>
 #include <asm/current.h>
 #include <asm/gic.h>
+#include <asm/imsic.h>
 #include <asm/p2m.h>
 #include <asm/riscv_encoding.h>
 #include <asm/sbi.h>
@@ -33,6 +34,8 @@ static void ctxt_switch_from(struct vcpu *p)
 
     vtimer_save(p);
 
+    gic_state_save(p);
+
     context_save_csrs(p);
 }
 
@@ -45,13 +48,14 @@ static void ctxt_switch_to(struct vcpu *n)
     if ( is_idle_vcpu(n) )
     {
         printk("%s: is_idle_vcpu\n", __func__);
-
         return;
     }
 
     p2m_restore_state(n);
 
     vtimer_restore(n);
+
+    gic_state_restore(n);
 
     context_restore_csrs(n);
 }
@@ -84,7 +88,7 @@ void context_switch(struct vcpu *prev, struct vcpu *next)
 
     ctxt_switch_from(prev);
 
-    ctxt_switch_to(next); 
+    ctxt_switch_to(next);
 
     tp->hsp = (unsigned long)next->arch.cpu_info;
     tp->guest_cpu_info = next->arch.cpu_info;
@@ -413,6 +417,15 @@ int arch_vcpu_create(struct vcpu *v)
 
     if ( (rc = vcpu_vtimer_init(v)) != 0 )
         goto fail;
+
+    /* TODO: add check that IMSIC is used */
+    if ( !is_idle_vcpu(v) )
+    {
+        v->arch.vsfile_pcpu = cpu_physical_id(v->processor);
+        v->arch.vsfile_hgei = imsic_alloc_hgei(v);
+        /* v->arch.hgeie = 1 << v->arch.vsfile_hgei; */
+        rwlock_init(&v->arch.vsfile_lock);
+    }
 
     return rc;
 

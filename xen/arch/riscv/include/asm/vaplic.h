@@ -27,7 +27,6 @@ struct vaplic_regs {
 struct vaplic {
     struct vgic base;
     struct vaplic_regs regs;
-    int guest_file_id;
     uint32_t *auth_irq_bmp;
 };
 

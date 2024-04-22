@@ -20,6 +20,7 @@
 #define IMSIC_REG_SET(addr, value) ((*(uint32_t *)((uint64_t)addr) = value))
 #define IS_SETIPNUM_LE_ACCESS(addr) ((addr % IMSIC_MMIO_PAGE_SZ) == IMSIC_MMIO_SETIPNUM_LE)
 
+__attribute__((optimize("O0")))
 static void vaplic_update_target(const struct imsic_config *imsic,
                                  int guest_id, unsigned long hart_id,
                                  uint32_t *value)
@@ -31,6 +32,8 @@ static void vaplic_update_target(const struct imsic_config *imsic,
     unsigned long base_ppn = imsic->msi[hart_id].base_addr >> IMSIC_MMIO_PAGE_SHIFT;
 
     group_index = (base_ppn >> (hhxs + 12)) & (BIT(hhxw, UL) - 1);
+
+    printk("%s: hart_id(%lx), guest_id(%d)\n", __func__, hart_id, guest_id);
 
     *value &= APLIC_TARGET_EIID_MASK;
     *value |= guest_id << APLIC_TARGET_GUEST_IDX_SHIFT;
@@ -107,6 +110,7 @@ int vaplic_emulate_load(struct vcpu *vcpu, unsigned long addr, uint32_t *out)
     return 0;
 }
 
+__attribute__((optimize("O0")))
 int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value)
 {
     uint32_t tmp_val;
@@ -178,7 +182,7 @@ int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value)
 
         vaplic_update_target(
             priv->imsic_cfg, 
-            vaplic->guest_file_id,
+            target_vcpu->arch.vsfile_hgei,
             cpu_physical_id(target_vcpu->processor),
             &value);
 
@@ -228,22 +232,6 @@ struct vaplic* vaplic_alloc(struct vcpu *vcpu)
      *       Will we support a system without IMSIC?
      */
     v->base.iomem_permit_access = imsic_permit_access;
-    v->base.map_iomem = imsic_map_iomem;
-
-    if ( vcpu->domain->domain_id != DOMID_IDLE )
-    {
-        v->guest_file_id = imsic_get_guest_interrupt_file(vcpu->domain);
-        if ( v->guest_file_id > 0 )
-        {
-            vcpu->arch.hgeie = 1 << v->guest_file_id;
-            vcpu->arch.hstatus |= v->guest_file_id << HSTATUS_VGEIN_SHIFT;
-            printk(XENLOG_INFO "assigns guest interrupts file %d for domain %u and vcpu %u\n", 
-                v->guest_file_id, vcpu->domain->domain_id, vcpu->vcpu_id);
-        }
-        else
-            printk(XENLOG_ERR "unable to get guest interrupts file for domain %u and vpcu %u\n", 
-                vcpu->domain->domain_id, vcpu->vcpu_id);
-    }
 
     return v;
 }

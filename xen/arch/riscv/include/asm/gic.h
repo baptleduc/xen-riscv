@@ -89,7 +89,6 @@ struct vgic {
     int (*emulate_store)(struct vcpu *vcpu, unsigned long addr, uint32_t in);
     int (*is_access)(struct vcpu *vcpu, unsigned long address);
     int (*iomem_permit_access)(struct domain *d);
-    int (*map_iomem)(const struct  vcpu *vcpu);
 };
 
 void gic_preinit(void);
@@ -111,5 +110,9 @@ void* gic_get_private(void);
 int gic_iomem_deny_access(struct domain *d);
 
 void gic_init_secondary_cpu(void);
+
+void gic_state_save(struct vcpu *v);
+
+void gic_state_restore(struct vcpu *v);
 
 #endif /* __ASM_RISCV_GIC_H__ */

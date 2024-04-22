@@ -63,12 +63,15 @@ int unmap_mmio_regions(struct domain *d,
     return -1;
 }
 
+static int p2m_remove_mapping(struct domain *d,
+                       gfn_t start_gfn,
+                       unsigned long nr,
+                       mfn_t mfn);
+
 int guest_physmap_remove_page(struct domain *d, gfn_t gfn, mfn_t mfn,
                               unsigned int page_order)
 {
-    assert_failed("need to be implemented\n");
-
-    return 0;
+    return p2m_remove_mapping(d, gfn, (1 << page_order), mfn);
 }
 
 void vcpu_mark_events_pending(struct vcpu *v)
@@ -610,19 +613,22 @@ mfn_t p2m_lookup(struct domain *d, gfn_t gfn, p2m_type_t *t)
     return mfn;
 }
 
-/* Free lpae sub-tree behind an entry */
-static void p2m_free_entry(struct p2m_domain *p2m,
-                           pte_t entry, unsigned int level)
-{
-    printk("TODO: %s unimplemented\n", __func__);
-}
-
 static inline void p2m_remove_pte(pte_t *p, bool clean_pte)
 {
     pte_t pte;
 
     memset(&pte, 0x00, sizeof(pte));
     p2m_write_pte(p, pte, clean_pte);
+}
+
+
+/* Free lpae sub-tree behind an entry */
+__attribute__((optimize("O0")))
+static void p2m_free_entry(struct p2m_domain *p2m,
+                           pte_t entry, unsigned int level)
+{
+    // p2m_remove_pte(&entry, p2m->clean_pte);
+    printk("TODO: %s unimplemented: level(%d)\n", __func__, level);
 }
 
 /*
@@ -849,6 +855,58 @@ int p2m_insert_mapping(struct domain *d, gfn_t start_gfn, unsigned long nr,
     return rc;
 }
 
+__attribute__((optimize("O0")))
+static inline int p2m_remove_mapping(struct domain *d,
+                                     gfn_t start_gfn,
+                                     unsigned long nr,
+                                     mfn_t mfn)
+{
+    struct p2m_domain *p2m = p2m_get_hostp2m(d);
+    unsigned long i;
+    int rc;
+
+    p2m_write_lock(p2m);
+    /*
+     * Before removing the GFN - MFN mapping for any RAM pages make sure
+     * that there is no difference between what is already mapped and what
+     * is requested to be unmapped.
+     * If they don't match bail out early. For instance, this could happen
+     * if two CPUs are requesting to unmap the same P2M entry concurrently.
+     */
+    for ( i = 0; i < nr; )
+    {
+        unsigned int cur_order;
+        p2m_type_t t;
+        mfn_t mfn_return = p2m_get_entry(p2m, gfn_add(start_gfn, i), &t, NULL,
+                                         &cur_order, NULL);
+
+        // if ( /*p2m_is_any_ram(t) && */
+        //      (!mfn_valid(mfn) || !mfn_eq(mfn_add(mfn, i), mfn_return)) )
+        // {
+        //     rc = -EILSEQ;
+        //     goto out;
+        // }
+        // if ( mfn.mfn == 0xffffffffffffffff )
+        // {
+        //     rc = -EILSEQ;
+        //     goto out;
+        // }
+
+    printk("%s: 0x%lx\n", __func__, mfn_return.mfn);
+
+        i += (1UL << cur_order) -
+             ((gfn_x(start_gfn) + i) & ((1UL << cur_order) - 1));
+    }
+
+    rc = p2m_set_entry(p2m, start_gfn, nr, INVALID_MFN,
+                       p2m_invalid, p2m_access_rwx);
+
+// out:
+    p2m_write_unlock(p2m);
+
+    return rc;
+}
+
 int guest_physmap_add_entry(struct domain *d,
                             gfn_t gfn,
                             mfn_t mfn,
@@ -874,8 +932,8 @@ void p2m_restore_state(struct vcpu *n)
 
     n->arch.hgatp = p2m->hgatp;
 
-    if ( n->arch.vgic->map_iomem )
-        n->arch.vgic->map_iomem(n);
+    // if ( ( n->arch.vsfile_pcpu != cpu_physical_id(n->processor) ) && n->arch.vgic->map_iomem )
+    //     n->arch.vgic->map_iomem(n);
 }
 
 /*
