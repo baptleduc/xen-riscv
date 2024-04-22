@@ -110,6 +110,8 @@ static bool __init is_dom0less_mode(void)
     return ( !dom0found && domUfound );
 }
 
+#include <asm/imsic.h>
+
 void __init noreturn start_xen(unsigned long bootcpu_id,
                                paddr_t dtb_addr)
 {
@@ -232,6 +234,11 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
     remove_identity_mapping();
 
     printk("Brought up %ld CPUs\n", (long)num_online_cpus());
+
+    for ( unsigned int cpu = 0; cpu < NR_CPUS; cpu++ )
+    {
+        printk("xen_cpu(%d) -> pcpu(%ld)\n", cpu, cpu_physical_id(cpu));
+    }
 
     do_initcalls();
 

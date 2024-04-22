@@ -20,6 +20,7 @@
 #include <asm/sbi.h>
 #include <asm/setup.h>
 #include <asm/traps.h>
+#include <asm/vaplic.h>
 #include <asm/vplic.h>
 #include <asm/vtimer.h>
 #include <asm/vsbi.h>
@@ -249,6 +250,26 @@ static uint32_t read_instr(unsigned long pc)
 
 void context_save_csrs(struct vcpu *vcpu)
 {
+    // struct vgic *vgic = vcpu->arch.vgic;
+    // struct vaplic *vaplic;
+    // struct aplic_priv *aplic_priv;
+    // struct imsic_regs *imsic_regs;
+    // unsigned long new_hstatus, old_hstatus, old_vsiselect;
+
+    // printk("%s: vgic version: %d\n", __func__, vgic->info->hw_version);
+
+    // switch ( vgic->info->hw_version )
+    // {
+    // case GIC_APLIC:
+    //     vaplic = to_vaplic(vcpu->arch.vgic);
+    //     aplic_priv = vaplic->base.info->private;
+    //     imsic_regs = &aplic_priv->imsic_regs;
+
+    //     break;
+    // default:
+    //     break;
+    // }
+
     vcpu->arch.hstatus = csr_read(CSR_HSTATUS);
     vcpu->arch.hedeleg = csr_read(CSR_HEDELEG);
     vcpu->arch.hideleg = csr_read(CSR_HIDELEG);

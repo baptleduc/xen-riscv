@@ -162,3 +162,47 @@ void gic_free_vgic(struct vgic *v)
         panic("Unsupported free of gic\n"); 
     }
 }
+
+void gic_state_save(struct vcpu *v)
+{
+    enum gic_version gic_ver = v->arch.vgic->info->hw_version;
+
+    switch ( gic_ver )
+    {
+    case GIC_APLIC:
+        /*
+         * TODO: or the check that IMSIC is enabled should be added
+         *       or it is needed to untie APLIC with IMSIC and introduce
+         *       GIC_IMSIC
+         */
+        imsic_state_save(v);
+        break;
+    case GIC_PLIC:
+        /* nothing to do */
+        break;
+    default:
+        panic("Unsupported free of gic\n");
+    }
+}
+
+void gic_state_restore(struct vcpu *v)
+{
+    enum gic_version gic_ver = v->arch.vgic->info->hw_version;
+
+    switch ( gic_ver )
+    {
+    case GIC_APLIC:
+        /*
+         * TODO: or the check that IMSIC is enabled should be added
+         *       or it is needed to untie APLIC with IMSIC and introduce
+         *       GIC_IMSIC
+         */
+        imsic_state_restore(v);
+        break;
+    case GIC_PLIC:
+        /* nothing to do */
+        break;
+    default:
+        panic("Unsupported free of gic\n");
+    }
+}

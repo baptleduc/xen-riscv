@@ -22,6 +22,7 @@
 #include <xen/vmap.h>
 
 #include <asm/imsic.h>
+#include <asm/vaplic.h>
 
 #define IMSIC_DISABLE_EIDELIVERY    0
 #define IMSIC_ENABLE_EIDELIVERY     1
@@ -54,11 +55,196 @@ do {                            \
     csr_clear(CSR_SIREG, v);    \
 } while (0)
 
+#define imsic_vs_csr_swap(c, v)     \
+({                                  \
+    unsigned long r;                \
+    csr_write(CSR_VSISELECT, c);    \
+    r = csr_swap(CSR_VSIREG, v);    \
+    r;                              \
+})
+
+#define imsic_swap_switchcase(ireq, v)      \
+    case ireq:                              \
+        return imsic_vs_csr_swap(ireq, v);
+#define imsic_swap_switchcase_2(ireq, v)    \
+    imsic_swap_switchcase(ireq + 0, v)      \
+    imsic_swap_switchcase(ireq + 1, v)
+#define imsic_swap_switchcase_4(ireq, v)    \
+    imsic_swap_switchcase_2(ireq + 0, v)    \
+    imsic_swap_switchcase_2(ireq + 2, v)
+#define imsic_swap_switchcase_8(ireq, v)    \
+    imsic_swap_switchcase_4(ireq + 0, v)    \
+    imsic_swap_switchcase_4(ireq + 4, v)
+#define imsic_swap_switchcase_16(ireq, v)   \
+    imsic_swap_switchcase_8(ireq + 0, v)    \
+    imsic_swap_switchcase_8(ireq + 8, v)
+#define imsic_swap_switchcase_32(ireq, v)   \
+    imsic_swap_switchcase_16(ireq + 0, v)   \
+    imsic_swap_switchcase_16(ireq + 16, v)
+#define imsic_swap_switchcase_64(ireq, v)   \
+    imsic_swap_switchcase_32(ireq + 0, v)   \
+    imsic_swap_switchcase_32(ireq + 32, v)
+
+#define imsic_vs_csr_write(c, v)    \
+do {                                \
+    csr_write(CSR_VSISELECT, c);    \
+    csr_write(CSR_VSIREG, v);       \
+} while ( 0 )
+
+#define imsic_write_switchcase(ireg, v) \
+    case ireg:                          \
+        imsic_vs_csr_write(ireg, v);    \
+        break;
+#define imsic_write_switchcase_2(ireg, v)   \
+    imsic_write_switchcase(ireg + 0, v)	    \
+    imsic_write_switchcase(ireg + 1, v)
+#define imsic_write_switchcase_4(ireg, v)   \
+    imsic_write_switchcase_2(ireg + 0, v)   \
+    imsic_write_switchcase_2(ireg + 2, v)
+#define imsic_write_switchcase_8(ireg, v)   \
+    imsic_write_switchcase_4(ireg + 0, v)   \
+    imsic_write_switchcase_4(ireg + 4, v)
+#define imsic_write_switchcase_16(ireg, v)  \
+    imsic_write_switchcase_8(ireg + 0, v)   \
+    imsic_write_switchcase_8(ireg + 8, v)
+#define imsic_write_switchcase_32(ireg, v)  \
+    imsic_write_switchcase_16(ireg + 0, v)  \
+    imsic_write_switchcase_16(ireg + 16, v)
+#define imsic_write_switchcase_64(ireg, v)  \
+    imsic_write_switchcase_32(ireg + 0, v)  \
+    imsic_write_switchcase_32(ireg + 32, v)
+
+static unsigned long imsic_eix_swap(int ireg, unsigned long val)
+{
+    switch ( ireg ) {
+    imsic_swap_switchcase_64(IMSIC_EIP0, val)
+    imsic_swap_switchcase_64(IMSIC_EIE0, val)
+    }
+
+    return 0;
+}
+
+static void imsic_eix_write(int ireg, unsigned long val)
+{
+    switch ( ireg ) {
+    imsic_write_switchcase_64(IMSIC_EIP0, val)
+    imsic_write_switchcase_64(IMSIC_EIE0, val)
+    }
+}
+
+#define imsic_vs_csr_set(c, v)  \
+do {                            \
+    csr_write(CSR_VSISELECT, c);\
+    csr_set(CSR_VSIREG, v);     \
+} while ( 0 )
+
+#define imsic_set_switchcase(ireg, v)   \
+    case ireg:                          \
+        imsic_vs_csr_set(ireg, v);      \
+        break;
+#define imsic_set_switchcase_2(ireg, v) \
+    imsic_set_switchcase(ireg + 0, v)   \
+    imsic_set_switchcase(ireg + 1, v)
+#define imsic_set_switchcase_4(ireg, v) \
+    imsic_set_switchcase_2(ireg + 0, v) \
+    imsic_set_switchcase_2(ireg + 2, v)
+#define imsic_set_switchcase_8(ireg, v) \
+    imsic_set_switchcase_4(ireg + 0, v) \
+    imsic_set_switchcase_4(ireg + 4, v)
+#define imsic_set_switchcase_16(ireg, v) \
+    imsic_set_switchcase_8(ireg + 0, v)  \
+    imsic_set_switchcase_8(ireg + 8, v)
+#define imsic_set_switchcase_32(ireg, v) \
+    imsic_set_switchcase_16(ireg + 0, v) \
+    imsic_set_switchcase_16(ireg + 16, v)
+#define imsic_set_switchcase_64(ireg, v) \
+    imsic_set_switchcase_32(ireg + 0, v) \
+    imsic_set_switchcase_32(ireg + 32, v)
+
+static void imsic_eix_set(int ireg, unsigned long val)
+{
+    switch (ireg) {
+    imsic_set_switchcase_64(IMSIC_EIP0, val)
+    imsic_set_switchcase_64(IMSIC_EIE0, val)
+    }
+}
+
 extern int riscv_of_processor_hartid(struct dt_device_node *node, unsigned long *hart);
 
 struct imsic_config imsic_cfg;
 static spinlock_t pool_lock;
 static int domain_id_pool[IMSIC_GEILEN] = {[0 ... IMSIC_GEILEN-1] = -1};
+
+struct imsic_hgei_bmp {
+    unsigned long bmp;
+    spinlock_t lock;
+};
+
+/*
+ * bitmap for each physical cpus to detect which VS ( guest )
+ * interrupt file ( IF ) id was used.
+ */
+static DEFINE_PER_CPU(struct imsic_hgei_bmp, imsic_hgei);
+
+unsigned short imsic_alloc_hgei(struct vcpu *v)
+{
+    unsigned long hartid = cpu_physical_id(v->processor);
+    unsigned long vs_file_id;
+
+    struct imsic_hgei_bmp *hgei_bmp = &per_cpu(imsic_hgei, hartid);
+    unsigned long *hart_vsfile_bmp = &hgei_bmp->bmp;
+    unsigned long flags;
+
+    /*
+     * All vCPU guest interrupt files are used and we don't support a case
+     * when number of vCPU on 1 pCPU is bigger then IMSIC_GEILEN
+     */
+    ASSERT( *hart_vsfile_bmp != -1UL);
+
+    spin_lock_irqsave(&hgei_bmp->lock, flags);
+    vs_file_id = find_first_zero_bit(hart_vsfile_bmp, sizeof(*hart_vsfile_bmp));
+    set_bit(vs_file_id, hart_vsfile_bmp);
+    spin_unlock_irqrestore(&hgei_bmp->lock, flags);
+
+#ifdef IMSIC_DEBUG
+    printk("%s: d%dv%d: hartid[%ld, xen_%ld]_bmp=0x%lx\n",
+           __func__,  v->domain->domain_id, v->vcpu_id,
+           cpu_physical_id(v->processor),
+           hartid, *hart_vsfile_bmp);
+#endif
+
+    /*
+     * The vs_file_id shouldn't be zero, as it will indicate that no guest
+     * external interrupt source is selected for VS-level external interrupts
+     * according to RISC-V priviliged spec:
+     *   8.2.1 Hypervisor Status Register (hstatus) in RISC-V priviliged spec:
+     *
+     *   The VGEIN (Virtual Guest External Interrupt Number) field selects
+     *   a guest external interrupt source for VS-level external interrupts.
+     *   VGEIN is a WLRL field that must be able to hold values between zero
+     *   and the maximum guest external interrupt number (known as GEILEN),
+     *   inclusive.
+     *   When VGEIN=0, no guest external interrupt source is selected for
+     *   VS-level external interrupts.
+     */
+    return vs_file_id + 1;
+}
+
+void imsic_free_hgei(int pcpu, int hgei)
+{
+    unsigned long flags;
+
+    struct imsic_hgei_bmp *hgei_bmp = &per_cpu(imsic_hgei, pcpu);
+
+    spin_lock_irqsave(&hgei_bmp->lock, flags);
+    clear_bit(hgei - 1, &hgei_bmp->bmp);
+    spin_unlock_irqrestore(&hgei_bmp->lock, flags);
+
+#ifdef IMSIC_DEBUG
+    printk("%s: hartid[%d, hgei(%d)]_bmp=0x%lx\n",
+           __func__, pcpu, hgei, hgei_bmp->bmp);
+#endif
+}
 
 static int __init imsic_get_parent_hartid(struct dt_device_node *node,
                       uint32_t index, unsigned long *hartid)
@@ -140,31 +326,6 @@ int imsic_unregister_domain(const struct domain *d)
 const struct imsic_config *imsic_get_config(void)
 {
     return (const struct imsic_config*) &imsic_cfg;
-}
-
-int imsic_map_iomem(const struct vcpu *vcpu)
-{
-    struct domain *d = vcpu->domain;
-    unsigned long hart_id = cpu_physical_id(vcpu->processor);
-    unsigned int guest_offset = imsic_get_guest_interrupt_file(d) * IMSIC_MMIO_PAGE_SZ;
-    paddr_t paddr = imsic_cfg.msi[hart_id].base_addr +
-                    imsic_cfg.msi[hart_id].offset + guest_offset;
-    vaddr_t gaddr = imsic_cfg.base_addr + (IMSIC_MMIO_PAGE_SZ * vcpu->vcpu_id);
-    int res;
-
-    res = guest_physmap_add_entry(d, gaddr_to_gfn(gaddr), maddr_to_mfn(paddr),
-                                  get_order_from_bytes(IMSIC_MMIO_PAGE_SZ),
-                                  p2m_ram_rw /* p2m_mmio_direct_c */);
-    if ( res < 0 )
-    {
-        printk(XENLOG_ERR
-            "%s: Failed to map %"PRIpaddr" to the guest at%"PRIpaddr"\n",
-            __func__, paddr, gaddr);
-
-        return -EFAULT;
-    }
-
-    return res;
 }
 
 int imsic_permit_access(struct domain *d)
@@ -465,6 +626,279 @@ int imsic_parse_node(struct dt_device_node *node,
     return 0;
 }
 
+static void imsic_vsfile_local_read(void *data)
+{
+    unsigned int i;
+    struct imsic_mrif_eix *eix;
+    struct imsic_vsfile_read_data *idata = data;
+    struct imsic_mrif *mrif = idata->mrif;
+    unsigned long new_hstatus, old_hstatus, old_vsiselect;
+
+    old_vsiselect = csr_read(CSR_VSISELECT);
+    old_hstatus = csr_read(CSR_HSTATUS);
+    new_hstatus = old_hstatus & ~HSTATUS_VGEIN;
+    new_hstatus |= ((unsigned long)idata->hgei) << HSTATUS_VGEIN_SHIFT;
+    csr_write(CSR_HSTATUS, new_hstatus);
+
+    /*
+     * We don't use imsic_mrif_atomic_xyz() functions to store
+     * values in MRIF because imsic_vsfile_read() is always called
+     * with pointer to temporary MRIF on stack.
+     */
+
+    mrif->eidelivery = imsic_vs_csr_swap(IMSIC_EIDELIVERY, 0);
+    mrif->eithreshold = imsic_vs_csr_swap(IMSIC_EITHRESHOLD, 0);
+    for ( i = 0; i < idata->nr_eix; i++ )
+    {
+        eix = &mrif->eix[i];
+        eix->eip[0] = imsic_eix_swap(IMSIC_EIP0 + i * 2, 0);
+        eix->eie[0] = imsic_eix_swap(IMSIC_EIE0 + i * 2, 0);
+#ifdef CONFIG_RISCV_32
+        eix->eip[1] = imsic_eix_swap(IMSIC_EIP0 + i * 2 + 1, 0);
+        eix->eie[1] = imsic_eix_swap(IMSIC_EIE0 + i * 2 + 1, 0);
+#endif
+    }
+
+    csr_write(CSR_HSTATUS, old_hstatus);
+    csr_write(CSR_VSISELECT, old_vsiselect);
+}
+
+static void imsic_vsfile_read(int vsfile_hgei, int vsfile_cpu,
+                              unsigned int nr_eix, bool clear,
+                              struct imsic_mrif *mrif)
+{
+    struct imsic_vsfile_read_data idata;
+
+    /* We can only read clear if we have a IMSIC VS-file */
+    if ( vsfile_cpu < 0 || vsfile_hgei <= 0 )
+        return;
+
+    /* We can only read clear on local CPU */
+    idata.hgei = vsfile_hgei;
+    idata.nr_eix = nr_eix;
+    idata.clear = clear;
+    idata.mrif = mrif;
+    imsic_vsfile_local_read(&idata);
+}
+
+void imsic_state_save(struct vcpu *v)
+{
+    unsigned long curr_pcpu = cpu_physical_id(v->processor);
+    struct vaplic *vaplic = to_vaplic(v->arch.vgic);
+    struct aplic_priv *aplic_priv = vaplic->base.info->private;
+    struct imsic_mrif *tmrif = &aplic_priv->imsic_mrif;
+
+#ifdef IMSIC_DEBUG
+    printk("%s: d%dv%d: curr_pcpu(%ld) vsfile_hgei(0x%lx) vsfile_pcpu(0x%x)\n",
+           __func__,  v->domain->domain_id, v->vcpu_id, curr_pcpu,
+           v->arch.vsfile_hgei, v->arch.vsfile_pcpu);
+#endif
+
+    imsic_vsfile_read(v->arch.vsfile_hgei, v->arch.vsfile_pcpu,
+                      imsic_cfg.nr_hw_eix, true, tmrif);
+
+    /* save current pCPU for vCPU */
+    v->arch.vsfile_pcpu = curr_pcpu;
+}
+
+static void imsic_vsfile_local_clear(int vsfile_hgei, unsigned int nr_eix)
+{
+    unsigned  int i;
+    unsigned long new_hstatus, old_hstatus, old_vsiselect;
+
+    /* We can only zero-out if we have a IMSIC VS-file */
+    if (vsfile_hgei <= 0)
+        return;
+
+    old_vsiselect = csr_read(CSR_VSISELECT);
+    old_hstatus = csr_read(CSR_HSTATUS);
+    new_hstatus = old_hstatus & ~HSTATUS_VGEIN;
+    new_hstatus |= ((unsigned long)vsfile_hgei) << HSTATUS_VGEIN_SHIFT;
+    csr_write(CSR_HSTATUS, new_hstatus);
+
+    imsic_vs_csr_write(IMSIC_EIDELIVERY, 0);
+    imsic_vs_csr_write(IMSIC_EITHRESHOLD, 0);
+    for (i = 0; i < nr_eix; i++) {
+        imsic_eix_write(IMSIC_EIP0 + i * 2, 0);
+        imsic_eix_write(IMSIC_EIE0 + i * 2, 0);
+#ifdef CONFIG_RISCV_32
+        imsic_eix_write(IMSIC_EIP0 + i * 2 + 1, 0);
+        imsic_eix_write(IMSIC_EIE0 + i * 2 + 1, 0);
+#endif
+    }
+
+    csr_write(CSR_HSTATUS, old_hstatus);
+    csr_write(CSR_VSISELECT, old_vsiselect);
+}
+
+static void imsic_vsfile_local_update(int vsfile_hgei, uint32_t nr_eix,
+                      struct imsic_mrif *mrif)
+{
+    unsigned int i;
+    struct imsic_mrif_eix *eix;
+    unsigned long new_hstatus, old_hstatus, old_vsiselect;
+
+    /* We can only update if we have a HW IMSIC context */
+    if (vsfile_hgei <= 0)
+        return;
+
+    /*
+     * We don't use imsic_mrif_atomic_xyz() functions to read values
+     * from MRIF in this function because it is always called with
+     * pointer to temporary MRIF on stack.
+     */
+
+    old_vsiselect = csr_read(CSR_VSISELECT);
+    old_hstatus = csr_read(CSR_HSTATUS);
+    new_hstatus = old_hstatus & ~HSTATUS_VGEIN;
+    new_hstatus |= ((unsigned long)vsfile_hgei) << HSTATUS_VGEIN_SHIFT;
+    csr_write(CSR_HSTATUS, new_hstatus);
+
+    for ( i = 0; i < nr_eix; i++ )
+    {
+        eix = &mrif->eix[i];
+        imsic_eix_set(IMSIC_EIP0 + i * 2, eix->eip[0]);
+        imsic_eix_set(IMSIC_EIE0 + i * 2, eix->eie[0]);
+#ifdef CONFIG_RISCV_32
+        imsic_eix_set(IMSIC_EIP0 + i * 2 + 1, eix->eip[1]);
+        imsic_eix_set(IMSIC_EIE0 + i * 2 + 1, eix->eie[1]);
+#endif
+    }
+    imsic_vs_csr_write(IMSIC_EITHRESHOLD, mrif->eithreshold);
+    imsic_vs_csr_write(IMSIC_EIDELIVERY, mrif->eidelivery);
+
+    csr_write(CSR_HSTATUS, old_hstatus);
+    csr_write(CSR_VSISELECT, old_vsiselect);
+}
+
+void imsic_state_restore(struct vcpu *v)
+{
+    unsigned long curr_pcpu = cpu_physical_id(v->processor);
+    unsigned long old_vsfile_pcpu;
+    unsigned int old_vsfile_hgei;
+    unsigned long flags;
+    unsigned int new_vsfile_hgei = -1U;
+    struct domain *d = v->domain;
+    vaddr_t gaddr = imsic_cfg.base_addr + (IMSIC_MMIO_PAGE_SZ * v->vcpu_id);
+    paddr_t paddr;
+    int res;
+    struct imsic_mrif tmrif;
+
+    read_lock_irqsave(&v->arch.vsfile_lock, flags);
+    old_vsfile_pcpu = v->arch.vsfile_pcpu;
+    old_vsfile_hgei = v->arch.vsfile_hgei;
+    read_unlock_irqrestore(&v->arch.vsfile_lock, flags);
+
+
+#ifdef IMSIC_DEBUG
+    printk("%s: d%dv%d: curr_pcpu(%ld) vsfile_hgei(0x%lx) vsfile_pcpu(0x%x)\n",
+           __func__,  v->domain->domain_id, v->vcpu_id, curr_pcpu,
+           v->arch.vsfile_hgei, v->arch.vsfile_pcpu);
+#endif
+
+    /* Do nothing if we are continuing on same CPU */
+//     if (old_vsfile_pcpu == curr_pcpu) {
+// #ifdef IMSIC_DEBUG
+//         printk("%s: d%dv%d: pCPU is the same, nothing to do\n",
+//                __func__,  v->domain->domain_id, v->vcpu_id);
+// #endif
+//         write_lock_irqsave(&v->arch.vsfile_lock, flags);
+//         v->arch.vsfile_pcpu = curr_pcpu;
+//         write_unlock_irqrestore(&v->arch.vsfile_lock, flags);
+
+//         return;
+//     }
+
+    /* Allocate new IMSIC VS-file */
+    new_vsfile_hgei = imsic_alloc_hgei(v);
+#ifdef IMSIC_DEBUG
+    printk("%s: d%dv%d: new_vsfile_hgei=0x%x\n",
+            __func__,  v->domain->domain_id, v->vcpu_id,
+            new_vsfile_hgei);
+#endif
+
+    /*
+     * At this point, all interrupt producers are still using
+     * to the old IMSIC VS-file so we first move all interrupt
+     * producers to the new IMSIC VS-file.
+     */
+
+    /* Zero-out new IMSIC VS-file */
+    imsic_vsfile_local_clear(new_vsfile_hgei, imsic_cfg.nr_hw_eix);
+
+    /* Update G-stage mapping for the new IMSIC VS-file */
+
+    paddr = imsic_cfg.msi[old_vsfile_pcpu].base_addr + ( old_vsfile_pcpu * 8 * IMSIC_MMIO_PAGE_SZ ) + ( (old_vsfile_hgei + 1) * IMSIC_MMIO_PAGE_SZ );
+#ifdef IMSIC_DEBUG
+    printk("%s: d%dv%d: umapping: paddr(0x%lx) -> guest_addr(0x%lx) -> %lx\n",
+           __func__, v->domain->domain_id, v->vcpu_id,
+           paddr, gaddr, old_vsfile_pcpu);
+#endif
+
+    res = guest_physmap_remove_page(d, gaddr_to_gfn(gaddr), maddr_to_mfn(paddr),
+                                    get_order_from_bytes(IMSIC_MMIO_PAGE_SZ));
+    if ( res < 0 )
+    {
+        printk(XENLOG_ERR
+            "%s: Failed to unmap %"PRIpaddr" to the guest at %"PRIpaddr"\n",
+            __func__, paddr, gaddr);
+
+        // return -EFAULT;
+    }
+
+    paddr = imsic_cfg.msi[curr_pcpu].base_addr + ( curr_pcpu * 8 * IMSIC_MMIO_PAGE_SZ ) + ( new_vsfile_hgei * IMSIC_MMIO_PAGE_SZ );
+
+#ifdef IMSIC_DEBUG
+    printk("%s: d%dv%d: mapping: paddr(0x%lx) -> guest_addr(0x%lx) -> pcpu(%lx)\n",
+           __func__, v->domain->domain_id, v->vcpu_id,
+           paddr, gaddr, curr_pcpu);
+#endif
+
+    res = guest_physmap_add_entry(d, gaddr_to_gfn(gaddr), maddr_to_mfn(paddr),
+                                  get_order_from_bytes(IMSIC_MMIO_PAGE_SZ),
+                                  p2m_ram_rw /* p2m_mmio_direct_c */);
+    if ( res < 0 )
+    {
+        printk(XENLOG_ERR
+            "%s: Failed to map %"PRIpaddr" to the guest at %"PRIpaddr"\n",
+            __func__, paddr, gaddr);
+
+        BUG_ON("imsic mapping failed");
+    }
+
+    write_lock_irqsave(&v->arch.vsfile_lock, flags);
+    v->arch.vsfile_hgei = new_vsfile_hgei;
+    v->arch.vsfile_pcpu = curr_pcpu;
+    write_unlock_irqrestore(&v->arch.vsfile_lock, flags);
+
+    /*
+     * At this point, all interrupt producers have been moved
+     * to the new IMSIC VS-file so we move register state from
+     * the old IMSIC VS/SW-file to the new IMSIC VS-file.
+     */
+
+    memset(&tmrif, 0, sizeof(tmrif));
+    if ( old_vsfile_pcpu >= 0 ) {
+          /* Read and clear register state from old IMSIC VS-file */
+        imsic_vsfile_read(old_vsfile_hgei, old_vsfile_pcpu,
+                          imsic_cfg.nr_hw_eix, true, &tmrif);
+
+        /* Free-up old IMSIC VS-file */
+        imsic_free_hgei(old_vsfile_pcpu, old_vsfile_hgei);
+    } else {
+        BUG_ON("IMSIC SW-file isn't supported");
+    }
+
+    /* Restore register state in the new IMSIC VS-file */
+    imsic_vsfile_local_update(new_vsfile_hgei, imsic_cfg.nr_hw_eix, &tmrif);
+
+    /* Set VCPU HSTATUS.VGEIN to new IMSIC VS-file */
+    v->arch.hstatus &= ~HSTATUS_VGEIN;
+    if ( new_vsfile_hgei > 0 )
+        v->arch.hstatus |=
+            ((unsigned long)new_vsfile_hgei) << HSTATUS_VGEIN_SHIFT;
+}
+
 int __init imsic_init(struct dt_device_node *node)
 {
     int rc;
@@ -573,9 +1007,13 @@ int __init imsic_init(struct dt_device_node *node)
     if ( !nr_handlers )
     {
         printk(XENLOG_ERR "%s: No CPU handlers found\n", node->name);
-		rc = -ENODEV;
+        rc = -ENODEV;
         goto imsic_init_err;
-	}
+    }
+
+    imsic_cfg.nr_hw_eix = BITS_TO_UINT_64(imsic_cfg.nr_ids);
+
+    ASSERT( imsic_cfg.nr_hw_eix < BITS_TO_UINT_64(IMSIC_MAX_ID) );
 
     return 0;
 

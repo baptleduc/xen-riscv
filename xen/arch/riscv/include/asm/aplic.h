@@ -191,6 +191,12 @@ struct aplic_priv {
 
     /* imsic configuration */
     const struct imsic_config *imsic_cfg;
+
+    /*
+     * TODO: in the current implementation this is the best one place, but
+     * is it the best possible place?
+     */
+    struct imsic_mrif imsic_mrif;
 };
 
 #endif
