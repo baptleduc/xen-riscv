@@ -7,6 +7,8 @@
 #include <asm/processor.h>
 #include <xen/lib.h>
 
+#include <asm/csr.h>
+
 #define DT_MATCH_TIMER                      \
     DT_MATCH_COMPATIBLE("sifive,clint0"), \
     DT_MATCH_COMPATIBLE("riscv,clint0")
@@ -25,12 +27,13 @@ static inline uint64_t ns_to_ticks(s_time_t ns)
 
 static inline cycles_t get_cycles_inline(void)
 {
-	cycles_t n;
+	return csr_read(CSR_TIME);
+	// cycles_t n;
 
-	__asm__ __volatile__ (
-		"rdtime %0"
-		: "=r" (n));
-	return n;
+	// __asm__ __volatile__ (
+	// 	"rdtime %0"
+	// 	: "=r" (n));
+	// return n;
 }
 #define get_cycles get_cycles_inline
 

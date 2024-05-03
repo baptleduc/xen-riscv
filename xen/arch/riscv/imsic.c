@@ -24,6 +24,8 @@
 #include <asm/imsic.h>
 #include <asm/vaplic.h>
 
+// #define IMSIC_DEBUG
+
 #define IMSIC_DISABLE_EIDELIVERY    0
 #define IMSIC_ENABLE_EIDELIVERY     1
 #define IMSIC_DISABLE_EITHRESHOLD   1

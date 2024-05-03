@@ -409,9 +409,12 @@ static void check_for_pcpu_work(void)
     {
         local_irq_enable();
         do_softirq();
+        // process_pending_softirqs();
         local_irq_disable();
     }
 }
+
+#include <xen/serial.h>
 
 /*
  * Actions that needs to be done before entering the guest. This is the
@@ -421,7 +424,11 @@ void leave_hypervisor_to_guest(void)
 {
     local_irq_disable();
 
+    // serial_suspend();
+
     check_for_pcpu_work();
+
+    // serial_resume();
 
     context_restore_csrs(current);
 }

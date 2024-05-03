@@ -223,6 +223,8 @@ int reprogram_timer(s_time_t timeout)
     WRITE_SYSREG(CNTx_CTL_ENABLE, CNTHP_CTL_EL2);
     isb();
 
+    printk("!!!!!!!!!!!!: %lld\n", timeout);
+
     /* No need to check for timers in the past; the Generic Timer fires
      * on a signed 63-bit comparison. */
     return 1;

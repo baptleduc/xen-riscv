@@ -25,6 +25,7 @@ static softirq_handler softirq_handlers[NR_SOFTIRQS];
 static DEFINE_PER_CPU(cpumask_t, batch_mask);
 static DEFINE_PER_CPU(unsigned int, batching);
 
+__attribute__((optimize("O0")))
 static void __do_softirq(unsigned long ignore_mask)
 {
     unsigned int i, cpu;
@@ -48,9 +49,16 @@ static void __do_softirq(unsigned long ignore_mask)
              || cpu_is_offline(cpu) )
             break;
 
+        if ( pending == 0x1 )
+            i = 22;
+
+        // printk("before: 0x%lx\n", pending);
+
         i = find_first_set_bit(pending);
         clear_bit(i, &softirq_pending(cpu));
         (*softirq_handlers[i])();
+
+        // printk("after: 0x%lx\n", pending);
     }
 }
 
@@ -103,6 +111,7 @@ void cpumask_raise_softirq(const cpumask_t *mask, unsigned int nr)
         smp_send_event_check_mask(raise_mask);
 }
 
+__attribute__((optimize("O0")))
 void cpu_raise_softirq(unsigned int cpu, unsigned int nr)
 {
     unsigned int this_cpu = smp_processor_id();

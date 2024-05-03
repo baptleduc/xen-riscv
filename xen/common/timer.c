@@ -449,7 +449,7 @@ static void execute_timer(struct timers *ts, struct timer *t)
     ts->running = NULL;
 }
 
-
+__attribute__((optimize("O0")))
 static void cf_check timer_softirq_action(void)
 {
     struct timer  *t, **heap, *next;
@@ -525,6 +525,8 @@ static void cf_check timer_softirq_action(void)
     now = NOW();
     this_cpu(timer_deadline) =
         (deadline == STIME_MAX) ? 0 : MAX(deadline, now + timer_slop);
+
+    // printk("%ld %ld\n", deadline, now + timer_slop);
 
     if ( !reprogram_timer(this_cpu(timer_deadline)) )
         raise_softirq(TIMER_SOFTIRQ);

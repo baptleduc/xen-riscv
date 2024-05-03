@@ -37,6 +37,7 @@ void domain_set_time_offset(struct domain *d, int64_t time_offset_seconds)
     assert_failed("need to be implemented");
 }
 
+__attribute__((optimize("O0")))
 int reprogram_timer(s_time_t timeout)
 {
     uint64_t deadline, now;
@@ -49,9 +50,12 @@ int reprogram_timer(s_time_t timeout)
     }
     
     deadline = ns_to_ticks(timeout) + boot_count;
-    now = get_cycles();
-    if (deadline <= now)
-        return 0;
+    now = ns_to_ticks( NOW());// get_cycles();
+    // if (deadline <= now)
+    //     return 0;
+
+
+    // printk("%ld-%ld=%ld(ticks)=%ld(ns)\n", deadline, now, deadline - now, ticks_to_ns(deadline - now));
 
     /* Enable timer */
     sbi_set_timer(deadline);
