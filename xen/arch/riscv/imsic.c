@@ -796,18 +796,28 @@ void imsic_state_restore(struct vcpu *v)
            v->arch.vsfile_hgei, v->arch.vsfile_pcpu);
 #endif
 
-    /* Do nothing if we are continuing on same CPU */
-//     if (old_vsfile_pcpu == curr_pcpu) {
-// #ifdef IMSIC_DEBUG
-//         printk("%s: d%dv%d: pCPU is the same, nothing to do\n",
-//                __func__,  v->domain->domain_id, v->vcpu_id);
-// #endif
-//         write_lock_irqsave(&v->arch.vsfile_lock, flags);
-//         v->arch.vsfile_pcpu = curr_pcpu;
-//         write_unlock_irqrestore(&v->arch.vsfile_lock, flags);
+    if ( v->arch.is_imsic_initialized )
+    {
+        return;
+    }
 
-//         return;
-//     }
+    v->arch.is_imsic_initialized = 1;
+
+    /* Do nothing if we are continuing on same CPU */
+/*
+    if ( old_vsfile_pcpu == curr_pcpu ) {
+#ifdef IMSIC_DEBUG
+        printk("%s: d%dv%d: pCPU is the same, nothing to do\n",
+               __func__,  v->domain->domain_id, v->vcpu_id);
+#endif
+
+       write_lock_irqsave(&v->arch.vsfile_lock, flags);
+       v->arch.vsfile_pcpu = curr_pcpu;
+       write_unlock_irqrestore(&v->arch.vsfile_lock, flags);
+
+        return;
+    }
+*/
 
     /* Allocate new IMSIC VS-file */
     new_vsfile_hgei = imsic_alloc_hgei(v);

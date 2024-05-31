@@ -106,6 +106,7 @@ struct arch_vcpu
     rwlock_t vsfile_lock;
     unsigned long vsfile_hgei; /* guest interrupt file id */
     int vsfile_pcpu;
+    int is_imsic_initialized;
 
     /* CSRs */
     register_t hstatus;
