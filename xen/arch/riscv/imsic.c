@@ -798,6 +798,8 @@ void imsic_state_restore(struct vcpu *v)
 
     if ( v->arch.is_imsic_initialized )
     {
+        vaplic_update_target2(old_vsfile_hgei);
+        // printk("vcpu(%d) vgein(%ld)\n", v->vcpu_id, v->arch.hstatus & HSTATUS_VGEIN);
         return;
     }
 

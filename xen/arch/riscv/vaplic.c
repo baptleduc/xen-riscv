@@ -20,6 +20,14 @@
 #define IMSIC_REG_SET(addr, value) ((*(uint32_t *)((uint64_t)addr) = value))
 #define IS_SETIPNUM_LE_ACCESS(addr) ((addr % IMSIC_MMIO_PAGE_SZ) == IMSIC_MMIO_SETIPNUM_LE)
 
+struct vaplic_target_type
+{
+    unsigned long aplic_addr;
+    uint32_t value;
+};
+
+struct vaplic_target_type vaplic_targets[10] = {0};
+
 __attribute__((optimize("O0")))
 static void vaplic_update_target(const struct imsic_config *imsic,
                                  int guest_id, unsigned long hart_id,
@@ -38,7 +46,7 @@ static void vaplic_update_target(const struct imsic_config *imsic,
     *value &= APLIC_TARGET_EIID_MASK;
     *value |= guest_id << APLIC_TARGET_GUEST_IDX_SHIFT;
     *value |= hart_id << APLIC_TARGET_HART_IDX_SHIFT;
-    *value |= group_index << (lhxw + APLIC_TARGET_HART_IDX_SHIFT) ;
+    *value |= group_index << (lhxw + APLIC_TARGET_HART_IDX_SHIFT);
 }
 
 int vaplic_is_access(struct vcpu *vcpu, unsigned long addr)
@@ -120,6 +128,8 @@ int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value)
     struct aplic_priv *priv = vaplic->base.info->private;
     uint32_t offset = addr & APLIC_REG_OFFSET_MASK;
     unsigned long aplic_addr = addr - priv->paddr_start;
+    static int ii = 0;
+    struct vaplic_target_type tmp;
 
     switch ( offset )
     {
@@ -186,6 +196,12 @@ int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value)
             cpu_physical_id(target_vcpu->processor),
             &value);
 
+        tmp.aplic_addr = aplic_addr;
+        tmp.value = value;
+
+        vaplic_targets[ii] = tmp;
+        ii++;
+
         break;
 
     case APLIC_SETIPNUM:
@@ -213,6 +229,29 @@ int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value)
     APLIC_REG_SET(priv->regs, aplic_addr, value);
 
     return 0;
+}
+
+void vaplic_update_target2(unsigned long vsfile_hgei)
+{
+    struct vaplic *vaplic = to_vaplic(current->arch.vgic); // ???
+    struct aplic_priv *priv = vaplic->base.info->private;
+
+    for ( uint32_t i = 0; i < 10; i++ )
+    {
+        if ( !vaplic_targets[i].aplic_addr )
+            break;
+
+        // if ( f )
+        // {
+        //     printk("%s: vaplic_addr(0x%lx) vaplic_value(0x%x)\n",
+        //         __func__, vaplic_targets[i].aplic_addr, vaplic_targets[i].value );
+        //     f = false;
+        // }
+
+        vaplic_targets[i].value |= (vsfile_hgei << APLIC_TARGET_GUEST_IDX_SHIFT);
+
+        APLIC_REG_SET(priv->regs, vaplic_targets[i].aplic_addr, vaplic_targets[i].value);
+    }
 }
 
 struct vaplic* vaplic_alloc(struct vcpu *vcpu)

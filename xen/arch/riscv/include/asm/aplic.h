@@ -199,4 +199,6 @@ struct aplic_priv {
     struct imsic_mrif imsic_mrif;
 };
 
+void vaplic_update_target2(unsigned long vsfile_hgei);
+
 #endif
