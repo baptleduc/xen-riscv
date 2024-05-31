@@ -623,12 +623,10 @@ static inline void p2m_remove_pte(pte_t *p, bool clean_pte)
 
 
 /* Free lpae sub-tree behind an entry */
-__attribute__((optimize("O0")))
 static void p2m_free_entry(struct p2m_domain *p2m,
                            pte_t entry, unsigned int level)
 {
-    // p2m_remove_pte(&entry, p2m->clean_pte);
-    printk("TODO: %s unimplemented: level(%d)\n", __func__, level);
+    p2m_remove_pte(&entry, p2m->clean_pte);
 }
 
 /*
@@ -877,7 +875,7 @@ static inline int p2m_remove_mapping(struct domain *d,
     {
         unsigned int cur_order;
         p2m_type_t t;
-        mfn_t mfn_return = p2m_get_entry(p2m, gfn_add(start_gfn, i), &t, NULL,
+        /*mfn_t mfn_return = */p2m_get_entry(p2m, gfn_add(start_gfn, i), &t, NULL,
                                          &cur_order, NULL);
 
         // if ( /*p2m_is_any_ram(t) && */
@@ -891,8 +889,6 @@ static inline int p2m_remove_mapping(struct domain *d,
         //     rc = -EILSEQ;
         //     goto out;
         // }
-
-    printk("%s: 0x%lx\n", __func__, mfn_return.mfn);
 
         i += (1UL << cur_order) -
              ((gfn_x(start_gfn) + i) & ((1UL << cur_order) - 1));
