@@ -260,8 +260,8 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
 
     /* Switch on to the dynamically allocated stack for the idle vcpu
      * since the static one we're running on is about to be freed. */
-    memcpy(idle_vcpu[0]->arch.cpu_info, get_cpu_info(),
-           sizeof(struct cpu_info));
+    // memcpy(idle_vcpu[0]->arch.cpu_info, get_cpu_info(),
+    //        sizeof(struct cpu_info));
     switch_stack_and_jump(idle_vcpu[0]->arch.cpu_info, init_done);
 
     for ( ;; )
