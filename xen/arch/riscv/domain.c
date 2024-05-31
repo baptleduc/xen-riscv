@@ -33,8 +33,6 @@ static void ctxt_switch_from(struct vcpu *p)
     p2m_save_state(p);
 
     vtimer_save(p);
-
-    context_save_csrs(p);
 }
 
 static void ctxt_switch_to(struct vcpu *n)
@@ -53,8 +51,6 @@ static void ctxt_switch_to(struct vcpu *n)
     p2m_restore_state(n);
 
     vtimer_restore(n);
-
-    context_restore_csrs(n);
 }
 
 static void schedule_tail(struct vcpu *prev)
