@@ -875,16 +875,23 @@ static inline int p2m_remove_mapping(struct domain *d,
     {
         unsigned int cur_order;
         p2m_type_t t;
-        /*mfn_t mfn_return = */p2m_get_entry(p2m, gfn_add(start_gfn, i), &t, NULL,
+        mfn_t mfn_return = p2m_get_entry(p2m, gfn_add(start_gfn, i), &t, NULL,
                                          &cur_order, NULL);
 
-        // if ( /*p2m_is_any_ram(t) && */
-        //      (!mfn_valid(mfn) || !mfn_eq(mfn_add(mfn, i), mfn_return)) )
+        // if ( !mfn_valid(mfn) )
         // {
-        //     rc = -EILSEQ;
-        //     goto out;
+        //     printk("!mfn_valid(0x%lx) frametable_base_pdx(%lx)\n", pfn_to_pdx(mfn.mfn), frametable_base_pdx);
+        //     // printk("frametable_base_pdx(0x%lx)\n", frametable)
         // }
-        // if ( mfn.mfn == 0xffffffffffffffff )
+
+        if ( !mfn_eq(mfn_add(mfn, i), mfn_return) )
+            printk("!mfn_eq(mfn_add(0x%lx, %lx), 0x%lx))\n", mfn.mfn, i, mfn_return.mfn);
+
+        // printk("p2m_type_t(%d)\n", t);
+
+
+        // if ( /* p2m_is_any_ram(t) && */
+        //      (!mfn_valid(mfn) || !mfn_eq(mfn_add(mfn, i), mfn_return)) )
         // {
         //     rc = -EILSEQ;
         //     goto out;
