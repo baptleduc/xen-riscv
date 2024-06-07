@@ -63,6 +63,14 @@ do {                            \
     r;                              \
 })
 
+#define imsic_vs_csr_read(c)        \
+({                                  \
+    unsigned long r;                \
+    csr_write(CSR_VSISELECT, c);    \
+    r = csr_read(CSR_VSIREG);       \
+    r;                              \
+})
+
 #define imsic_swap_switchcase(ireq, v)      \
     case ireq:                              \
         return imsic_vs_csr_swap(ireq, v);
@@ -626,6 +634,7 @@ int imsic_parse_node(struct dt_device_node *node,
     return 0;
 }
 
+__attribute__((optimize("O0")))
 static void imsic_vsfile_local_read(void *data)
 {
     unsigned int i;
@@ -657,6 +666,9 @@ static void imsic_vsfile_local_read(void *data)
         eix->eip[1] = imsic_eix_swap(IMSIC_EIP0 + i * 2 + 1, 0);
         eix->eie[1] = imsic_eix_swap(IMSIC_EIE0 + i * 2 + 1, 0);
 #endif
+
+        // if (( eix->eie[0] ) || ( eix->eip[0] ))
+        //     printk("%s: eie(%lx) eip(%lx)\n",__func__, eix->eie[0], eix->eip[0]);
     }
 
     csr_write(CSR_HSTATUS, old_hstatus);
@@ -681,6 +693,7 @@ static void imsic_vsfile_read(int vsfile_hgei, int vsfile_cpu,
     imsic_vsfile_local_read(&idata);
 }
 
+__attribute__((optimize("O0")))
 void imsic_state_save(struct vcpu *v)
 {
     unsigned long curr_pcpu = cpu_physical_id(v->processor);
@@ -757,6 +770,10 @@ static void imsic_vsfile_local_update(int vsfile_hgei, uint32_t nr_eix,
     for ( i = 0; i < nr_eix; i++ )
     {
         eix = &mrif->eix[i];
+
+        // if ( ( eix->eip[0] ) || ( eix->eip[0] ) )
+        //     BUG();
+
         imsic_eix_set(IMSIC_EIP0 + i * 2, eix->eip[0]);
         imsic_eix_set(IMSIC_EIE0 + i * 2, eix->eie[0]);
 #ifdef CONFIG_RISCV_32
@@ -771,6 +788,10 @@ static void imsic_vsfile_local_update(int vsfile_hgei, uint32_t nr_eix,
     csr_write(CSR_VSISELECT, old_vsiselect);
 }
 
+// #define IMSIC_DEBUG
+
+
+__attribute__((optimize("O0")))
 void imsic_state_restore(struct vcpu *v)
 {
     unsigned long curr_pcpu = cpu_physical_id(v->processor);
@@ -783,6 +804,13 @@ void imsic_state_restore(struct vcpu *v)
     paddr_t paddr;
     int res;
     struct imsic_mrif tmrif;
+    struct vaplic *vaplic = to_vaplic(v->arch.vgic);
+    struct aplic_priv *aplic_priv = vaplic->base.info->private;
+    struct imsic_mrif *tmrif_ = &aplic_priv->imsic_mrif;
+
+#ifdef IMSIC_DEBUG
+    printk("%ld\n", tmrif_->eidelivery);
+#endif
 
     read_lock_irqsave(&v->arch.vsfile_lock, flags);
     old_vsfile_pcpu = v->arch.vsfile_pcpu;
@@ -798,12 +826,13 @@ void imsic_state_restore(struct vcpu *v)
 
     if ( v->arch.is_imsic_initialized )
     {
+        // printk("%s: vcpu(%d) IMSIC_EIE0(%lx)\n", __func__, v->vcpu_id, imsic_vs_csr_read(IMSIC_EIE0));
+
+        imsic_vsfile_local_update(old_vsfile_hgei, imsic_cfg.nr_hw_eix, tmrif_);
         vaplic_update_target2(old_vsfile_hgei);
         // printk("vcpu(%d) vgein(%ld)\n", v->vcpu_id, v->arch.hstatus & HSTATUS_VGEIN);
         return;
     }
-
-    v->arch.is_imsic_initialized = 1;
 
     /* Do nothing if we are continuing on same CPU */
 /*
@@ -840,25 +869,29 @@ void imsic_state_restore(struct vcpu *v)
 
     /* Update G-stage mapping for the new IMSIC VS-file */
 
-    paddr = imsic_cfg.msi[old_vsfile_pcpu].base_addr + ( old_vsfile_pcpu * 8 * IMSIC_MMIO_PAGE_SZ ) + ( (old_vsfile_hgei + 1) * IMSIC_MMIO_PAGE_SZ );
-#ifdef IMSIC_DEBUG
-    printk("%s: d%dv%d: umapping: paddr(0x%lx) -> guest_addr(0x%lx) -> %lx\n",
-           __func__, v->domain->domain_id, v->vcpu_id,
-           paddr, gaddr, old_vsfile_pcpu);
-#endif
-
-    res = guest_physmap_remove_page(d, gaddr_to_gfn(gaddr), maddr_to_mfn(paddr),
-                                    get_order_from_bytes(IMSIC_MMIO_PAGE_SZ));
-    if ( res < 0 )
+    if ( v->arch.is_imsic_initialized )
     {
-        printk(XENLOG_ERR
-            "%s: Failed to unmap %"PRIpaddr" to the guest at %"PRIpaddr"\n",
-            __func__, paddr, gaddr);
+        paddr = imsic_cfg.msi[old_vsfile_pcpu].base_addr + ( old_vsfile_pcpu * 8 * IMSIC_MMIO_PAGE_SZ ) + ( (old_vsfile_hgei) * IMSIC_MMIO_PAGE_SZ );
 
-        // return -EFAULT;
+    #ifdef IMSIC_DEBUG
+        printk("%s: d%dv%d: umapping: paddr(0x%lx) -> guest_addr(0x%lx) -> %lx\n",
+            __func__, v->domain->domain_id, v->vcpu_id,
+            paddr, gaddr, old_vsfile_pcpu);
+    #endif
+
+        res = guest_physmap_remove_page(d, gaddr_to_gfn(gaddr), maddr_to_mfn(paddr),
+                                        get_order_from_bytes(IMSIC_MMIO_PAGE_SZ));
+        if ( res < 0 )
+        {
+            printk(XENLOG_ERR
+                "%s: Failed to unmap %"PRIpaddr" to the guest at %"PRIpaddr"\n",
+                __func__, paddr, gaddr);
+
+            BUG();
+        }
     }
 
-    paddr = imsic_cfg.msi[curr_pcpu].base_addr + ( curr_pcpu * 8 * IMSIC_MMIO_PAGE_SZ ) + ( new_vsfile_hgei * IMSIC_MMIO_PAGE_SZ );
+    paddr = imsic_cfg.msi[curr_pcpu].base_addr + ( curr_pcpu * 8 * IMSIC_MMIO_PAGE_SZ ) + ( (new_vsfile_hgei) * IMSIC_MMIO_PAGE_SZ );
 
 #ifdef IMSIC_DEBUG
     printk("%s: d%dv%d: mapping: paddr(0x%lx) -> guest_addr(0x%lx) -> pcpu(%lx)\n",
@@ -909,6 +942,8 @@ void imsic_state_restore(struct vcpu *v)
     if ( new_vsfile_hgei > 0 )
         v->arch.hstatus |=
             ((unsigned long)new_vsfile_hgei) << HSTATUS_VGEIN_SHIFT;
+
+    v->arch.is_imsic_initialized = 1;
 }
 
 int __init imsic_init(struct dt_device_node *node)
