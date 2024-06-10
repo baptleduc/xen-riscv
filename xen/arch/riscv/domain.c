@@ -18,6 +18,8 @@
 #include <public/domctl.h>
 #include <public/xen.h>
 
+#include <asm/csr.h>
+
 DEFINE_PER_CPU(struct vcpu *, curr_vcpu);
 
 static void ctxt_switch_from(struct vcpu *p)
@@ -33,9 +35,78 @@ static void ctxt_switch_from(struct vcpu *p)
 
     p2m_save_state(p);
 
+
     vtimer_save(p);
 
     gic_state_save(p);
+
+    // context_save_csrs(p);
+
+    // // p->arch.hgatp =
+    // if ( p->arch.hgatp != csr_read(CSR_HGATP) )
+    //     BUG();
+
+    // // if ( p->arch.hstatus != csr_read(CSR_HSTATUS) )
+    // //     BUG();
+
+    // // if ( p->arch.hideleg != csr_read(CSR_HIDELEG) )
+    // //     BUG();
+
+    // // if ( p->arch.hvip != csr_read(CSR_HVIP) )
+    // //     BUG();
+
+    // if ( p->arch.hgeie != csr_read(CSR_HGEIE) )
+    //     BUG();
+
+    // if ( p->arch.henvcfg != csr_read(CSR_HENVCFG) )
+    //     BUG();
+
+    // if ( p->arch.hcounteren != csr_read(CSR_HCOUNTEREN) )
+    //     BUG();
+
+    // if ( p->arch.htimedelta != csr_read(CSR_HTIMEDELTA) )
+    //     BUG();
+
+    // if ( p->arch.htval != csr_read(CSR_HTVAL) )
+    //     BUG();
+
+    // if ( p->arch.htinst != csr_read(CSR_HTINST) )
+    //     BUG();
+
+    // if ( p->arch.hgatp != csr_read(CSR_HGATP) )
+    //     BUG();
+
+    // if ( riscv_isa_extension_available(NULL, SMSTATEEN) )
+    //     if ( p->arch.hstateen0 != csr_read(CSR_HSTATEEN0) )
+    //         BUG();
+
+
+    // if ( p->arch.vsstatus != csr_read(CSR_VSSTATUS) )
+    //     BUG();
+
+    // // if ( p->arch.vsip != csr_read(CSR_VSIP) )
+    // // {
+    // //     printk("%lx %lx\n", p->arch.vsip, csr_read(CSR_VSIP));
+    // //     BUG();
+    // // }
+
+    // if ( p->arch.vsie != csr_read(CSR_VSIE) )
+    //     BUG();
+
+    // if ( p->arch.vstvec != csr_read(CSR_VSTVEC) )
+    //     BUG();
+
+    // if ( p->arch.vsscratch != csr_read(CSR_VSSCRATCH) )
+    //     BUG();
+
+    // if ( p->arch.vscause != csr_read(CSR_VSCAUSE) )
+    //     BUG();
+
+    // if ( p->arch.vstval != csr_read(CSR_VSTVAL) )
+    //     BUG();
+
+    // if ( p->arch.vsatp != csr_read(CSR_VSATP) )
+    //     BUG();
 }
 
 static void ctxt_switch_to(struct vcpu *n)
@@ -55,6 +126,11 @@ static void ctxt_switch_to(struct vcpu *n)
     vtimer_restore(n);
 
     gic_state_restore(n);
+
+    // context_restore_csrs(n);
+
+    // csr_write(CSR_HGATP, n->arch.hgatp);
+
 }
 
 static void schedule_tail(struct vcpu *prev)

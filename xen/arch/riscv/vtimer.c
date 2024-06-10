@@ -71,6 +71,20 @@ void vtimer_set_timer(struct vtimer *t, uint64_t ticks)
 {
     s_time_t expires = ticks_to_ns(ticks - boot_count);
 
+    // {
+    //     static bool cpus_online = false;
+
+    //     if ( t->v->vcpu_id == 1 )
+    //     {
+    //         cpus_online = true;
+    //     }
+
+    //     if ( cpus_online && ( t->v->vcpu_id == 0 ) )
+    //     {
+    //         printk("%s: cpu%d\n", __func__, t->v->vcpu_id);
+    //     }
+    // }
+
     if ( ticks == ((uint64_t)~0ULL) )
     {
         stop_timer(&t->timer);
