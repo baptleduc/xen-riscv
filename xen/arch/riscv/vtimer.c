@@ -63,6 +63,8 @@ void vtimer_restore(struct vcpu *v)
 {
     stop_timer(&v->arch.vtimer.timer);
     migrate_timer(&v->arch.vtimer.timer, v->processor);
+
+    set_timer(&v->arch.vtimer.timer, v->arch.vtimer.timer.expires);
 }
 
 void vtimer_set_timer(struct vtimer *t, uint64_t ticks)
