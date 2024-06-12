@@ -248,6 +248,7 @@ void vaplic_update_target2(unsigned long vsfile_hgei)
         //     f = false;
         // }
 
+        vaplic_targets[i].value &= ~0x3F000;
         vaplic_targets[i].value |= (vsfile_hgei << APLIC_TARGET_GUEST_IDX_SHIFT);
 
         APLIC_REG_SET(priv->regs, vaplic_targets[i].aplic_addr, vaplic_targets[i].value);
