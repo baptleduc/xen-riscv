@@ -829,7 +829,8 @@ void imsic_state_restore(struct vcpu *v)
         // printk("%s: vcpu(%d) IMSIC_EIE0(%lx)\n", __func__, v->vcpu_id, imsic_vs_csr_read(IMSIC_EIE0));
 
         imsic_vsfile_local_update(old_vsfile_hgei, imsic_cfg.nr_hw_eix, tmrif_);
-        vaplic_update_target2(old_vsfile_hgei);
+        // vaplic_update_target2(old_vsfile_hgei);
+
         // printk("vcpu(%d) vgein(%ld)\n", v->vcpu_id, v->arch.hstatus & HSTATUS_VGEIN);
         return;
     }
