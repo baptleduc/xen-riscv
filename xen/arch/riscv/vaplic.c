@@ -118,6 +118,12 @@ int vaplic_emulate_load(struct vcpu *vcpu, unsigned long addr, uint32_t *out)
     return 0;
 }
 
+void vaplic_dm_update_target(unsigned long hart_id, uint32_t *iprio)
+{
+    *iprio &= APLIC_TARGET_IPRIO_MASK;
+    *iprio |= hart_id << APLIC_TARGET_HART_IDX_SHIFT;
+}
+
 __attribute__((optimize("O0")))
 int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value)
 {
@@ -190,11 +196,18 @@ int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value)
             }
         }
 
-        vaplic_update_target(
-            priv->imsic_cfg, 
-            target_vcpu->arch.vsfile_hgei,
-            cpu_physical_id(target_vcpu->processor),
-            &value);
+        if ( !(vaplic->regs.domaincfg & APLIC_DOMAINCFG_DM) )
+        {
+            vaplic_dm_update_target(cpu_physical_id(target_vcpu->processor),
+                                    &value);
+        }
+        else
+            vaplic_update_target(
+                priv->imsic_cfg,
+                target_vcpu->arch.vsfile_hgei,
+                cpu_physical_id(target_vcpu->processor),
+                &value);
+
 
         tmp.aplic_addr = aplic_addr;
         tmp.value = value;
