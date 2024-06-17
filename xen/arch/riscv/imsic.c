@@ -634,7 +634,7 @@ int imsic_parse_node(struct dt_device_node *node,
     return 0;
 }
 
-__attribute__((optimize("O0")))
+// __attribute__((optimize("O0")))
 static void imsic_vsfile_local_read(void *data)
 {
     unsigned int i;
@@ -693,7 +693,7 @@ static void imsic_vsfile_read(int vsfile_hgei, int vsfile_cpu,
     imsic_vsfile_local_read(&idata);
 }
 
-__attribute__((optimize("O0")))
+// __attribute__((optimize("O0")))
 void imsic_state_save(struct vcpu *v)
 {
     unsigned long curr_pcpu = cpu_physical_id(v->processor);
@@ -791,7 +791,7 @@ static void imsic_vsfile_local_update(int vsfile_hgei, uint32_t nr_eix,
 // #define IMSIC_DEBUG
 
 
-__attribute__((optimize("O0")))
+// __attribute__((optimize("O0")))
 void imsic_state_restore(struct vcpu *v)
 {
     unsigned long curr_pcpu = cpu_physical_id(v->processor);

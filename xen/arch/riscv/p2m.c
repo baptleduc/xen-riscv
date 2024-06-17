@@ -853,7 +853,7 @@ int p2m_insert_mapping(struct domain *d, gfn_t start_gfn, unsigned long nr,
     return rc;
 }
 
-__attribute__((optimize("O0")))
+// __attribute__((optimize("O0")))
 static inline int p2m_remove_mapping(struct domain *d,
                                      gfn_t start_gfn,
                                      unsigned long nr,

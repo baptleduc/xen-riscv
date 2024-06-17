@@ -41,7 +41,7 @@ void smp_send_state_dump(unsigned int cpu)
     assert_failed("need to be implemented");
 }
 
-__attribute__((optimize("O0")))
+// __attribute__((optimize("O0")))
 void arch_move_irqs(struct vcpu *v)
 {
     /*

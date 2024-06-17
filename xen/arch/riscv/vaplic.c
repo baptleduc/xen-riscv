@@ -28,7 +28,7 @@ struct vaplic_target_type
 
 struct vaplic_target_type vaplic_targets[10] = {0};
 
-__attribute__((optimize("O0")))
+// __attribute__((optimize("O0")))
 static void vaplic_update_target(const struct imsic_config *imsic,
                                  int guest_id, unsigned long hart_id,
                                  uint32_t *value)
@@ -124,7 +124,7 @@ void vaplic_dm_update_target(unsigned long hart_id, uint32_t *iprio)
     *iprio |= hart_id << APLIC_TARGET_HART_IDX_SHIFT;
 }
 
-__attribute__((optimize("O0")))
+// __attribute__((optimize("O0")))
 int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value)
 {
     uint32_t tmp_val;
