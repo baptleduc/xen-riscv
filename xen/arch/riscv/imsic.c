@@ -791,6 +791,12 @@ static void imsic_vsfile_local_update(int vsfile_hgei, uint32_t nr_eix,
 // #define IMSIC_DEBUG
 
 
+// /** Invalidate all possible Stage2 TLBs */
+void __hfence_gvma_all(void);
+
+// /** Invalidate all possible Stage2 TLBs */
+void __hfence_vvma_all(void);
+
 // __attribute__((optimize("O0")))
 void imsic_state_restore(struct vcpu *v)
 {
@@ -827,6 +833,8 @@ void imsic_state_restore(struct vcpu *v)
     if ( ( v->arch.is_imsic_initialized ) && ( old_vsfile_pcpu == curr_pcpu ) )
     {
         // printk("%s: vcpu(%d) IMSIC_EIE0(%lx)\n", __func__, v->vcpu_id, imsic_vs_csr_read(IMSIC_EIE0));
+        // BUG_ON(old_vsfile_hgei != ( (v->arch.hstatus & HSTATUS_VGEIN) >> HSTATUS_VGEIN_SHIFT ));
+
 
         imsic_vsfile_local_update(old_vsfile_hgei, imsic_cfg.nr_hw_eix, tmrif_);
         // vaplic_update_target2(old_vsfile_hgei);
@@ -874,6 +882,8 @@ void imsic_state_restore(struct vcpu *v)
 
             BUG();
         }
+        // __hfence_gvma_all();
+        // __hfence_vvma_all();
     }
 
     paddr = imsic_cfg.msi[curr_pcpu].base_addr + ( curr_pcpu * 8 * IMSIC_MMIO_PAGE_SZ ) + ( (new_vsfile_hgei) * IMSIC_MMIO_PAGE_SZ );
@@ -895,6 +905,9 @@ void imsic_state_restore(struct vcpu *v)
 
         BUG_ON("imsic mapping failed");
     }
+
+        // __hfence_gvma_all();
+        // __hfence_vvma_all();
 
     write_lock_irqsave(&v->arch.vsfile_lock, flags);
     v->arch.vsfile_hgei = new_vsfile_hgei;

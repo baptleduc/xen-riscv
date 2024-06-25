@@ -134,7 +134,7 @@
 
 #define SMP_CACHE_BYTES (1 << 6)
 
-#define STACK_SIZE PAGE_SIZE
+#define STACK_SIZE (PAGE_SIZE)
 
 #ifdef CONFIG_RISCV_64
 #define CONFIG_PAGING_LEVELS 4

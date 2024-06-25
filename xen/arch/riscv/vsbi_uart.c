@@ -82,6 +82,8 @@ void vsbi_uart_putchar(struct cpu_user_regs *regs)
     if ( !intf )
     {
         sbi_console_putchar(data);
+        if ( input != NULL )
+            rcu_unlock_domain(input);
         return;
     }
 

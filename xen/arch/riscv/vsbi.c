@@ -118,9 +118,11 @@ static int vsbi_ext_hsm(struct vcpu *vcpu, struct cpu_user_regs *regs)
     }
 }
 
+__attribute__((optimize("O0")))
 void vsbi_handle_ecall(struct vcpu *vcpu, struct cpu_user_regs *regs)
 {
     unsigned long eid = regs->a7;
+    // unsigned long test_hart_mask = 0x1;
 
     switch ( eid )
     {
@@ -173,6 +175,20 @@ void vsbi_handle_ecall(struct vcpu *vcpu, struct cpu_user_regs *regs)
     case SBI_EXT_HSM:
         regs->a0 = vsbi_ext_hsm(vcpu, regs);
         break;
+    // case 0x735049:
+    // {
+    //     struct vcpu *rvcpu;
+
+    //     if ( (rvcpu = domain_vcpu(vcpu->domain, regs->a0)) == NULL )
+    //     {
+    //         regs->a0 = SBI_ERR_INVALID_PARAM;
+    //         break;
+    //     }
+    //     rvcpu->arch.hvip |= MIP_VSSIP;
+    //     printk("%d->%d (%lx)\n", vcpu->vcpu_id, rvcpu->vcpu_id, regs->a0);
+    //     regs->a0 = SBI_SUCCESS;
+    //     break;
+    // }
     default:
         printk("UNKNOWN Guest SBI extension id 0x%lx, FID #%lu\n", eid, regs->a1);
         regs->a0 = SBI_ERR_NOT_SUPPORTED;

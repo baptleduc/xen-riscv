@@ -33,12 +33,11 @@ static void ctxt_switch_from(struct vcpu *p)
         return;
     }
 
-    p2m_save_state(p);
-
-
     vtimer_save(p);
 
     gic_state_save(p);
+
+    p2m_save_state(p);
 
     // context_save_csrs(p);
 
@@ -121,11 +120,12 @@ static void ctxt_switch_to(struct vcpu *n)
         return;
     }
 
-    p2m_restore_state(n);
-
     vtimer_restore(n);
 
     gic_state_restore(n);
+
+    p2m_restore_state(n);
+
 
     // context_restore_csrs(n);
 
@@ -153,6 +153,25 @@ static void schedule_tail(struct vcpu *prev)
     /* Ensure that the vcpu has an up-to-date time base. */
     // update_vcpu_system_time(current);
 }
+
+#define clrx()								\
+({									\
+	volatile unsigned long __tmp = 0;				\
+	switch (sizeof(__tmp)) {					\
+	case 4:								\
+		__asm__ __volatile__ (					\
+			"	sc.w zero, zero, %0\n"			\
+			: "+A" (__tmp) : : "memory");			\
+		break;							\
+	case 8:								\
+		__asm__ __volatile__ (					\
+			"	sc.d zero, zero, %0\n"			\
+			: "+A" (__tmp) : : "memory");			\
+		break;							\
+	default:							\
+		break;							\
+	}								\
+})
 
 void context_switch(struct vcpu *prev, struct vcpu *next)
 {
@@ -472,6 +491,8 @@ int arch_vcpu_create(struct vcpu *v)
 
     v->arch.saved_context.sp = (register_t)v->arch.cpu_info;
     v->arch.saved_context.ra = (register_t)continue_new_vcpu;
+
+    *(unsigned int *)v->arch.stack = 0xAAAAAAAA;
 
     printk(XENLOG_INFO "Create vCPU with sp=0x%02lx, pc=0x%02lx, cpu_info(0x%lx)\n",
             v->arch.saved_context.sp, v->arch.saved_context.ra, (unsigned long)v->arch.cpu_info);

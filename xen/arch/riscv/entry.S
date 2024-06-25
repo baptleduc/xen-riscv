@@ -95,6 +95,9 @@ ENTRY(handle_trap)
 
         beqz    t0, .L_restore_registers
 
+        # REG_L   s0, PCPU_INFO_HYPERVISOR_SP(tp)
+        # addi    sp, s0, -(CPU_INFO_SIZE)
+
         /* Save unwound kernel stack pointer in thread_info */
         # addi    s0, sp, CPU_INFO_SIZE
         # REG_S   s0, PCPU_INFO_HYPERVISOR_SP(tp) /* DO WE NEED THAT??? */
@@ -223,3 +226,27 @@ ENTRY(__context_switch)
         REG_L   ra, VCPU_SAVED_CONTEXT_OFFSET(RA)(a1)
 
         ret
+
+	.align 3
+	.global __hfence_gvma_all
+__hfence_gvma_all:
+	/*
+	 * rs1 = zero
+	 * rs2 = zero
+	 * HFENCE.GVMA
+	 * 0110001 00000 00000 000 00000 1110011
+	 */
+	.word 0x62000073
+	ret
+
+	.align 3
+	.global __hfence_vvma_all
+__hfence_vvma_all:
+	/*
+	 * rs1 = zero
+	 * rs2 = zero
+	 * HFENCE.VVMA
+	 * 0010001 00000 00000 000 00000 1110011
+	 */
+	.word 0x22000073
+	ret

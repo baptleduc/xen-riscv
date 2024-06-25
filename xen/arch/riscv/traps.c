@@ -34,6 +34,32 @@
         printk("\t" #_csr ": 0x%02lx\n", csr_read(_csr)); \
     } while ( 0 )
 
+
+#define clrx()								\
+({									\
+	volatile unsigned long __tmp = 0;				\
+	switch (sizeof(__tmp)) {					\
+	case 4:								\
+		__asm__ __volatile__ (					\
+			"	sc.w zero, zero, %0\n"			\
+			: "+A" (__tmp) : : "memory");			\
+		break;							\
+	case 8:								\
+		__asm__ __volatile__ (					\
+			"	sc.d zero, zero, %0\n"			\
+			: "+A" (__tmp) : : "memory");			\
+		break;							\
+	default:							\
+		break;							\
+	}								\
+})
+
+/** Invalidate all possible Stage2 TLBs */
+void __hfence_gvma_all(void);
+
+/** Invalidate all possible Stage2 TLBs */
+void __hfence_vvma_all(void);
+
 /*
  * Initialize the trap handling.
  *
@@ -292,12 +318,15 @@ void context_save_csrs(struct vcpu *vcpu)
 
     vcpu->arch.vsstatus = csr_read(CSR_VSSTATUS);
     vcpu->arch.vsip = csr_read(CSR_VSIP);
+
     vcpu->arch.vsie = csr_read(CSR_VSIE);
     vcpu->arch.vstvec = csr_read(CSR_VSTVEC);
     vcpu->arch.vsscratch = csr_read(CSR_VSSCRATCH);
     vcpu->arch.vscause = csr_read(CSR_VSCAUSE);
     vcpu->arch.vstval = csr_read(CSR_VSTVAL);
     vcpu->arch.vsatp = csr_read(CSR_VSATP);
+
+    clrx();
 }
 
 /*
@@ -306,7 +335,11 @@ void context_save_csrs(struct vcpu *vcpu)
  */
 void enter_hypervisor_from_guest(void)
 {
+    // if ( *(unsigned int *)current->arch.stack != 0xAAAAAAAA )
+    //     BUG();
+
     context_save_csrs(current);
+
 }
 
 // static void stay_in_hypervisor(void)
@@ -399,6 +432,10 @@ void context_restore_csrs(struct vcpu *vcpu)
     csr_write(CSR_VSCAUSE, vcpu->arch.vscause);
     csr_write(CSR_VSTVAL, vcpu->arch.vstval);
     csr_write(CSR_VSATP, vcpu->arch.vsatp);
+
+
+        // __hfence_gvma_all();
+        // __hfence_vvma_all();
 }
 
 static void check_for_pcpu_work(void)

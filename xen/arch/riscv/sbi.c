@@ -294,13 +294,17 @@ static int __sbi_rfence_v02(unsigned long fid,
         hart_mask = cpumask_bits(&tmask);
     }
 
+    // printk("%s: hart_mask(%lx)\n", __func__, *hart_mask);
+
     hmask = hbase = 0;
     for_each_set_bit(hart, hart_mask, CONFIG_NR_CPUS) {
         if (hmask && ((hbase + BITS_PER_LONG) <= hart)) {
+            // printk("%s: 1 hart_mask(%lx)\n", __func__, *hart_mask);
             result = __sbi_rfence_v02_real(fid, hmask, hbase,
                             start, size, arg4);
             if (result)
                 return result;
+            // printk("%s: 2 hart_mask(%lx)\n", __func__, *hart_mask);
             hmask = hbase = 0;
         }
         if (!hmask) {
