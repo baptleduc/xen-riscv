@@ -1278,8 +1278,9 @@ static int __init construct_domain(struct domain *d, struct kernel_info *kinfo)
         }
     }
 
-    if ( d->vcpu[0]->arch.vgic->iomem_permit_access )
-        d->vcpu[0]->arch.vgic->iomem_permit_access(d);
+
+    if ( d->vcpu[0]->domain->arch.vgic->iomem_permit_access )
+        d->vcpu[0]->domain->arch.vgic->iomem_permit_access(d);
 
     domain_update_node_affinity(d); 
 

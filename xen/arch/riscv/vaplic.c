@@ -51,7 +51,7 @@ static void vaplic_update_target(const struct imsic_config *imsic,
 
 int vaplic_is_access(struct vcpu *vcpu, unsigned long addr)
 {
-    struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
+    struct vaplic *vaplic = to_vaplic(vcpu->domain->arch.vgic);
     struct aplic_priv *priv = vaplic->base.info->private;
 
     /* check if it is an APLIC access */
@@ -63,7 +63,7 @@ int vaplic_is_access(struct vcpu *vcpu, unsigned long addr)
 
 int vaplic_emulate_load(struct vcpu *vcpu, unsigned long addr, uint32_t *out)
 {
-    struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
+    struct vaplic *vaplic = to_vaplic(vcpu->domain->arch.vgic);
     struct aplic_priv *priv = vaplic->base.info->private;
     unsigned long offset = addr & APLIC_REG_OFFSET_MASK;
 
@@ -130,7 +130,7 @@ int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value)
     uint32_t tmp_val;
     uint32_t index, shift;
     struct vcpu *target_vcpu = vcpu;
-    struct vaplic *vaplic = to_vaplic(vcpu->arch.vgic);
+    struct vaplic *vaplic = to_vaplic(vcpu->domain->arch.vgic);
     struct aplic_priv *priv = vaplic->base.info->private;
     uint32_t offset = addr & APLIC_REG_OFFSET_MASK;
     unsigned long aplic_addr = addr - priv->paddr_start;
@@ -196,8 +196,11 @@ int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value)
             }
         }
 
+        printk("@@@ AAAA %p-%p\n", vaplic, &vaplic->regs.domaincfg);
+
         if ( !(vaplic->regs.domaincfg & APLIC_DOMAINCFG_DM) )
         {
+            printk("%s: b @@@@ %x\n", __func__, value);
             vaplic_dm_update_target(cpu_physical_id(target_vcpu->processor),
                                     &value);
         }
@@ -227,6 +230,7 @@ int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value)
 
     case APLIC_DOMAINCFG:
         /* nothing to do, domaincfg is set by aplic during initialization */
+        // printk(" a @@@@ %x\n",value);
         vaplic->regs.domaincfg = value;
         return 0;
 
@@ -246,7 +250,7 @@ int vaplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t value)
 
 void vaplic_update_target2(unsigned long vsfile_hgei)
 {
-    struct vaplic *vaplic = to_vaplic(current->arch.vgic); // ???
+    struct vaplic *vaplic = to_vaplic(current->domain->arch.vgic); // ???
     struct aplic_priv *priv = vaplic->base.info->private;
 
     for ( uint32_t i = 0; i < 10; i++ )
@@ -268,18 +272,21 @@ void vaplic_update_target2(unsigned long vsfile_hgei)
     }
 }
 
-struct vaplic* vaplic_alloc(struct vcpu *vcpu)
+struct vaplic* vaplic_alloc(void)
 {
     struct vaplic *v;
 
     v = xzalloc(struct vaplic);
     if ( !v )
         return NULL;
+
+    printk("@@@ Aplic ALLOC=%p-%p\n", v, &v->regs.domaincfg);
+    printk("-exec watch *(int*)0x%p\n", v);
         
     v->base.emulate_load = vaplic_emulate_load;
     v->base.emulate_store = vaplic_emulate_store;
     v->base.is_access = vaplic_is_access;
-    v->auth_irq_bmp = vcpu->domain->arch.auth_irq_bmp;
+
     /*
      * TODO: add a check in case of IMSIC isn't used?
      *       Will we support a system without IMSIC?

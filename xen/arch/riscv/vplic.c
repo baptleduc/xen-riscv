@@ -31,7 +31,7 @@ static int vplic_emulate_store(struct vcpu *vcpu, unsigned long addr, uint32_t i
 
 static int vplic_emulate_load(struct vcpu *vcpu, unsigned long addr, uint32_t *out)
 {
-    struct vplic *vplic = to_vplic(vcpu->arch.vgic);
+    struct vplic *vplic = to_vplic(vcpu->domain->arch.vgic);
     struct context *ctx;
     unsigned context_num;
     unsigned long offset;

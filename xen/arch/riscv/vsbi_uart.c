@@ -79,13 +79,13 @@ void vsbi_uart_putchar(struct cpu_user_regs *regs)
 
     unsigned long flags;
 
-    if ( !intf )
-    {
-        printk("%c", data);
-        if ( input != NULL )
-            rcu_unlock_domain(input);
-        return;
-    }
+    // if ( !intf )
+    // {
+    //     printk("%c", data);
+    //     if ( input != NULL )
+    //         rcu_unlock_domain(input);
+    //     return;
+    // }
 
     VSBI_UART_LOCK(d, flags);
 

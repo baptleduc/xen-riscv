@@ -472,6 +472,7 @@ static void vcpu_csr_init(struct vcpu *v)
     csr_set(CSR_SSTATUS, SSTATUS_FS_INITIAL | SSTATUS_XS_INITIAL);
 }
 
+__attribute__((optimize("O0")))
 int arch_vcpu_create(struct vcpu *v)
 {
     int rc = 0;
@@ -502,9 +503,9 @@ int arch_vcpu_create(struct vcpu *v)
     /* no interruption controler for reserved domain */
     if ( v->domain->domain_id < DOMID_FIRST_RESERVED )
     {
-        v->arch.vgic = gic_alloc_vgic(v);
+        gic_set_irq_bmp(v->domain);
 
-        if ( !v->arch.vgic )
+        if ( !v->domain->arch.vgic )
         {
             free_xenheap_pages(v->arch.stack, 3);
             return -ENOMEM;
@@ -532,7 +533,7 @@ int arch_vcpu_create(struct vcpu *v)
 
 void arch_vcpu_destroy(struct vcpu *v)
 {
-    gic_free_vgic(v->arch.vgic);
+    gic_free_vgic(v->domain->arch.vgic);
 
     /* TODO */
 }

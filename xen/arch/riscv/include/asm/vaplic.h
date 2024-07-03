@@ -30,7 +30,7 @@ struct vaplic {
     uint32_t *auth_irq_bmp;
 };
 
-struct vaplic* vaplic_alloc(struct vcpu *vcpu);
+struct vaplic* vaplic_alloc(void);
 void vaplic_free(struct vaplic *v);
 
 #endif /* __ASM_RISCV_VAPLIC_H__ */

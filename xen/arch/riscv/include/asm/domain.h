@@ -70,6 +70,7 @@ struct arch_domain
     /* irq enabled for this domain */
     uint32_t auth_irq_bmp[32];
 
+    struct vgic *vgic;
 }  __cacheline_aligned;
 
 struct arch_vcpu
@@ -99,7 +100,7 @@ struct arch_vcpu
 
     struct cpu_info *cpu_info;
     void *stack;
-    struct vgic *vgic;
+
     struct vtimer vtimer;
     bool vtimer_initialized;
 

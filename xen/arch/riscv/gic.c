@@ -65,7 +65,10 @@ int gic_iomem_deny_access(struct domain *d)
 int gic_register_domain(const struct domain *d)
 {
     if ( gic_ops && gic_ops->register_domain )
+    {
+        gic_alloc_vgic((struct domain *)d);
         return gic_ops->register_domain(d);
+    }
 
     return 0;
 }
@@ -124,30 +127,67 @@ void __init gic_preinit(void)
     gic_dt_preinit();
 }
 
-struct vgic* gic_alloc_vgic(struct vcpu *vcpu)
+void gic_alloc_vgic(struct domain *d)
+{
+    struct vgic *vgic;
+
+    switch ( gic_ops->info->hw_version )
+    {
+    case GIC_APLIC:
+        vgic = &vaplic_alloc()->base;
+        break;
+    // case GIC_PLIC:
+    //     vgic = &vplic_alloc(d)->vgic;
+    //     break;
+    default:
+        panic("gic is not supported\n");
+    }
+
+    if ( vgic )
+        vgic->info = gic_ops->info;
+
+    d->arch.vgic = vgic;
+
+    /* phandle will be updated during the dom0/domU creation */
+    // return vgic;
+}
+
+void gic_set_irq_bmp(struct  domain *d)
+{
+    switch ( gic_ops->info->hw_version )
+    {
+    case GIC_APLIC:
+        to_vaplic(d->arch.vgic)->auth_irq_bmp = d->arch.auth_irq_bmp;
+        break;
+    // case GIC_PLIC:
+    //     vgic = &vplic_alloc(d)->vgic;
+    //     break;
+    default:
+        panic("gic is not supported\n");
+    }
+}
+
+struct vgic* gic_get_vgic(struct  domain *d)
 {
     struct vgic *v;
 
     switch ( gic_ops->info->hw_version )
     {
     case GIC_APLIC:
-        v = &vaplic_alloc(vcpu)->base;
+        v = d->arch.vgic;
         break;
-    case GIC_PLIC:
-        v = &vplic_alloc(vcpu)->vgic;
-        break;
+    // case GIC_PLIC:
+    //     v = &vplic_alloc(vcpu)->vgic;
+    //     break;
     default:
-        printk(XENLOG_WARNING "need to add allocation vgic?\n");
-        return NULL;
+        panic("gic is not supported\n");
     }
-
-    if ( v )
-        v->info = gic_ops->info;
 
     /* phandle will be updated during the dom0/domU creation */
     return v;
 }
 
+/* TODO:  struct vgic *v -> struct domain *d */
 void gic_free_vgic(struct vgic *v)
 {
     switch ( gic_ops->info->hw_version )
@@ -165,7 +205,7 @@ void gic_free_vgic(struct vgic *v)
 
 void gic_state_save(struct vcpu *v)
 {
-    enum gic_version gic_ver = v->arch.vgic->info->hw_version;
+    enum gic_version gic_ver = v->domain->arch.vgic->info->hw_version;
 
     switch ( gic_ver )
     {
@@ -187,7 +227,7 @@ void gic_state_save(struct vcpu *v)
 
 void gic_state_restore(struct vcpu *v)
 {
-    enum gic_version gic_ver = v->arch.vgic->info->hw_version;
+    enum gic_version gic_ver = v->domain->arch.vgic->info->hw_version;
 
     switch ( gic_ver )
     {

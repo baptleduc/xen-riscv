@@ -102,7 +102,6 @@ int gic_make_hwdom_dt_node(struct domain *d,
                            void *fdt);
 int gic_make_domu_dt_node(struct domain *d, void *fdt);
 
-struct vgic* gic_alloc_vgic(struct vcpu *vcpu);
 void gic_free_vgic(struct vgic *v);
 
 void* gic_get_private(void);
@@ -114,5 +113,8 @@ void gic_init_secondary_cpu(void);
 void gic_state_save(struct vcpu *v);
 
 void gic_state_restore(struct vcpu *v);
+
+void gic_set_irq_bmp(struct  domain *d);
+void gic_alloc_vgic(struct domain *d);
 
 #endif /* __ASM_RISCV_GIC_H__ */

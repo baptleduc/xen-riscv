@@ -497,7 +497,7 @@ static int emulate_load(struct vcpu *vcpu, unsigned long fault_addr,
 	unsigned long insn;
 	int shift = 0, len = 0, insn_len = 0;
 	struct riscv_trap utrap = { 0 };
-    struct vgic *vgic = vcpu->arch.vgic;
+    struct vgic *vgic = vcpu->domain->arch.vgic;
 
 	/* Determine trapped instruction */
 	if (htinst & 0x1) {
@@ -602,7 +602,7 @@ static int emulate_store(struct vcpu *vcpu, unsigned long fault_addr,
     unsigned long insn;
     int len = 0, insn_len = 0;
     struct riscv_trap utrap = { 0 };
-    struct vgic *vgic = vcpu->arch.vgic;
+    struct vgic *vgic = vcpu->domain->arch.vgic;
 
     if ( htinst & 0x1 )
     {
