@@ -697,18 +697,12 @@ static void imsic_vsfile_read(int vsfile_hgei, int vsfile_cpu,
 void imsic_state_save(struct vcpu *v)
 {
     unsigned long curr_pcpu = cpu_physical_id(v->processor);
-    struct vaplic *vaplic = to_vaplic(v->domain->arch.vgic);
-    struct aplic_priv *aplic_priv = vaplic->base.info->private;
-    struct imsic_mrif *tmrif = &aplic_priv->imsic_mrif;
 
 #ifdef IMSIC_DEBUG
     printk("%s: d%dv%d: curr_pcpu(%ld) vsfile_hgei(0x%lx) vsfile_pcpu(0x%x)\n",
            __func__,  v->domain->domain_id, v->vcpu_id, curr_pcpu,
            v->arch.vsfile_hgei, v->arch.vsfile_pcpu);
 #endif
-
-    imsic_vsfile_read(v->arch.vsfile_hgei, v->arch.vsfile_pcpu,
-                      imsic_cfg.nr_hw_eix, true, tmrif);
 
     /* save current pCPU for vCPU */
     v->arch.vsfile_pcpu = curr_pcpu;
@@ -810,9 +804,6 @@ void imsic_state_restore(struct vcpu *v)
     paddr_t paddr;
     int res;
     struct imsic_mrif tmrif;
-    struct vaplic *vaplic = to_vaplic(v->domain->arch.vgic);
-    struct aplic_priv *aplic_priv = vaplic->base.info->private;
-    struct imsic_mrif *tmrif_ = &aplic_priv->imsic_mrif;
 
 #ifdef IMSIC_DEBUG
     printk("%ld\n", tmrif_->eidelivery);
@@ -825,18 +816,21 @@ void imsic_state_restore(struct vcpu *v)
 
 
 #ifdef IMSIC_DEBUG
+    {
+        static int i = 0;
+
+        if ( i++ < 10 )
     printk("%s: d%dv%d: curr_pcpu(%ld) vsfile_hgei(0x%lx) vsfile_pcpu(0x%x)\n",
            __func__,  v->domain->domain_id, v->vcpu_id, curr_pcpu,
            v->arch.vsfile_hgei, v->arch.vsfile_pcpu);
+    }
 #endif
+
 
     if ( ( v->arch.is_imsic_initialized ) && ( old_vsfile_pcpu == curr_pcpu ) )
     {
-        // printk("%s: vcpu(%d) IMSIC_EIE0(%lx)\n", __func__, v->vcpu_id, imsic_vs_csr_read(IMSIC_EIE0));
         // BUG_ON(old_vsfile_hgei != ( (v->arch.hstatus & HSTATUS_VGEIN) >> HSTATUS_VGEIN_SHIFT ));
 
-
-        imsic_vsfile_local_update(old_vsfile_hgei, imsic_cfg.nr_hw_eix, tmrif_);
         // vaplic_update_target2(old_vsfile_hgei);
 
         // printk("vcpu(%d) vgein(%ld)\n", v->vcpu_id, v->arch.hstatus & HSTATUS_VGEIN);
