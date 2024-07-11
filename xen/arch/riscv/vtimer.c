@@ -57,12 +57,22 @@ void vcpu_timer_destroy(struct vcpu *v)
 void vtimer_save(struct vcpu *v)
 {
     /* Do nothing */
+    // set_timer(&v->arch.vtimer.timer, v->arch.vtimer.timer.expires);
 }
 
 void vtimer_restore(struct vcpu *v)
 {
+    // static int i;
+
     stop_timer(&v->arch.vtimer.timer);
     migrate_timer(&v->arch.vtimer.timer, v->processor);
+
+    if ( v->arch.hvip & MIP_VSTIP )
+    {
+        // if ( !( i++ % 100 ) )
+        //     printk("vcpu%d the timer was set before\n", v->vcpu_id);
+        return;
+    }
 
     set_timer(&v->arch.vtimer.timer, v->arch.vtimer.timer.expires);
 }

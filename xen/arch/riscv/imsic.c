@@ -782,7 +782,7 @@ static void imsic_vsfile_local_update(int vsfile_hgei, uint32_t nr_eix,
     csr_write(CSR_VSISELECT, old_vsiselect);
 }
 
-// #define IMSIC_DEBUG
+#define IMSIC_DEBUG
 
 
 // /** Invalidate all possible Stage2 TLBs */
@@ -805,15 +805,12 @@ void imsic_state_restore(struct vcpu *v)
     int res;
     struct imsic_mrif tmrif;
 
-#ifdef IMSIC_DEBUG
-    printk("%ld\n", tmrif_->eidelivery);
-#endif
+    csr_write(CSR_HVIP, v->arch.hvip);
 
     read_lock_irqsave(&v->arch.vsfile_lock, flags);
     old_vsfile_pcpu = v->arch.vsfile_pcpu;
     old_vsfile_hgei = v->arch.vsfile_hgei;
     read_unlock_irqrestore(&v->arch.vsfile_lock, flags);
-
 
 #ifdef IMSIC_DEBUG
     {

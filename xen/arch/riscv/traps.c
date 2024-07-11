@@ -404,6 +404,13 @@ static void dump_csrs(unsigned long cause)
 
 void context_restore_csrs(struct vcpu *vcpu)
 {
+    // {
+    //     if ( vcpu->vcpu_id == 0x2 )
+    //     {
+    //         printk("hmm\n");
+    //     }
+    // }
+
     csr_write(CSR_HSTATUS, vcpu->arch.hstatus);
     csr_write(CSR_HEDELEG, vcpu->arch.hedeleg);
     csr_write(CSR_HIDELEG, vcpu->arch.hideleg);
@@ -448,6 +455,9 @@ static void check_for_pcpu_work(void)
         do_softirq();
         local_irq_disable();
     }
+
+    // printk("a vcpu_id(%d)->(%lx), hvip(%lx) vsie(%lx)\n", current->vcpu_id, guest_regs(current)->sepc, current->arch.hvip, current->arch.vsie);
+    // printk("a vcpu_id(%d)->(%lx), hvip(%lx) vsie(%lx) vsip(%lx)\n", current->vcpu_id, guest_regs(current)->sepc, current->arch.hvip, current->arch.vsie, current->arch.vsip);
 }
 
 /*
@@ -710,6 +720,7 @@ static void handle_guest_page_fault(unsigned long cause, struct cpu_user_regs *r
     }
 }
 
+__attribute__((optimize("O0")))
 void do_trap(struct cpu_user_regs *cpu_regs)
 {
     register_t pc = cpu_regs->sepc;
