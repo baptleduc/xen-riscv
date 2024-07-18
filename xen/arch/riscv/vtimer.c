@@ -14,6 +14,7 @@
 #include <xen/timer.h>
 #include <xen/sched.h>
 #include <asm/domain.h>
+#include <asm/event.h>
 #include <asm/time.h>
 #include <asm/sbi.h>
 
@@ -28,6 +29,8 @@ static void vtimer_expired(void *data)
 {
     struct vtimer *t = data;
     send_timer_event(t->v);
+
+    vcpu_kick(t->v);
 }
 
 int vcpu_vtimer_init(struct vcpu *v)

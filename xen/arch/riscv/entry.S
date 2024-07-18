@@ -27,7 +27,7 @@ ENTRY(handle_trap)
 /* tp != 0 => Guest trapped */
 .L_guest_trapped:
         REG_S   sp, PCPU_INFO_TMP(tp)
-        REG_L   sp, PCPU_INFO_HYPERVISOR_SP(tp)
+        REG_L   sp, PCPU_INFO_GUEST_CPU_INFO(tp)
 
 .L_save_context:
         addi    sp, sp, -(CPU_INFO_SIZE)
@@ -157,10 +157,10 @@ ENTRY(handle_trap)
 
 /* t0 is used as a temporary reg and is clobbered to oblivion */
 ENTRY(return_to_new_vcpu64)
-        //jal     leave_hypervisor_to_guest
+        jal     leave_hypervisor_to_guest
 
         REG_L   sp, PCPU_INFO_HYPERVISOR_SP(tp)
-        addi    sp, sp, -(CPU_INFO_SIZE)
+        /* addi    sp, sp, -(CPU_INFO_SIZE) */
 
         /* Backup tp into sscratch */
         csrrw   tp, CSR_SSCRATCH, tp
