@@ -61,6 +61,13 @@ static void schedule_tail(struct vcpu *prev)
 {
     ASSERT(prev != current);
 
+    ctxt_switch_from(prev);
+
+    ctxt_switch_to(current);
+
+    tp->hsp = (unsigned long)current->arch.cpu_info;
+    tp->guest_cpu_info = current->arch.cpu_info;
+
     local_irq_enable();
 
     sched_context_switched(prev, current);
@@ -82,13 +89,6 @@ void context_switch(struct vcpu *prev, struct vcpu *next)
     local_irq_disable();
 
     set_current(next);
-
-    ctxt_switch_from(prev);
-
-    ctxt_switch_to(next); 
-
-    tp->hsp = (unsigned long)next->arch.cpu_info + CPU_INFO_SIZE;
-    tp->guest_cpu_info = next->arch.cpu_info;
 
     prev = __context_switch(prev, next);
 
@@ -301,8 +301,8 @@ void noreturn startup_cpu_idle_loop(void)
 
     ASSERT(is_idle_vcpu(v));
 
-    tp->hsp = v->arch.saved_context.sp;
-    tp->guest_cpu_info = (struct cpu_info *)(tp->hsp - CPU_INFO_SIZE);
+    tp->hsp = (unsigned long)current->arch.cpu_info;
+    tp->guest_cpu_info = current->arch.cpu_info;
 
     reset_stack_and_jump(idle_loop);
 
@@ -314,6 +314,8 @@ extern void noreturn return_to_new_vcpu64(void);
 
 static void continue_new_vcpu(struct vcpu *prev)
 {
+    schedule_tail(prev);
+
     if ( is_idle_vcpu(current) )
         reset_stack_and_jump(idle_loop);
     else
@@ -392,7 +394,7 @@ int arch_vcpu_create(struct vcpu *v)
     /* Back reference to vcpu is used to access its processor field */
     memset(v->arch.cpu_info, 0, sizeof(*v->arch.cpu_info));
 
-    v->arch.saved_context.sp = (register_t)(v->arch.stack + STACK_SIZE);
+    v->arch.saved_context.sp = (register_t)v->arch.cpu_info;
     v->arch.saved_context.ra = (register_t)continue_new_vcpu;
 
     printk(XENLOG_INFO "Create vCPU with sp=0x%02lx, pc=0x%02lx, cpu_info(0x%lx)\n",
