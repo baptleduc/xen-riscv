@@ -21,6 +21,7 @@ ENTRY(handle_trap)
 .L_restore_kernel_tpsp:
         csrr    tp, CSR_SSCRATCH
         REG_S   sp, PCPU_INFO_TMP(tp)
+        addi    sp, sp, -(CPU_INFO_SIZE)
 
         j       .L_save_context
 
@@ -30,8 +31,6 @@ ENTRY(handle_trap)
         REG_L   sp, PCPU_INFO_GUEST_CPU_INFO(tp)
 
 .L_save_context:
-        addi    sp, sp, -(CPU_INFO_SIZE)
-
         /* Save registers */
         REG_S   ra, CPU_USER_REGS_RA(sp)
         REG_S   gp, CPU_USER_REGS_GP(sp)
