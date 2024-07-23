@@ -329,17 +329,32 @@ void context_save_csrs(struct vcpu *vcpu)
     clrx();
 }
 
+int expected_cpu_id = 2;
+int i = 0;
+
 /*
  * Actions that needs to be done after entering the hypervisor from the
  * guest and before we handle any request.
  */
+__attribute__((optimize("O0")))
 void enter_hypervisor_from_guest(void)
 {
-    // if ( *(unsigned int *)current->arch.stack != 0xAAAAAAAA )
-    //     BUG();
+    struct vcpu *c = current;
 
-    context_save_csrs(current);
+    context_save_csrs(c);
 
+    {
+        if ( c->vcpu_id > expected_cpu_id )
+            i = 1;
+
+        if ( i )
+            printk("%s: vcpu%d(%lx,%p, %lx)\n",
+                    __func__,
+                    c->vcpu_id,
+                    tp->hsp,
+                    tp->guest_cpu_info,
+                    tp->guest_cpu_info->guest_cpu_user_regs.sepc);
+    }
 }
 
 // static void stay_in_hypervisor(void)
@@ -464,13 +479,38 @@ static void check_for_pcpu_work(void)
  * Actions that needs to be done before entering the guest. This is the
  * last thing executed before the guest context is fully restored.
  */
+__attribute__((optimize("O0")))
 void leave_hypervisor_to_guest(void)
 {
+    struct vcpu *c = current;
+
     local_irq_disable();
 
     check_for_pcpu_work();
 
-    context_restore_csrs(current);
+    context_restore_csrs(c);
+
+    {
+        if ( c->vcpu_id > expected_cpu_id )
+            i = 1;
+
+        if ( i )
+        {
+            printk("%s: vcpu%d(%lx,%p, %lx)\n",
+                    __func__,
+                    c->vcpu_id,
+                    tp->hsp,
+                    tp->guest_cpu_info,
+                    tp->guest_cpu_info->guest_cpu_user_regs.sepc);
+            // struct vcpu *tmp;
+
+            // for_each_vcpu(c->domain, tmp)
+            // {
+            //     printk("%s: vcpu%d(%lx,%p, %lx) ", __func__, tmp->vcpu_id, tp->hsp, tp->guest_cpu_info, tp->guest_cpu_info->guest_cpu_user_regs.sepc);
+            // }
+            // printk("AAAAA\n");
+        }
+    }
 }
 
 void timer_interrupt(unsigned long cause, struct cpu_user_regs *regs)
@@ -739,7 +779,9 @@ void do_trap(struct cpu_user_regs *cpu_regs)
             }
         }
     } else
+    {
         enter_hypervisor_from_guest();
+    }
 
     if ( cause & CAUSE_IRQ_FLAG )
     {

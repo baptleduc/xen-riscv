@@ -105,7 +105,7 @@ static inline int clean_and_invalidate_dcache_va_range
     (const void *p, unsigned long size)
 {
     /* TODO: does RISC-V support clean and invlalidate of dcache */
-    asm volatile("sfence.vma");
+    sfence_vma();
 
     return 0;
 }
@@ -255,7 +255,7 @@ void flush_page_to_ram(unsigned long mfn, bool sync_icache);
 static inline void write_pte(pte_t *p, pte_t pte)
 {
     *p = pte;
-    asm volatile ("sfence.vma");
+    sfence_vma();
 }
 
 #endif /* __ASSEMBLY__ */
