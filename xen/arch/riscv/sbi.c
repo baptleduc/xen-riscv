@@ -343,7 +343,7 @@ void sbi_set_timer(u64 stime_value)
 void sbi_remote_fence_i(const unsigned long *hart_mask)
 {
     __sbi_rfence(SBI_EXT_RFENCE_REMOTE_FENCE_I,
-             hart_mask, 0, 0, 0, 0);
+                 hart_mask, 0, 0, 0, 0);
 }
 
 void sbi_remote_sfence_vma(const unsigned long *hart_mask,
@@ -436,7 +436,7 @@ int sbi_spec_is_0_1(void)
 
 int sbi_has_0_2_rfence(void)
 {
-    return (__sbi_rfence == __sbi_rfence_v01) ? 0 : 1;
+    return (__sbi_rfence == __sbi_rfence_v02) ? 1 : 0;
 }
 
 unsigned long sbi_major_version(void)
@@ -481,7 +481,8 @@ int __init sbi_init(void)
         }
     }
 
-    if (!sbi_has_0_2_rfence()) {
+    if (!sbi_has_0_2_rfence())
+    {
         printk("WARNING: SBI v0.2 RFENCE not available !\n");
     }
 

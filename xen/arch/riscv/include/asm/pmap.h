@@ -23,6 +23,8 @@ static inline void arch_pmap_unmap(unsigned int slot)
     pte_t pte = {};
 
     write_pte(&xen_fixmap[slot], pte);
+
+    flush_xen_tlb_range_va_local(FIXMAP_ADDR(slot), PAGE_SIZE);
 }
 
 #endif /* __ASM_PMAP_H__ */

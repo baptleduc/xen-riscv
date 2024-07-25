@@ -96,6 +96,8 @@ static void p2m_force_tlb_flush_sync(struct p2m_domain *p2m)
 {
     p2m->need_flush = false;
 
+    printk("????????\n");
+
     asm volatile ("sfence.vma");
 }
 
@@ -362,6 +364,9 @@ static inline void p2m_write_pte(pte_t *p, pte_t pte, bool clean_pte)
     write_pte(p, pte);
     if ( clean_pte )
         clean_dcache(*p);
+
+    /* TODO: I am not sure that it is needed here... */
+    sfence_vma();
 }
 
 static struct page_info *p2m_alloc_page(struct domain *d)

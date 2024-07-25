@@ -237,6 +237,8 @@ void __init setup_fixmap_mappings(void)
 
         write_pte(pte, tmp);
 
+        sfence_vma();
+
         early_printk("(XEN) fixmap is mapped\n");
     }
 
@@ -616,16 +618,6 @@ const mfn_t get_root_page(void)
     return maddr_to_mfn(root_maddr);
 }
 
-inline void flush_xen_tlb_range_va(vaddr_t va,
-                                   unsigned long size)
-{
-    /* TODO: implement  flush of specific range va */
-    (void) va;
-    (void) size;
-
-    asm volatile("sfence.vma");
-}
-
 /*
  * Map the table that pte points to.
  */
@@ -864,6 +856,23 @@ out:
     return pa;
 }
 
+inline void flush_xen_tlb_range_va(vaddr_t va,
+                                   unsigned long size)
+{
+    RISCV_FENCE(rw, rw);
+
+    /* TODO: should be checked that RFENCE extenstion is avaialable
+     *       This check is in upstream, so it would be automatically added
+     *       whene I will align current branch with upstream. For now just
+     *       use sbi_remote_sfence_vma() directly without check.
+     */
+    sbi_remote_sfence_vma(NULL, va, size);
+
+    RISCV_FENCE(rw, rw);
+
+    flush_icache_all();
+}
+
 /* Map a 4k page in a fixmap entry */
 void set_fixmap(unsigned map, mfn_t mfn, unsigned int flags)
 {
@@ -879,5 +888,7 @@ void clear_fixmap(unsigned map)
 {
     pte_t pte = {0};
     write_pte(&xen_fixmap[pt_index(0, FIXMAP_ADDR(map))], pte);
+
+    sfence_vma();
 }
 

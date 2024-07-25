@@ -254,8 +254,10 @@ void flush_page_to_ram(unsigned long mfn, bool sync_icache);
 /* Write a pagetable entry. */
 static inline void write_pte(pte_t *p, pte_t pte)
 {
+    RISCV_FENCE(rw, rw);
     *p = pte;
-    sfence_vma();
+    RISCV_FENCE(rw, rw);
+    // sfence_vma();
 }
 
 #endif /* __ASSEMBLY__ */

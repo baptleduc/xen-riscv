@@ -12,6 +12,10 @@
 
 #ifndef __ASSEMBLY__
 
+#include <xen/cpumask.h>
+
+#include <asm/sbi.h>
+
 register struct pcpu_info *tp asm ("tp");
 
 struct pcpu_info {
@@ -107,7 +111,11 @@ static inline void die(void)
 
 static inline void sfence_vma(void)
 {
+    // RISCV_FENCE(rw, rw);
     asm volatile ( "sfence.vma" ::: "memory" );
+    // RISCV_FENCE(rw, rw);
+
+    // asm volatile ("fence.i" ::: "memory");
 }
 
 #endif /* __ASSEMBLY__ */
