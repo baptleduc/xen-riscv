@@ -441,7 +441,7 @@ void context_restore_csrs(struct vcpu *vcpu)
     csr_write(CSR_VSATP, vcpu->arch.vsatp);
 
 
-        // __hfence_gvma_all();
+    __hfence_gvma_all();
         // __hfence_vvma_all();
 }
 

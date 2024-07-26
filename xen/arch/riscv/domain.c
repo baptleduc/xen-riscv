@@ -133,6 +133,12 @@ static void ctxt_switch_to(struct vcpu *n)
 
 }
 
+/* Invalidate all possible Stage2 TLBs */
+void __hfence_gvma_all(void);
+
+/* Invalidate all possible Stage2 TLBs */
+void __hfence_vvma_all(void);
+
 static void schedule_tail(struct vcpu *prev)
 {
     ASSERT(prev != current);
@@ -140,6 +146,18 @@ static void schedule_tail(struct vcpu *prev)
     ctxt_switch_from(prev);
 
     ctxt_switch_to(current);
+
+    /*
+     * Invalidate entries related to all guests from both
+     * G-stage TLB and VS-stage TLB.
+     *
+     * NOTE: Due to absence of VMID, there is not VMID tagging
+     * in VS-stage TLB as well so to avoid one Guest seeing
+     * VS-stage mappings of other Guest we have to invalidate
+     * VS-stage TLB enteries as well.
+     */
+    __hfence_gvma_all();
+    __hfence_vvma_all();
 
     tp->hsp = (unsigned long)current->arch.cpu_info;
     tp->guest_cpu_info = current->arch.cpu_info;

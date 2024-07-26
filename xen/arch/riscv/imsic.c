@@ -785,12 +785,6 @@ static void imsic_vsfile_local_update(int vsfile_hgei, uint32_t nr_eix,
 #define IMSIC_DEBUG
 
 
-// /** Invalidate all possible Stage2 TLBs */
-void __hfence_gvma_all(void);
-
-// /** Invalidate all possible Stage2 TLBs */
-void __hfence_vvma_all(void);
-
 // __attribute__((optimize("O0")))
 void imsic_state_restore(struct vcpu *v)
 {
