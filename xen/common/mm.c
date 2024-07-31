@@ -387,16 +387,16 @@ static int xen_pt_update(unsigned long virt,
             break;
     }
 
-    /*
-     * The TLBs flush can be safely skipped when a mapping is inserted
-     * as we don't allow mapping replacement (see xen_pt_check_entry()).
-     *
-     * For all the other cases, the TLBs will be flushed unconditionally
-     * even if the mapping has failed. This is because we may have
-     * partially modified the PT. This will prevent any unexpected
-     * behavior afterwards.
-     */
-    if ( !((flags & _PAGE_PRESENT) && !mfn_eq(mfn, INVALID_MFN)) )
+    // /*
+    //  * The TLBs flush can be safely skipped when a mapping is inserted
+    //  * as we don't allow mapping replacement (see xen_pt_check_entry()).
+    //  *
+    //  * For all the other cases, the TLBs will be flushed unconditionally
+    //  * even if the mapping has failed. This is because we may have
+    //  * partially modified the PT. This will prevent any unexpected
+    //  * behavior afterwards.
+    //  */
+    // if ( !((flags & _PAGE_PRESENT) && !mfn_eq(mfn, INVALID_MFN)) )
         flush_xen_tlb_range_va(virt, PAGE_SIZE * nr_mfns);
 
     spin_unlock(&xen_pt_lock);

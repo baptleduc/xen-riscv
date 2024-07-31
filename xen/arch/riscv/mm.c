@@ -859,16 +859,12 @@ out:
 inline void flush_xen_tlb_range_va(vaddr_t va,
                                    unsigned long size)
 {
-    RISCV_FENCE(rw, rw);
-
     /* TODO: should be checked that RFENCE extenstion is avaialable
      *       This check is in upstream, so it would be automatically added
      *       whene I will align current branch with upstream. For now just
      *       use sbi_remote_sfence_vma() directly without check.
      */
     sbi_remote_sfence_vma(NULL, va, size);
-
-    RISCV_FENCE(rw, rw);
 
     flush_icache_all();
 }
