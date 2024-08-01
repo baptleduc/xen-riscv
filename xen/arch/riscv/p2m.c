@@ -17,6 +17,13 @@
 #define GUEST_TABLE_SUPER_PAGE 1
 #define GUEST_TABLE_NORMAL_PAGE 2
 
+/* Invalidate all possible Stage2 TLBs */
+void __hfence_gvma_all(void);
+
+/* Invalidate all possible Stage2 TLBs */
+void __hfence_vvma_all(void);
+
+
 /* Return the size of the pool, in bytes. */
 int arch_get_paging_mempool_size(struct domain *d, uint64_t *size)
 {
@@ -94,11 +101,12 @@ struct page_info *get_page_from_gfn(struct domain *d, unsigned long gfn,
  */
 static void p2m_force_tlb_flush_sync(struct p2m_domain *p2m)
 {
-    p2m->need_flush = false;
+    // p2m->need_flush = false;
 
-    printk("????????\n");
+    sfence_vma();
+    __hfence_gvma_all();
 
-    asm volatile ("sfence.vma");
+    local_flush_icache_all();
 }
 
 void clear_and_clean_page(struct page_info *page)
@@ -363,10 +371,16 @@ static inline void p2m_write_pte(pte_t *p, pte_t pte, bool clean_pte)
 {
     write_pte(p, pte);
     if ( clean_pte )
+    {
+        printk("??? AAAA\n");
         clean_dcache(*p);
+    }
 
     /* TODO: I am not sure that it is needed here... */
     sfence_vma();
+    __hfence_gvma_all();
+
+    flush_icache_all();
 }
 
 static struct page_info *p2m_alloc_page(struct domain *d)
@@ -411,8 +425,15 @@ static int p2m_create_table(struct p2m_domain *p2m, pte_t *entry)
     p = __map_domain_page(page);
     clear_page(p);
 
-    if ( p2m->clean_pte )
-        clean_dcache_va_range(p, PAGE_SIZE);
+    // if ( p2m->clean_pte )
+        // clean_dcache_va_range(p, PAGE_SIZE);
+
+    // sfence_vma();
+    // __hfence_gvma_all();
+    // __hfence_vvma_all();
+
+    // flush_icache_all();
+
 
     unmap_domain_page(p);
 
@@ -720,10 +741,10 @@ static int __p2m_set_entry(struct p2m_domain *p2m,
     if ( pte_is_valid(orig_pte) || removing_mapping )
         p2m_remove_pte(entry, p2m->clean_pte);
 
-    if ( removing_mapping )
+    if ( !removing_mapping )
         /* Flush can be deferred if the entry is removed */
-        p2m->need_flush |= !!pte_is_valid(orig_pte);
-    else
+        // p2m->need_flush |= !!pte_is_valid(orig_pte);
+    // else
     {
         pte_t pte = mfn_to_p2m_entry(smfn, t, a);
 
@@ -737,14 +758,14 @@ static int __p2m_set_entry(struct p2m_domain *p2m,
          * Although, it could be defered when only the permissions are
          * changed (e.g in case of memaccess).
          */
-        if ( pte_is_valid(orig_pte) )
-        {
-            if ( likely(!p2m->mem_access_enabled) /*||
-                 P2M_CLEAR_PERM(pte) != P2M_CLEAR_PERM(orig_pte)*/ )
+        // if ( pte_is_valid(orig_pte) )
+        // {
+        //     if ( likely(!p2m->mem_access_enabled) ||
+                //  P2M_CLEAR_PERM(pte) != P2M_CLEAR_PERM(orig_pte) )
                 p2m_force_tlb_flush_sync(p2m);
-            else
-                p2m->need_flush = true;
-        }
+        //     else
+        //         p2m->need_flush = true;
+        // }
 
         p2m_write_pte(entry, pte, p2m->clean_pte);
 

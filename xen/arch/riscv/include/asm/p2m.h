@@ -40,7 +40,7 @@ struct p2m_domain {
      * If an immediate flush is required (e.g, if a super page is
      * shattered), call p2m_tlb_flush_sync().
      */
-    bool need_flush;
+    // bool need_flush;
 
 
     /* Defines if mem_access is in use for the domain. */
