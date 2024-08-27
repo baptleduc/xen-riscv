@@ -37,6 +37,7 @@ RUN \
     cd $BUSYBOX_DIR && \
     make defconfig && \
     sed "/CONFIG_STATIC\b/s/.*/CONFIG_STATIC=y/" -i .config && \
+    sed -i '/CONFIG_TC\b/s/.*/# CONFIG_TC is not set/' .config && \
     make -j$(grep -c '^processor' /proc/cpuinfo) && \
     make install CONFIG_PREFIX=$INITRD_DIR
 
@@ -45,6 +46,7 @@ RUN \
     echo -e "echo \"TEST\"\n" >> $RCS_FILE && \
     echo -e "echo 0 > /sys/devices/platform/passthrough/e000000.fakedev-irq/trigg\n" >> $RCS_FILE && \
     echo -e "echo 1 > /sys/devices/platform/passthrough/e000000.fakedev-irq/trigg\n" >> $RCS_FILE && \
+    echo -e "cat /proc/interrupts\n" >> $RCS_FILE && \
     echo -e "if [ \"\$(cat /proc/interrupts | grep 'fakedev-irq' | awk '{ if (\$2 == 1) print }' | wc -l)\" -eq 2 ]; then\n" >> $RCS_FILE  && \
     echo -e "    echo \"AIA IS OK\"\n" >> $RCS_FILE && \
     echo -e "else\n" >> $RCS_FILE && \
@@ -59,5 +61,5 @@ RUN \
     genext2fs -b 6500 -N 1024 -U -d $INITRD_DIR /initrd.img # can be 3500
 
 RUN \
-    rm -rf busybox* initrd genext2fs* rcS  v$GENEXT2FS_VER.tar.gz
+    rm -rf busybox* initrd genext2fs* rcS v$GENEXT2FS_VER.tar.gz
 
