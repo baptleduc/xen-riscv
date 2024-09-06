@@ -92,3 +92,11 @@ qemu-smoke-riscv64-gcc-dom0less-qemu900-4smp-2vcpu-aplic-msic:
   needs:
     - debian12-gcc-riscv64-debug
     - *riscv64-aia-qemu900-test-needs
+
+qemu-smoke-riscv64-gcc-dom0less-qemu900-4smp-2domu-2vcpu-aplic-msic:
+  extends: .qemu-riscv64
+  script:
+    - ./automation/scripts/qemu-smoke-riscv64.sh qemu900-dom0less-4smp-2domu-2vcpu-aplic-msic-test 2>&1 | tee ${LOGFILE}
+  needs:
+    - debian12-gcc-riscv64-debug
+    - *riscv64-aia-qemu900-test-needs
