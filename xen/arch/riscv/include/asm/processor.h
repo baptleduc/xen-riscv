@@ -20,7 +20,6 @@ struct pcpu_info {
     struct cpu_info *guest_cpu_info;
 
     unsigned long hsp;
-    unsigned long gsp;
 
     /* temporary variable to be used during save/restore of vcpu regs */
     unsigned long tmp;

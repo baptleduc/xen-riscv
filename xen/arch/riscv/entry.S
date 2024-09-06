@@ -15,17 +15,22 @@ ENTRY(handle_trap)
         csrrw   tp, CSR_SSCRATCH, tp
 
         /* Based on Linux kenrel arch/riscv/entry.S */
-        bnez    tp, .L_save_context
+        bnez    tp, .L_guest_trapped
 
+/* tp = NULL => XEN trapped */
 .L_restore_kernel_tpsp:
         csrr    tp, CSR_SSCRATCH
-        REG_S   sp, PCPU_INFO_HYPERVISOR_SP(tp)
-
-.L_save_context:
-        REG_S   sp, PCPU_INFO_GUEST_SP(tp)
-        REG_L   sp, PCPU_INFO_HYPERVISOR_SP(tp)
+        REG_S   sp, PCPU_INFO_TMP(tp)
         addi    sp, sp, -(CPU_INFO_SIZE)
 
+        j       .L_save_context
+
+/* tp != 0 => Guest trapped */
+.L_guest_trapped:
+        REG_S   sp, PCPU_INFO_TMP(tp)
+        REG_L   sp, PCPU_INFO_GUEST_CPU_INFO(tp)
+
+.L_save_context:
         /* Save registers */
         REG_S   ra, CPU_USER_REGS_RA(sp)
         REG_S   gp, CPU_USER_REGS_GP(sp)
@@ -58,7 +63,7 @@ ENTRY(handle_trap)
         REG_S   t5, CPU_USER_REGS_T5(sp)
         REG_S   t6, CPU_USER_REGS_T6(sp)
 
-        REG_L s0, PCPU_INFO_GUEST_SP(tp)
+        REG_L s0, PCPU_INFO_TMP(tp)
         csrr s1, CSR_SSTATUS
         csrr s2, CSR_SEPC
         csrr s3, CSR_STVAL
@@ -91,8 +96,8 @@ ENTRY(handle_trap)
         beqz    t0, .L_restore_registers
 
         /* Save unwound kernel stack pointer in thread_info */
-        addi    s0, sp, CPU_INFO_SIZE
-        REG_S   s0, PCPU_INFO_HYPERVISOR_SP(tp)
+        # addi    s0, sp, CPU_INFO_SIZE
+        # REG_S   s0, PCPU_INFO_HYPERVISOR_SP(tp) /* DO WE NEED THAT??? */
 
         /*
          * Save TP into the scratch register , so we can find the kernel data
@@ -151,9 +156,10 @@ ENTRY(handle_trap)
 
 /* t0 is used as a temporary reg and is clobbered to oblivion */
 ENTRY(return_to_new_vcpu64)
-        //jal     leave_hypervisor_to_guest
+        jal     leave_hypervisor_to_guest
 
         REG_L   sp, PCPU_INFO_HYPERVISOR_SP(tp)
+        /* addi    sp, sp, -(CPU_INFO_SIZE) */
 
         /* Backup tp into sscratch */
         csrrw   tp, CSR_SSCRATCH, tp
