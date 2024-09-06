@@ -17,6 +17,7 @@
 #include <asm/aplic.h>
 #include <asm/device.h>
 #include <asm/gic.h>
+#include <asm/imsic.h>
 
 #define APLIC_DEFAULT_PRIORITY		1
 
@@ -173,12 +174,14 @@ static int __init aplic_secondary_cpu_init(void)
 
 static void aplic_save_state(struct vcpu *v)
 {
-    BUG_ON("unimplemented");
+    if ( aplic.imsic_cfg )
+        imsic_state_save(v);
 }
 
 static void aplic_restore_state(const struct vcpu *v)
 {
-    BUG_ON("unimplemented");
+    if ( aplic.imsic_cfg )
+        imsic_state_restore((struct vcpu *)v);
 }
 
 static void aplic_dump_state(const struct vcpu *v)
@@ -431,7 +434,7 @@ const static struct gic_hw_operations aplic_ops = {
     .read_pending_state  = aplic_read_pending_state,
     .make_dom_dt_node    = aplic_make_dom_dt_node,
     .map_hwdom_extra_mappings = aplic_map_hwdom_extra_mappings,
-    .iomem_deny_access   = imsic_iomem_deny_access,
+    .iomem_allow_access  = imsic_iomem_allow_access,
     .get_private         = aplic_get_private,
 };
 

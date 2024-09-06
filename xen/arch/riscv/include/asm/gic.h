@@ -79,6 +79,8 @@ struct gic_hw_operations {
     int (*map_hwdom_extra_mappings)(struct domain *d);
     /* Deny access to GIC regions */
     int (*iomem_deny_access)(struct domain *d);
+    /* Allow access to GIC regions */
+    int (*iomem_allow_access)(struct domain *d);
     /* get private section */
     void * (*get_private)(void);
 };
@@ -107,7 +109,11 @@ void gic_free_vgic(struct vgic *v);
 void* gic_get_private(void);
 
 int gic_iomem_deny_access(struct domain *d);
+int gic_iomem_allow_access(struct domain *d);
 
 void gic_init_secondary_cpu(void);
+
+void gic_state_save(struct vcpu *v);
+void gic_state_restore(struct vcpu *v);
 
 #endif /* __ASM_RISCV_GIC_H__ */

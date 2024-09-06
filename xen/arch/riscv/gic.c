@@ -62,6 +62,14 @@ int gic_iomem_deny_access(struct domain *d)
     return 0;
 }
 
+int gic_iomem_allow_access(struct domain *d)
+{
+    if ( gic_ops && gic_ops->iomem_allow_access )
+        return gic_ops->iomem_allow_access(d);
+
+    return 0;
+}
+
 int gic_register_domain(const struct domain *d)
 {
     if ( gic_ops && gic_ops->register_domain )
@@ -81,6 +89,18 @@ int gic_unregister_domain(const struct domain *d)
 void gic_ops_register(const struct gic_hw_operations *ops)
 {
     gic_ops = ops;
+}
+
+void gic_state_save(struct vcpu *v)
+{
+    if ( gic_ops && gic_ops->save_state )
+        return gic_ops->save_state(v);
+}
+
+void gic_state_restore(struct vcpu *v)
+{
+    if ( gic_ops && gic_ops->restore_state )
+        return gic_ops->restore_state(v);
 }
 
 static void __init gic_dt_preinit(void)
