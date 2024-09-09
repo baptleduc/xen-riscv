@@ -33,6 +33,8 @@ static void ctxt_switch_from(struct vcpu *p)
     p2m_save_state(p);
 
     vtimer_save(p);
+
+    gic_state_save(p);
 }
 
 static void ctxt_switch_to(struct vcpu *n)
@@ -65,6 +67,13 @@ static void schedule_tail(struct vcpu *prev)
     tp->guest_cpu_info = current->arch.cpu_info;
 
     local_irq_enable();
+
+    /*
+     * gic_state_restore() should be called after local_irq_enable() because
+     * it can use inside guest_physmap_add_entry() which will fire
+     * ASSERT_ALLOC_CONTEXT() if local irq will be disabled.
+     */
+    gic_state_restore(current);
 
     sched_context_switched(prev, current);
 
@@ -408,6 +417,9 @@ int arch_vcpu_create(struct vcpu *v)
             free_xenheap_pages(v->arch.stack, 3);
             return -ENOMEM;
         }
+
+        /* TODO: add check that IMSIC is used? */
+        v->arch.imsic_data.vsfile_pcpu = NR_CPUS;
     }
 
     if ( (rc = vcpu_vtimer_init(v)) != 0 )

@@ -5,6 +5,7 @@
 
 #include <xen/timer.h>
 
+#include <asm/imsic.h>
 #include <asm/p2m.h>
 #include <asm/vsbi_uart.h>
 
@@ -101,6 +102,8 @@ struct arch_vcpu
     struct vgic *vgic;
     struct vtimer vtimer;
     bool vtimer_initialized;
+
+    struct imsic_data imsic_data;
 
     /* CSRs */
     register_t hstatus;

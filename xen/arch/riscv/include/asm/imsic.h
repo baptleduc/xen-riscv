@@ -79,6 +79,11 @@ struct imsic_config {
 	struct imsic_msi msi[NR_CPUS];
 };
 
+struct imsic_data
+{
+    unsigned int vsfile_pcpu;
+};
+
 struct dt_device_node;
 struct domain;
 
@@ -88,6 +93,9 @@ int imsic_unregister_domain(const struct domain *d);
 int imsic_make_dt_node(struct domain *d, void *fdt, const struct dt_device_node *node);
 int imsic_get_guest_interrupt_file(const struct domain *d);
 int imsic_iomem_deny_access(struct domain *d);
+int imsic_iomem_allow_access(struct domain *d);
+void imsic_state_save(struct vcpu *v);
+void imsic_state_restore(struct vcpu *v);
 
 const struct imsic_config *imsic_get_config(void);
 
