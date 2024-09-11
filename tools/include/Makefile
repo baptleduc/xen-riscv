@@ -59,6 +59,8 @@ install: all
 	$(INSTALL_DIR) $(DESTDIR)$(includedir)/xen/arch-x86/hvm
 	$(INSTALL_DIR) $(DESTDIR)$(includedir)/xen/arch-arm
 	$(INSTALL_DIR) $(DESTDIR)$(includedir)/xen/arch-arm/hvm
+	$(INSTALL_DIR) $(DESTDIR)$(includedir)/xen/arch-riscv
+	$(INSTALL_DIR) $(DESTDIR)$(includedir)/xen/arch-riscv/hvm
 	$(INSTALL_DIR) $(DESTDIR)$(includedir)/xen/foreign
 	$(INSTALL_DIR) $(DESTDIR)$(includedir)/xen/hvm
 	$(INSTALL_DIR) $(DESTDIR)$(includedir)/xen/io
@@ -70,6 +72,8 @@ install: all
 	$(INSTALL_DATA) xen/arch-x86/hvm/*.h $(DESTDIR)$(includedir)/xen/arch-x86/hvm
 	$(INSTALL_DATA) xen/arch-arm/*.h $(DESTDIR)$(includedir)/xen/arch-arm
 	$(INSTALL_DATA) xen/arch-arm/hvm/*.h $(DESTDIR)$(includedir)/xen/arch-arm/hvm
+	$(INSTALL_DATA) xen/arch-riscv/*.h $(DESTDIR)$(includedir)/xen/arch-riscv
+	$(INSTALL_DATA) xen/arch-riscv/hvm/*.h $(DESTDIR)$(includedir)/xen/arch-riscv/hvm
 	$(INSTALL_DATA) xen/foreign/*.h $(DESTDIR)$(includedir)/xen/foreign
 	$(INSTALL_DATA) xen/hvm/*.h $(DESTDIR)$(includedir)/xen/hvm
 	$(INSTALL_DATA) xen/io/*.h $(DESTDIR)$(includedir)/xen/io

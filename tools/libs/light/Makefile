@@ -57,6 +57,8 @@ OBJS-y += $(DSDT_FILES-y:.c=.o)
 else
 OBJS-$(CONFIG_ARM) += libxl_arm_no_acpi.o
 endif
+OBJS-$(CONFIG_RISCV) += libxl_riscv.o
+OBJS-$(CONFIG_RISCV) += libxl_nocpuid.o
 
 OBJS-OS-$(CONFIG_NetBSD) = libxl_netbsd.o
 OBJS-OS-$(CONFIG_Linux) = libxl_linux.o libxl_setresuid.o

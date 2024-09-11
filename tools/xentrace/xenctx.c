@@ -68,6 +68,13 @@ typedef uint64_t guest_word_t;
 #define FMT_16B_WORD "%04llx"
 #define FMT_32B_WORD "%08llx"
 #define FMT_64B_WORD "%016llx"
+#elif defined(__riscv)
+typedef unsigned long long guest_word_t;
+#define FMT_16B_WORD "%04llx"
+#define FMT_32B_WORD "%08llx"
+#define FMT_64B_WORD "%016llx"
+int guest_protected_mode = 1;
+int guest_word_size = sizeof (unsigned long);
 #endif
 
 #define MAX_BYTES_PER_LINE 128
@@ -113,6 +120,9 @@ unsigned long long kernel_end = 0xffffffffffffffffUL;
 #elif defined (__aarch64__)
 unsigned long long kernel_start = 0xffffff8000000000UL;
 unsigned long long kernel_end = 0xffffffffffffffffULL;
+#elif defined (__riscv)
+unsigned long long kernel_start = 0x40200000;
+unsigned long long kernel_end = 0x41c13640;
 #endif
 
 static type_of_addr kernel_addr(guest_word_t addr)
@@ -545,6 +555,32 @@ static guest_word_t frame_pointer(vcpu_guest_context_any_t *ctx)
         return ctx->x32.user_regs.ebp;
     else
         return ctx->x64.user_regs.rbp;
+}
+
+#elif defined(__riscv)
+static void print_ctx(vcpu_guest_context_any_t *ctx)
+{
+    /* TODO: */
+}
+
+#define NONPROT_MODE_SEGMENT_SHIFT 4
+
+static guest_word_t instr_pointer(vcpu_guest_context_any_t *ctx)
+{
+    /* TODO: */
+    return 0;
+}
+
+static guest_word_t stack_pointer(vcpu_guest_context_any_t *ctx)
+{
+    /* TODO: */
+    return 0;
+}
+
+static guest_word_t frame_pointer(vcpu_guest_context_any_t *ctx)
+{
+    /* TODO: */
+    return 0;
 }
 
 #elif defined(__arm__) || defined(__aarch64__)
