@@ -18,6 +18,7 @@ defines = [ "__arm__",
             "__aarch64__",
             "__i386__",
             "__x86_64__",
+            "__riscv",
 
             "XEN_HAVE_PV_GUEST_ENTRY",
 

@@ -38,6 +38,8 @@ static uint64_t default_mempool_size_bytes =
     256 << 12; /* Only x86 HAP for now.  x86 Shadow needs more work. */
 #elif defined (__arm__) || defined(__aarch64__)
     16 << 12;
+#elif defined (__riscv)
+    0;
 #endif
 
 static void run_tests(void)

@@ -26,6 +26,7 @@ OBJS-y       += xc_kexec.o
 OBJS-y       += xc_resource.o
 OBJS-$(CONFIG_X86) += xc_psr.o
 OBJS-$(CONFIG_X86) += xc_pagetab.o
+OBJS-$(CONFIG_RISCV) += no_xc_pagetab.o
 OBJS-$(CONFIG_Linux) += xc_linux.o
 OBJS-$(CONFIG_FreeBSD) += xc_freebsd.o
 OBJS-$(CONFIG_SunOS) += xc_solaris.o

@@ -18,6 +18,25 @@ inttypes = {};
 header = {};
 footer = {};
 
+#riscv64
+inttypes["riscv64"] = [
+    ("unsigned long", "__align8__ uint64_t"),
+    ("long",          "__align8__ uint64_t"),
+    ("xen_pfn_t",     "__align8__ uint64_t"),
+    ("xen_ulong_t",   "__align8__ uint64_t"),
+]
+header["riscv64"] = """
+#define __riscv_RISCV 1
+#if defined(__GNUC__) && !defined(__STRICT_ANSI__)
+# define __align8__ __attribute__((aligned (8)))
+#else
+# define __DECL_REG(n64, n32) uint64_t n64
+# define __align8__ FIXME
+#endif
+"""
+footer["riscv64"] = """
+"""
+
 #arm
 inttypes["arm32"] = [
     ("unsigned long", "__danger_unsigned_long_on_arm32"),
