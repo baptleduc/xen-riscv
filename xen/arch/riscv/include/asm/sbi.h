@@ -74,6 +74,9 @@
 
 #define SBI_SPEC_VERSION_DEFAULT	0x1
 
+/* SBI handler for ecall */
+#define SBI_ECALL           0xE
+
 enum sbi_ext_hsm_fid {
 	SBI_EXT_HSM_HART_START = 0,
 	SBI_EXT_HSM_HART_STOP,

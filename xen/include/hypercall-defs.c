@@ -89,6 +89,13 @@ rettype: do_arm int
 #define PREFIX_do_arm
 #endif
 
+#ifdef CONFIG_RISCV_64
+#define PREFIX_do_riscv do_riscv
+rettype: do_riscv int
+#else
+#define PREFIX_do_riscv
+#endif
+
 handle: uint unsigned int
 handle: const_void const void
 handle: const_char const char
@@ -104,7 +111,7 @@ defhandle: trap_info_compat_t
 defhandle: physdev_op_compat_t
 #endif
 
-prefix: do PREFIX_hvm PREFIX_compat PREFIX_do_arm
+prefix: do PREFIX_hvm PREFIX_compat PREFIX_do_arm PREFIX_do_riscv
 physdev_op(int cmd, void *arg)
 
 prefix: do PREFIX_hvm PREFIX_compat
@@ -225,75 +232,78 @@ caller: hvm32
 #ifdef CONFIG_ARM
 caller: arm
 #endif
+#ifdef CONFIG_RISCV_64
+caller: riscv
+#endif
 
-table:                             pv32     pv64     hvm32    hvm64    arm
-set_trap_table                     compat   do       -        -        -
-mmu_update                         do:1     do:1     -        -        -
-set_gdt                            compat   do       -        -        -
-stack_switch                       do:2     do:2     -        -        -
-set_callbacks                      compat   do       -        -        -
-fpu_taskswitch                     do       do       -        -        -
-sched_op_compat                    do       do       -        -        dep
+table:                             pv32     pv64     hvm32    hvm64    arm    riscv
+set_trap_table                     compat   do       -        -        -      -
+mmu_update                         do:1     do:1     -        -        -      -
+set_gdt                            compat   do       -        -        -      -
+stack_switch                       do:2     do:2     -        -        -      -
+set_callbacks                      compat   do       -        -        -      -
+fpu_taskswitch                     do       do       -        -        -      -
+sched_op_compat                    do       do       -        -        dep    -
 #ifndef CONFIG_PV_SHIM_EXCLUSIVE
-platform_op                        compat   do       compat   do       do
+platform_op                        compat   do       compat   do       do     -
 #endif
-set_debugreg                       do       do       -        -        -
-get_debugreg                       do       do       -        -        -
-update_descriptor                  compat   do       -        -        -
-memory_op                          compat   do       hvm      hvm      do
-multicall                          compat:2 do:2     compat   do       do
-update_va_mapping                  compat   do       -        -        -
-set_timer_op                       compat   do       compat   do       -
-event_channel_op_compat            do       do       -        -        dep
-xen_version                        do       do       do       do       do
-console_io                         do       do       do       do       do
-physdev_op_compat                  compat   do       -        -        dep
+set_debugreg                       do       do       -        -        -      -
+get_debugreg                       do       do       -        -        -      -
+update_descriptor                  compat   do       -        -        -      -
+memory_op                          compat   do       hvm      hvm      do     -
+multicall                          compat:2 do:2     compat   do       do     -
+update_va_mapping                  compat   do       -        -        -      -
+set_timer_op                       compat   do       compat   do       -      -
+event_channel_op_compat            do       do       -        -        dep    -
+xen_version                        do       do       do       do       do     -
+console_io                         do       do       do       do       do     -
+physdev_op_compat                  compat   do       -        -        dep    -
 #if defined(CONFIG_GRANT_TABLE)
-grant_table_op                     compat   do       hvm      hvm      do
+grant_table_op                     compat   do       hvm      hvm      do     -
 #elif defined(CONFIG_PV_SHIM)
-grant_table_op                     compat   do       -        -        -
+grant_table_op                     compat   do       -        -        -      -
 #endif
-vm_assist                          do       do       do       do       do
-update_va_mapping_otherdomain      compat   do       -        -        -
-iret                               compat:1 do:1     -        -        -
-vcpu_op                            compat   do       compat:1 do:1     do
-set_segment_base                   do:2     do:2     -        -        -
+vm_assist                          do       do       do       do       do     -
+update_va_mapping_otherdomain      compat   do       -        -        -      -
+iret                               compat:1 do:1     -        -        -      -
+vcpu_op                            compat   do       compat:1 do:1     do     -
+set_segment_base                   do:2     do:2     -        -        -      -
 #ifdef CONFIG_PV
-mmuext_op                          compat:2 do:2     compat   do       -
+mmuext_op                          compat:2 do:2     compat   do       -      -
 #endif
-xsm_op                             compat   do       compat   do       do
-nmi_op                             compat   do       -        -        -
-sched_op                           compat   do       compat   do       do
-callback_op                        compat   do       -        -        -
+xsm_op                             compat   do       compat   do       do     -
+nmi_op                             compat   do       -        -        -      -
+sched_op                           compat   do       compat   do       do     -
+callback_op                        compat   do       -        -        -      -
 #ifdef CONFIG_XENOPROF
-xenoprof_op                        compat   do       -        -        -
+xenoprof_op                        compat   do       -        -        -      -
 #endif
-event_channel_op                   do       do       do:1     do:1     do:1
-physdev_op                         compat   do       hvm      hvm      do_arm
+event_channel_op                   do       do       do:1     do:1     do:1   -
+physdev_op                         compat   do       hvm      hvm      do_arm -
 #ifdef CONFIG_HVM
-hvm_op                             do       do       do       do       do
+hvm_op                             do       do       do       do       do     -
 #endif
 #ifndef CONFIG_PV_SHIM_EXCLUSIVE
-sysctl                             do       do       do       do       do
-domctl                             do       do       do       do       do
+sysctl                             do       do       do       do       do     -
+domctl                             do       do       do       do       do     -
 #endif
 #ifdef CONFIG_KEXEC
-kexec_op                           compat   do       -        -        -
+kexec_op                           compat   do       -        -        -      -
 #endif
-tmem_op                            -        -        -        -        -
+tmem_op                            -        -        -        -        -      -
 #ifdef CONFIG_ARGO
-argo_op                            compat   do       compat   do       do
+argo_op                            compat   do       compat   do       do     -
 #endif
-xenpmu_op                          do       do       do       do       -
+xenpmu_op                          do       do       do       do       -      -
 #ifdef CONFIG_IOREQ_SERVER
-dm_op                              compat   do       compat   do       do
+dm_op                              compat   do       compat   do       do     -
 #endif
 #ifdef CONFIG_HYPFS
-hypfs_op                           do       do       do       do       do
+hypfs_op                           do       do       do       do       do     -
 #endif
-mca                                do       do       -        -        -
+mca                                do       do       -        -        -      -
 #ifndef CONFIG_PV_SHIM_EXCLUSIVE
-paging_domctl_cont                 do       do       do       do       -
+paging_domctl_cont                 do       do       do       do       -      -
 #endif
 
 #endif /* !CPPCHECK */
