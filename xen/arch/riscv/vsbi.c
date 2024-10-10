@@ -14,6 +14,7 @@
 #include <asm/sbi.h>
 #include <asm/vsbi.h>
 #include <asm/vtimer.h>
+#include <xen/hypercall.h>
 
 static int vsbi_timer_set(struct vcpu *v, struct cpu_user_regs *regs)
 {
@@ -124,6 +125,26 @@ static int vsbi_ext_hsm(struct vcpu *vcpu, struct cpu_user_regs *regs)
     }
 }
 
+void hypercall_handler(struct cpu_user_regs *regs)
+{
+    unsigned long hid = regs->a6;
+
+    switch ( hid )
+    {
+        /* Hypercalls are not implemented due to a lack of support for data transfer mechanisms, specifically the copy_to_guest and copy_from_guest functions.
+           Future implementations will follow this:
+           For example, if the xen_version is enabled in the hypercall-defs.c, it will call do_xen_version via call_handlers_riscv. */
+        #if 0
+            case __HYPERVISOR_xen_version:
+                call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
+                break;
+        #endif
+        default:
+            printk("Not supported\n");
+            break;
+    }
+}
+
 void vsbi_handle_ecall(struct vcpu *vcpu, struct cpu_user_regs *regs)
 {
     unsigned long eid = regs->a7;
@@ -178,6 +199,9 @@ void vsbi_handle_ecall(struct vcpu *vcpu, struct cpu_user_regs *regs)
         break;
     case SBI_EXT_HSM:
         regs->a0 = vsbi_ext_hsm(vcpu, regs);
+        break;
+    case SBI_ECALL:
+        hypercall_handler(regs);
         break;
     default:
         printk("UNKNOWN Guest SBI extension id 0x%lx, FID #%lu\n", eid, regs->a1);
