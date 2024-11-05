@@ -189,7 +189,6 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
 
     uart_init();
     console_init_preirq();
-    console_init_ring();
 
     init_xen_time();
 
