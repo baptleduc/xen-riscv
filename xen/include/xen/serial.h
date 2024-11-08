@@ -168,6 +168,8 @@ static void inline xhci_dbc_uart_init(void) {}
 
 void arm_uart_init(void);
 
+void dt_uart_init(void);
+
 struct physdev_dbgp_op;
 int dbgp_op(const struct physdev_dbgp_op *op);
 
