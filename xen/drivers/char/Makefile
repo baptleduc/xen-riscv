@@ -15,4 +15,3 @@ obj-$(CONFIG_GENERIC_UART_INIT) += uart-init.o
 obj-y += serial.o
 obj-$(CONFIG_XEN_GUEST) += xen_pv_console.o
 obj-$(CONFIG_PV_SHIM) += consoled.o
-obj-$(CONFIG_HAS_DEVICE_TREE) += dt-uart.o
