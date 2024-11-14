@@ -17,6 +17,20 @@ config ARCH_DEFCONFIG
 config HAS_CMO # Cache Management Operations
 	bool
 
+config HAS_SVPBMT
+	bool "Svpbmt extension support for supervisor mode page-based memory types"
+	depends on RISCV_64
+	default n
+	help
+	  This config enables usage of Svpbmt ISA-extension ( Supervisor-mode:
+	  page-based memory types).
+
+	  The memory type for a page contains a combination of attributes
+	  that indicate the cacheability, idempotency, and ordering
+	  properties for access to that page.
+
+	  The Svpbmt extension is only available on 64-bit cpus.
+
 menu "Architecture Features"
 
 source "arch/Kconfig"
