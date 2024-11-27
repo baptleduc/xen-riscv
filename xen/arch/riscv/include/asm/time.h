@@ -3,6 +3,8 @@
 #define ASM__RISCV__TIME_H
 
 #include <xen/bug.h>
+#include <xen/lib.h>
+
 #include <asm/csr.h>
 
 struct vcpu;
@@ -17,6 +19,11 @@ typedef unsigned long cycles_t;
 static inline cycles_t get_cycles(void)
 {
     return csr_read(CSR_TIME);
+}
+
+static inline s_time_t ticks_to_ns(uint64_t ticks)
+{
+    return muldiv64(ticks, SECONDS(1), 1000 * cpu_khz);
 }
 
 void preinit_xen_time(void);
