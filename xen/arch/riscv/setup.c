@@ -11,6 +11,7 @@
 #include <xen/keyhandler.h>
 #include <xen/mm.h>
 #include <xen/percpu.h>
+#include <xen/sched.h>
 #include <xen/serial.h>
 #include <xen/shutdown.h>
 #include <xen/timer.h>
@@ -151,6 +152,11 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
     local_irq_enable();
 
     console_init_postirq();
+
+    scheduler_init();
+    set_current(idle_vcpu[0]);
+
+    do_initcalls();
 
     printk("All set up\n");
 
