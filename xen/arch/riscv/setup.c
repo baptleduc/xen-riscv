@@ -9,6 +9,7 @@
 #include <xen/init.h>
 #include <xen/irq.h>
 #include <xen/mm.h>
+#include <xen/sched.h>
 #include <xen/serial.h>
 #include <xen/shutdown.h>
 #include <xen/smp.h>
@@ -161,6 +162,11 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
     console_init_postirq();
 
     guest_mm_init();
+
+    scheduler_init();
+    set_current(idle_vcpu[0]);
+
+    do_initcalls();
 
     printk("All set up\n");
 
