@@ -70,3 +70,18 @@ void intc_route_irq_to_xen(struct irq_desc *desc, unsigned int priority)
     intc_set_irq_type(desc, desc->arch.type);
     intc_set_irq_priority(desc, priority);
 }
+
+struct vintc * intc_alloc_vintc(struct vcpu *v)
+{
+    panic("%s: Unsupported interrupt controller operation\n", __func__);
+
+    return NULL;
+}
+
+void intc_free_vintc(struct vintc *virt_intc)
+{
+    if ( !virt_intc )
+        return;
+
+    panic("%s: Unsupported interrupt controller operation\n", __func__);
+}
