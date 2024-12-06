@@ -152,6 +152,7 @@
 
 #define SMP_CACHE_BYTES (1 << 6)
 
+#define STACK_ORDER 3
 #define STACK_SIZE PAGE_SIZE
 
 #define IDENT_AREA_SIZE 64

@@ -1,3 +1,4 @@
+#include <xen/lib.h>
 #include <xen/macros.h>
 #include <xen/mm.h>
 #include <xen/page-size.h>
@@ -5,8 +6,10 @@
 
 #include <asm/cpufeature.h>
 #include <asm/csr.h>
+#include <asm/intc.h>
 #include <asm/page.h>
 #include <asm/riscv_encoding.h>
+#include <asm/vtimer.h>
 
 struct domain *alloc_domain_struct(void)
 {
@@ -39,7 +42,6 @@ struct vcpu *alloc_vcpu_struct(const struct domain *d)
     return v;
 }
 
-__attribute__((unused))
 static void vcpu_csr_init(struct vcpu *v)
 {
     unsigned long hedeleg, hideleg, hstatus;
@@ -92,4 +94,65 @@ static void vcpu_csr_init(struct vcpu *v)
     /* Enable floating point and other extensions for guest. */
     csr_clear(CSR_SSTATUS, SSTATUS_FS | SSTATUS_XS);
     csr_set(CSR_SSTATUS, SSTATUS_FS_INITIAL | SSTATUS_XS_INITIAL);
+}
+
+static void continue_new_vcpu(struct vcpu *prev)
+{
+    panic("%s: TBD\n", __func__);
+}
+
+int arch_vcpu_create(struct vcpu *v)
+{
+    int rc = 0;
+
+    BUILD_BUG_ON( sizeof(struct cpu_info) > STACK_SIZE );
+
+    v->arch.stack = alloc_xenheap_pages(STACK_ORDER, MEMF_node(vcpu_to_node(v)));
+    if ( v->arch.stack == NULL )
+        return -ENOMEM;
+
+    v->arch.cpu_info = (struct cpu_info *)(v->arch.stack
+                                           + STACK_SIZE
+                                           - sizeof(struct cpu_info));
+
+    /* Back reference to vcpu is used to access its processor field */
+    memset(v->arch.cpu_info, 0, sizeof(*v->arch.cpu_info));
+
+    v->arch.saved_context.sp = (register_t)v->arch.cpu_info;
+    v->arch.saved_context.ra = (register_t)continue_new_vcpu;
+
+    printk(XENLOG_INFO "Create vCPU with sp=0x%02lx, pc=0x%02lx, cpu_info(0x%lx)\n",
+            v->arch.saved_context.sp, v->arch.saved_context.ra, (unsigned long)v->arch.cpu_info);
+
+    vcpu_csr_init(v);
+
+    /* no interruption controler for reserved domain */
+    if ( v->domain->domain_id < DOMID_FIRST_RESERVED )
+    {
+        v->arch.vintc = intc_alloc_vintc(v);
+
+        if ( !v->arch.vintc )
+        {
+            free_xenheap_pages(v->arch.stack, STACK_ORDER);
+            return -ENOMEM;
+        }
+    }
+
+    if ( (rc = vcpu_vtimer_init(v)) != 0 )
+        goto fail;
+
+    return rc;
+
+ fail:
+    arch_vcpu_destroy(v);
+    return rc;
+}
+
+void arch_vcpu_destroy(struct vcpu *v)
+{
+    intc_free_vintc(v->arch.vintc);
+
+    free_xenheap_pages(v->arch.stack, STACK_ORDER);
+
+    vcpu_timer_destroy(v);
 }
