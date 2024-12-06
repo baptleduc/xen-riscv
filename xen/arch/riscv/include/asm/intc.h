@@ -38,6 +38,13 @@ struct intc_hw_operations {
     void (*handle_interrupt)(unsigned long cause, struct cpu_user_regs *regs);
 };
 
+struct vintc {
+    const struct intc_info *info;
+    int (*emulate_load)(struct vcpu *vcpu, unsigned long addr, uint32_t *out);
+    int (*emulate_store)(struct vcpu *vcpu, unsigned long addr, uint32_t in);
+    int (*is_access)(struct vcpu *vcpu, unsigned long addr);
+};
+
 void intc_preinit(void);
 
 void intc_init(void);
@@ -49,5 +56,9 @@ void intc_route_irq_to_xen(struct irq_desc *desc, unsigned int priority);
 
 struct cpu_user_regs;
 void intc_handle_external_irqs(unsigned long cause, struct cpu_user_regs *regs);
+
+struct  vcpu;
+struct vintc * intc_alloc_vintc(struct vcpu *v);
+void intc_free_vintc(struct vintc *virt_intc);
 
 #endif /* ASM__RISCV__INTERRUPT_CONTOLLER_H */
