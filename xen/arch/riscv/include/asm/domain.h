@@ -8,6 +8,7 @@
 #include <public/hvm/params.h>
 
 #include <asm/p2m.h>
+#include <asm/vtimer.h>
 
 struct vcpu_vmid {
     uint64_t generation;
@@ -51,6 +52,9 @@ struct arch_vcpu
 
     struct cpu_info *cpu_info;
     void *stack;
+
+    struct vtimer vtimer;
+    bool vtimer_initialized;
 
     /* CSRs */
     register_t hstatus;
