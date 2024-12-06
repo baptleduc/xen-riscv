@@ -13,6 +13,7 @@ enum intc_version {
 };
 
 struct cpu_user_regs;
+struct domain;
 struct dt_device_node;
 struct irq_desc;
 struct kernel_info;
@@ -95,5 +96,8 @@ void intc_route_irq_to_xen(struct irq_desc *desc, unsigned int priority);
 void intc_handle_external_irqs(struct cpu_user_regs *regs);
 
 int intc_make_domu_dt_node(const struct kernel_info *kinfo);
+
+int domain_vintc_init(struct domain *d);
+void domain_vintc_deinit(struct domain *d);
 
 #endif /* ASM__RISCV__INTERRUPT_CONTOLLER_H */
