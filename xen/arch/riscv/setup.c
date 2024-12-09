@@ -9,6 +9,7 @@
 #include <xen/init.h>
 #include <xen/irq.h>
 #include <xen/mm.h>
+#include <xen/rcupdate.h>
 #include <xen/sched.h>
 #include <xen/serial.h>
 #include <xen/shutdown.h>
@@ -156,6 +157,8 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
     intc_init();
 
     timer_init();
+
+    rcu_init();
 
     local_irq_enable();
 
