@@ -29,6 +29,7 @@
 #define SBI_EXT_IPI                         0x735049
 #define SBI_EXT_RFENCE                      0x52464E43
 #define SBI_EXT_HSM                         0x48534D
+#define SBI_EXT_HYPERCALL                   0xA000007
 
 /* SBI function IDs for BASE extension */
 #define SBI_EXT_BASE_GET_SPEC_VERSION   0x0
@@ -73,9 +74,6 @@
 #define SBI_ERR_ALREADY_STOPPED   -8
 
 #define SBI_SPEC_VERSION_DEFAULT	0x1
-
-/* SBI handler for ecall */
-#define SBI_ECALL           0xE
 
 enum sbi_ext_hsm_fid {
 	SBI_EXT_HSM_HART_START = 0,

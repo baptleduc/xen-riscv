@@ -131,9 +131,11 @@ void hypercall_handler(struct cpu_user_regs *regs)
 
     switch ( hid )
     {
-        /* Hypercalls are not implemented due to a lack of support for data transfer mechanisms, specifically the copy_to_guest and copy_from_guest functions.
-           Future implementations will follow this:
-           For example, if the xen_version is enabled in the hypercall-defs.c, it will call do_xen_version via call_handlers_riscv. */
+        /*
+         * Specific hypercall handling is not included atm.
+         * These will be added gradually as new functions which rely on hypercall mechanism are introduced (e.g. xl commands).
+         * Case bellow is an example of handler call for xl version functions.
+         */
         #if 0
             case __HYPERVISOR_xen_version:
                 call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
@@ -200,7 +202,7 @@ void vsbi_handle_ecall(struct vcpu *vcpu, struct cpu_user_regs *regs)
     case SBI_EXT_HSM:
         regs->a0 = vsbi_ext_hsm(vcpu, regs);
         break;
-    case SBI_ECALL:
+    case SBI_EXT_HYPERCALL:
         hypercall_handler(regs);
         break;
     default:

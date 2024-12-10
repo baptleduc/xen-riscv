@@ -8,16 +8,38 @@
 #include <asm/system.h>
 #include <asm/traps.h>
 
+unsigned long copy_to(uint64_t dest, void* src, size_t len)
+{
+    size_t bytes;
+
+    bytes = _copy_to(dest, src, len);
+
+    if (bytes == len)
+        return 0;
+    else
+        return -ENOSYS;
+}
+
+unsigned long copy_from(void *dest, uint64_t src, size_t len)
+{
+    size_t bytes;
+
+    bytes = _copy_from(dest, src, len);
+
+    if (bytes == len)
+        return 0;
+    else
+        return -ENOSYS;
+}
+
 unsigned long raw_copy_to_guest(void *to, const void *from, unsigned len)
 {
-    WARN();
-    return -ENOSYS;
+    return copy_to((vaddr_t)to, (void *)from, len);
 }
 
 unsigned long raw_copy_from_guest(void *to, const void __user *from, unsigned len)
 {
-    WARN();
-    return -ENOSYS;
+    return copy_from((void *)to, (vaddr_t)from, len);
 }
 
 unsigned long copy_to_guest_phys(struct domain *d,
