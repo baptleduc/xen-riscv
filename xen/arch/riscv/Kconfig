@@ -60,6 +60,16 @@ config RISCV_ISA_C
 
 	  If unsure, say Y.
 
+config RISCV_ISA_H
+	bool "Hypervisor extension"
+	default y
+	help
+	  Add "H" to the ISA subsets that the toolchain is allowed to
+	  emit when building Xen, which results in hypervisor instructions
+	  in the Xen binary.
+
+	  If unsure, say Y.
+
 endmenu
 
 source "common/Kconfig"
