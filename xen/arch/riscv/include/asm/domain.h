@@ -2,9 +2,12 @@
 #ifndef ASM__RISCV__DOMAIN_H
 #define ASM__RISCV__DOMAIN_H
 
+#include <xen/mm.h>
+#include <xen/spinlock.h>
 #include <xen/xmalloc.h>
 #include <public/hvm/params.h>
 
+#include <asm/p2m.h>
 #include <asm/vtimer.h>
 
 struct hvm_domain
@@ -79,8 +82,21 @@ struct arch_vcpu
 
 }  __cacheline_aligned;
 
-struct arch_domain {
+struct paging_domain {
+    spinlock_t lock;
+    /* Free P2M pages from the pre-allocated P2M pool */
+    struct page_list_head p2m_freelist;
+    /* Number of pages from the pre-allocated P2M pool */
+    unsigned long p2m_total_pages;
+};
+
+struct arch_domain
+{
     struct hvm_domain hvm;
+
+    struct p2m_domain p2m;
+
+    struct paging_domain paging;
 };
 
 #include <xen/sched.h>

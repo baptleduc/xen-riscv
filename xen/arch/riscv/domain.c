@@ -8,6 +8,7 @@
 #include <asm/csr.h>
 #include <asm/intc.h>
 #include <asm/page.h>
+#include <asm/p2m.h>
 #include <asm/riscv_encoding.h>
 #include <asm/vtimer.h>
 
