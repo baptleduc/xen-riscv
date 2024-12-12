@@ -1,6 +1,15 @@
 #include <xen/sched.h>
 
+#include <public/xen.h>
+
 #include <asm/vtimer.h>
+
+int domain_vtimer_init(struct domain *d, struct xen_arch_domainconfig *config)
+{
+    /* Nothing to do at the moment */
+
+    return 0;
+}
 
 static void vtimer_expired(void *data)
 {

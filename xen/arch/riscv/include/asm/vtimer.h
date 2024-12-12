@@ -18,4 +18,8 @@ struct vtimer {
 int vcpu_vtimer_init(struct vcpu *v);
 void vcpu_timer_destroy(struct vcpu *v);
 
+struct domain;
+struct xen_arch_domainconfig;
+int domain_vtimer_init(struct domain *d, struct xen_arch_domainconfig *config);
+
 #endif /* ASM__RISCV__VTIMER_H */
