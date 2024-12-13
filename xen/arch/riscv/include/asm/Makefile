@@ -2,6 +2,7 @@
 generic-y += altp2m.h
 generic-y += device.h
 generic-y += div64.h
+generic-y += dom0less-build.h
 generic-y += hardirq.h
 generic-y += hypercall.h
 generic-y += iocap.h
