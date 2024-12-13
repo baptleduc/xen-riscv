@@ -157,3 +157,31 @@ void arch_vcpu_destroy(struct vcpu *v)
 
     vcpu_timer_destroy(v);
 }
+
+int arch_sanitise_domain_config(struct xen_domctl_createdomain *config)
+{
+    return 0;
+}
+
+int arch_domain_create(struct domain *d,
+                       struct xen_domctl_createdomain *config,
+                       unsigned int flags)
+{
+    int rc = 0;
+
+    if ( is_idle_domain(d) )
+        return 0;
+
+    if ( (rc = p2m_init(d)) != 0)
+        goto fail;
+
+    if ( (rc = domain_vtimer_init(d, &config->arch)) != 0 )
+        goto fail;
+
+    return rc;
+
+fail:
+    d->is_dying = DOMDYING_dead;
+    arch_domain_destroy(d);
+    return rc;
+}
