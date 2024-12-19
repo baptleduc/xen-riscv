@@ -6,9 +6,9 @@
 #ifndef __ARCH_ARM_KERNEL_H__
 #define __ARCH_ARM_KERNEL_H__
 
+#include <xen/bootfdt.h>
 #include <xen/device_tree.h>
 #include <asm/domain.h>
-#include <asm/setup.h>
 
 /*
  * List of possible features for dom0less domUs
@@ -30,10 +30,6 @@
 #define DOM0LESS_ENHANCED        (DOM0LESS_ENHANCED_NO_XS | DOM0LESS_XENSTORE)
 
 struct kernel_info {
-#ifdef CONFIG_ARM_64
-    enum domain_type type;
-#endif
-
     struct domain *d;
 
     void *fdt; /* flat device tree */
@@ -78,6 +74,8 @@ struct kernel_info {
             paddr_t start; /* Must be 0 for 64-bit Image */
         } zimage;
     };
+
+    struct arch_kernel_info arch;
 };
 
 static inline struct membanks *kernel_info_get_mem(struct kernel_info *kinfo)

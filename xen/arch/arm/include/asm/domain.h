@@ -243,6 +243,13 @@ struct arch_vcpu
 
 }  __cacheline_aligned;
 
+struct arch_kernel_info
+{
+#ifdef CONFIG_ARM_64
+    enum domain_type type;
+#endif
+};
+
 void vcpu_show_registers(const struct vcpu *v);
 void vcpu_switch_to_aarch64_mode(struct vcpu *v);
 
