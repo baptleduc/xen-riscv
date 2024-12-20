@@ -74,18 +74,6 @@ static unsigned long __init domain_p2m_pages(unsigned long maxmem_kb,
     return DIV_ROUND_UP(memkb, 1024) << (20 - PAGE_SHIFT);
 }
 
-unsigned int __init get_allocation_size(paddr_t size)
-{
-    /*
-     * get_order_from_bytes returns the order greater than or equal to
-     * the given size, but we need less than or equal. Adding one to
-     * the size pushes an evenly aligned size into the next order, so
-     * we can then unconditionally subtract 1 from the order which is
-     * returned.
-     */
-    return get_order_from_bytes(size + 1) - 1;
-}
-
 bool __init allocate_domheap_memory(struct domain *d, paddr_t tot_size,
                                     alloc_domheap_mem_cb cb, void *extra)
 {
@@ -605,11 +593,8 @@ int __init construct_domU(struct domain *d,
     if ( rc < 0 )
         return rc;
 
-/* TODO: make arch.type generic ? */
-#ifdef CONFIG_ARM_64
-    /* type must be set before allocate memory */
-    d->arch.type = kinfo.arch.type;
-#endif
+    set_domain_type(d, &kinfo);
+
     if ( !dt_find_property(node, "xen,static-mem", NULL) )
         allocate_memory(d, &kinfo);
     else if ( !is_domain_direct_mapped(d) )
@@ -621,18 +606,9 @@ int __init construct_domU(struct domain *d,
     if ( rc < 0 )
         return rc;
 
-    /* TODO: move to arch-specific ? or make vuart accept string not just bool */
-    /*
-     * Base address and irq number are needed when creating vpl011 device
-     * tree node in prepare_dtb_domU, so initialization on related variables
-     * shall be done first.
-     */
-    if ( kinfo.vpl011 )
-    {
-        rc = domain_vpl011_init(d, NULL);
-        if ( rc < 0 )
-            return rc;
-    }
+    rc = init_vuart(d, &kinfo);
+    if ( rc < 0 )
+        return rc;
 
     rc = prepare_dtb_domU(d, &kinfo);
     if ( rc < 0 )

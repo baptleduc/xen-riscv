@@ -39,6 +39,8 @@
 #include <asm/grant_table.h>
 #include <xen/serial.h>
 
+#include <asm/dom0less-build.h>
+
 static unsigned int __initdata opt_dom0_max_vcpus;
 integer_param("dom0_max_vcpus", opt_dom0_max_vcpus);
 
