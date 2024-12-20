@@ -40,8 +40,8 @@ void arch_hvm_param_store_evtchn(struct domain *d,
 
 void arch_hvm_param_store_pfn(struct domain *d, uint64_t val);
 
-/* TODO: should it be in xen/domain_build.h? or moved to get_order_from_bytes() in xen/mm.h ? */
-unsigned int get_allocation_size(paddr_t size);
+void set_domain_type(struct domain *d, struct kernel_info *kinfo);
+int init_vuart(struct domain *d, struct kernel_info *kinfo);
 
 #else /* !CONFIG_DOM0LESS_BOOT */
 
@@ -52,6 +52,18 @@ static inline bool is_dom0less_mode(void)
 }
 
 #endif /* CONFIG_DOM0LESS_BOOT */
+
+static inline unsigned int get_allocation_size(paddr_t size)
+{
+    /*
+     * get_order_from_bytes returns the order greater than or equal to
+     * the given size, but we need less than or equal. Adding one to
+     * the size pushes an evenly aligned size into the next order, so
+     * we can then unconditionally subtract 1 from the order which is
+     * returned.
+     */
+    return get_order_from_bytes(size + 1) - 1;
+}
 
 #endif /* __ASM_GENERIC_DOM0LESS_BUILD */
 

@@ -11,6 +11,14 @@
 #include <asm/domain.h>
 
 /*
+ * It seems like it should be droped but then static-memory.c fails during
+ * compilation.
+ *
+ * TODO: should be this inclusion just moved to static-memory.c?
+ */
+#include <asm/setup.h>
+
+/*
  * List of possible features for dom0less domUs
  *
  * DOM0LESS_ENHANCED_NO_XS: Notify the OS it is running on top of Xen. All the
@@ -123,6 +131,13 @@ int kernel_probe(struct kernel_info *info, const struct dt_device_node *domain);
  *  ->initrd_paddr
  */
 void kernel_load(struct kernel_info *info);
+
+int kernel_zimage_probe(struct kernel_info *info, paddr_t addr, paddr_t size);
+
+int kernel_decompress(struct bootmodule *mod, uint32_t offset);
+
+/* Arm specific */
+int kernel_uimage_probe(struct kernel_info *info, struct bootmodule *mod);
 
 #endif /* #ifdef __ARCH_ARM_KERNEL_H__ */
 
