@@ -5,7 +5,7 @@
 
 #include <xen/types.h>
 #include <asm/kernel.h>
-#include <asm/setup.h>
+// #include <asm/setup.h>
 
 #ifdef CONFIG_STATIC_SHM
 
