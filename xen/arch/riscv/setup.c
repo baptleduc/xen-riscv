@@ -21,10 +21,8 @@
 #include <xen/xvmalloc.h>
 
 #include <public/version.h>
-#include <public/xen.h>
 
 #include <asm/cpufeature.h>
-#include <asm/dom0less-build.h>
 #include <asm/early_printk.h>
 #include <asm/fixmap.h>
 #include <asm/intc.h>
@@ -32,8 +30,6 @@
 #include <asm/setup.h>
 #include <asm/smp.h>
 #include <asm/traps.h>
-
-domid_t __read_mostly max_init_domid = 0;
 
 /* Xen stack for bringing up the first CPU. */
 unsigned char __initdata cpu0_boot_stack[STACK_SIZE]
@@ -167,15 +163,6 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
     set_current(idle_vcpu[0]);
 
     do_initcalls();
-
-    /* Create initial domain 0. */
-    if ( !is_dom0less_mode() )
-        panic("%s: dom0 mode isn't supported now\n", __func__);
-    else
-        printk(XENLOG_INFO "Xen dom0less mode detected\n");
-
-    if ( acpi_disabled )
-        create_domUs();
 
     printk("All set up\n");
 

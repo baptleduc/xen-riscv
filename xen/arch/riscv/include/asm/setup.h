@@ -5,9 +5,7 @@
 
 #include <xen/types.h>
 
-#include <public/xen.h>
-
-extern domid_t max_init_domid;
+#define max_init_domid (0)
 
 void setup_mm(void);
 
