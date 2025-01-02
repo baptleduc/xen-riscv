@@ -4,27 +4,12 @@
 #include <xen/sched.h>
 #include <asm/kernel.h>
 
-typedef __be32 gic_interrupt_t[3];
-typedef bool (*alloc_domheap_mem_cb)(struct domain *d, struct page_info *pg,
-                                     unsigned int order, void *extra);
-bool allocate_domheap_memory(struct domain *d, paddr_t tot_size,
-                             alloc_domheap_mem_cb cb, void *extra);
-bool allocate_bank_memory(struct kernel_info *kinfo, gfn_t sgfn,
-                          paddr_t tot_size);
-void allocate_memory(struct domain *d, struct kernel_info *kinfo);
-int construct_domain(struct domain *d, struct kernel_info *kinfo);
-int domain_fdt_begin_node(void *fdt, const char *name, uint64_t unit);
-int make_chosen_node(const struct kernel_info *kinfo);
-int make_cpus_node(const struct domain *d, void *fdt);
-int make_hypervisor_node(struct domain *d, const struct kernel_info *kinfo,
-                         int addrcells, int sizecells);
-int make_memory_node(const struct kernel_info *kinfo, int addrcells,
-                     int sizecells, const struct membanks *mem);
-int make_psci_node(void *fdt);
-int make_timer_node(const struct kernel_info *kinfo);
-void evtchn_allocate(struct domain *d);
+#include <asm-generic/domain-build.h>
 
-unsigned int get_allocation_size(paddr_t size);
+typedef __be32 gic_interrupt_t[3];
+int domain_fdt_begin_node(void *fdt, const char *name, uint64_t unit);
+int make_psci_node(void *fdt);
+void evtchn_allocate(struct domain *d);
 
 /*
  * handle_device_interrupts retrieves the interrupts configuration from
