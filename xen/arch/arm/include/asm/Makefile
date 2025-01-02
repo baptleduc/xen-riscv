@@ -9,4 +9,5 @@ generic-y += percpu.h
 generic-y += random.h
 generic-y += softirq.h
 generic-y += static-memory.h
+generic-y += static-shmem.h
 generic-y += vm_event.h
