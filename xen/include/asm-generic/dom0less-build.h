@@ -24,7 +24,6 @@ void arch_create_domus(struct dt_device_node *node,
 int init_vuart(struct domain *d, struct kernel_info *kinfo,
                const struct dt_device_node *node);
 
-int domain_handle_dtb_bootmodule(struct domain *d, struct kernel_info *kinfo);
 int make_intc_domU_node(struct kernel_info *kinfo);
 int make_arch_nodes(struct kernel_info *kinfo);
 
