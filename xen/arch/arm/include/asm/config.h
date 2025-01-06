@@ -94,8 +94,6 @@ extern unsigned long frametable_virt_end;
 #include <asm/macros.h>
 #endif
 
-#define INTC_NODE_NAME "gic"
-
 #endif /* __ARM_CONFIG_H__ */
 /*
  * Local variables:
