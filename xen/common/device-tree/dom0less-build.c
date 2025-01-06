@@ -432,20 +432,15 @@ static int __init domain_handle_dtb_bootmodule(struct domain *d,
             continue;
 
         /*
-         * Only scan /gic /aliases /passthrough, ignore the rest.
+         * Only scan /$(interrupt_controller) /aliases /passthrough,
+         * ignore the rest.
          * They don't have to be parsed in order.
          *
-         * Take the GIC phandle value from the special /gic node in the
-         * DTB fragment.
+         * Take the interrupt controller phandle value from the special
+         * interrupt controller node in the DTB fragment.
          */
-        if ( dt_node_cmp(name, INTC_NODE_NAME) == 0 )
-        {
-            uint32_t phandle_intc = fdt_get_phandle(pfdt, node_next);
-
-            if ( phandle_intc != 0 )
-                kinfo->phandle_intc = phandle_intc;
+        if ( init_intc_phandle(kinfo, name, pfdt, node_next) == 0 )
             continue;
-        }
 
         if ( dt_node_cmp(name, "aliases") == 0 )
         {
