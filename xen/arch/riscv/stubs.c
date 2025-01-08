@@ -359,3 +359,23 @@ unsigned long get_upper_mfn_bound(void)
 {
     BUG_ON("unimplemented");
 }
+
+/* iommu */
+
+#ifndef HAS_PASSTHROUGH
+
+int iommu_assign_dt_device(struct domain *d, struct dt_device_node *dev)
+{
+    BUG_ON(iommu_enabled);
+
+    return 1;
+}
+
+int iommu_add_dt_device(struct dt_device_node *np)
+{
+    BUG_ON(iommu_enabled);
+
+    return 1;
+}
+
+#endif

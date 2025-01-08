@@ -9,6 +9,9 @@
 
 #include <asm/page-bits.h>
 
+/* Holds the bit size of IPAs in p2m tables.  */
+extern unsigned int p2m_ipa_bits;
+
 #define paddr_bits PADDR_BITS
 
 /* get host p2m table */
@@ -52,6 +55,7 @@ struct p2m_domain {
 typedef enum {
     p2m_invalid = 0,    /* Nothing mapped here */
     p2m_ram_rw,         /* Normal read/write domain RAM */
+    p2m_mmio_direct_dev,
 } p2m_type_t;
 
 #include <xen/p2m-common.h>
@@ -140,6 +144,18 @@ static inline int p2m_is_write_locked(struct p2m_domain *p2m)
 {
     return rw_is_write_locked(&p2m->lock);
 }
+
+int p2m_set_allocation(struct domain *d, unsigned long pages, bool *preempted);
+
+/*
+ * Map a region in the guest p2m with a specific p2m type.
+ * The memory attributes will be derived from the p2m type.
+ */
+int map_regions_p2mt(struct domain *d,
+                     gfn_t gfn,
+                     unsigned long nr,
+                     mfn_t mfn,
+                     p2m_type_t p2mt);
 
 #endif /* ASM__RISCV__P2M_H */
 

@@ -9,6 +9,12 @@
 #include <asm/p2m.h>
 
 /*
+ * Set to the maximum configured support for IPA bits, so the number of IPA bits can be
+ * restricted by external entity (e.g. IOMMU).
+ */
+unsigned int __read_mostly p2m_ipa_bits = PADDR_BITS;
+
+/*
  * Force a synchronous P2M TLB flush.
  *
  * Must be called with the p2m lock held.
@@ -133,4 +139,21 @@ int p2m_init(struct domain *d)
     INIT_PAGE_LIST_HEAD(&d->arch.paging.p2m_freelist);
 
     return 0;
+}
+
+int p2m_set_allocation(struct domain *d, unsigned long pages, bool *preempted)
+{
+    BUG_ON("unimplemented\n");
+    return -EINVAL;
+}
+
+int map_regions_p2mt(struct domain *d,
+                     gfn_t gfn,
+                     unsigned long nr,
+                     mfn_t mfn,
+                     p2m_type_t p2mt)
+{
+    BUG_ON("unimplemented\n");
+    return -EINVAL;
+    // return p2m_insert_mapping(d, gfn, nr, mfn, p2mt);
 }

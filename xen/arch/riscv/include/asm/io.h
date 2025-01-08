@@ -46,6 +46,7 @@
  * upcoming platform spec.
  */
 #define ioremap_nocache(addr, size) ioremap(addr, size)
+#define ioremap_cache(addr, size) ioremap(addr,size)
 #define ioremap_wc(addr, size) ioremap(addr, size)
 #define ioremap_wt(addr, size) ioremap(addr, size)
 
