@@ -1,4 +1,11 @@
 #include <xen/domain_page.h>
+/*
+ * TODO: because of  general_preempt_check() from xen/sched.h which uses
+ *       local_events_need_delivery() but latter is declared in <asm/event.h>.
+ *       It seems like <xen/event.h> should be included in <xen/sched.h>.
+ */
+#include <xen/event.h>
+#include <xen/lib.h>
 #include <xen/mm.h>
 #include <xen/pfn.h>
 #include <xen/rwlock.h>
@@ -141,10 +148,61 @@ int p2m_init(struct domain *d)
     return 0;
 }
 
+/*
+ * Set the pool of pages to the required number of pages.
+ * Returns 0 for success, non-zero for failure.
+ * Call with d->arch.paging.lock held.
+ */
 int p2m_set_allocation(struct domain *d, unsigned long pages, bool *preempted)
 {
-    BUG_ON("unimplemented\n");
-    return -EINVAL;
+    struct page_info *pg;
+
+    ASSERT(spin_is_locked(&d->arch.paging.lock));
+
+    for ( ; ; )
+    {
+        if ( d->arch.paging.p2m_total_pages < pages )
+        {
+            /* Need to allocate more memory from domheap */
+            pg = alloc_domheap_page(d, MEMF_no_owner);
+            if ( pg == NULL )
+            {
+                printk(XENLOG_ERR "Failed to allocate P2M pages.\n");
+                return -ENOMEM;
+            }
+            ACCESS_ONCE(d->arch.paging.p2m_total_pages) =
+                d->arch.paging.p2m_total_pages + 1;
+            page_list_add_tail(pg, &d->arch.paging.p2m_freelist);
+        }
+        else if ( d->arch.paging.p2m_total_pages > pages )
+        {
+            /* Need to return memory to domheap */
+            pg = page_list_remove_head(&d->arch.paging.p2m_freelist);
+            if( pg )
+            {
+                ACCESS_ONCE(d->arch.paging.p2m_total_pages) =
+                    d->arch.paging.p2m_total_pages - 1;
+                free_domheap_page(pg);
+            }
+            else
+            {
+                printk(XENLOG_ERR
+                       "Failed to free P2M pages, P2M freelist is empty.\n");
+                return -ENOMEM;
+            }
+        }
+        else
+            break;
+
+        /* Check to see if we need to yield and try again */
+        if ( preempted && general_preempt_check() )
+        {
+            *preempted = true;
+            return -ERESTART;
+        }
+    }
+
+    return 0;
 }
 
 int map_regions_p2mt(struct domain *d,
