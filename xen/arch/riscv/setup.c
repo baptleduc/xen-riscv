@@ -22,6 +22,7 @@
 
 #include <public/version.h>
 
+#include <asm/dom0less-build.h>
 #include <asm/cpufeature.h>
 #include <asm/early_printk.h>
 #include <asm/fixmap.h>
@@ -165,6 +166,18 @@ void __init noreturn start_xen(unsigned long bootcpu_id,
     set_current(idle_vcpu[0]);
 
     do_initcalls();
+
+    /* Create initial domain 0. */
+    if ( !is_dom0less_mode() )
+        panic("Only Dom0Less mode is supported now\n");
+    else
+        printk(XENLOG_INFO "Xen dom0less mode detected\n");
+
+    if ( acpi_disabled )
+    {
+        create_domUs();
+        // alloc_static_evtchn();
+    }
 
     printk("All set up\n");
 

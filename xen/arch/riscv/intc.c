@@ -9,6 +9,7 @@
 #include <xen/spinlock.h>
 
 #include <asm/intc.h>
+#include <asm/vaplic.h>
 
 static const struct intc_hw_operations *intc_hw_ops;
 
@@ -71,11 +72,25 @@ void intc_route_irq_to_xen(struct irq_desc *desc, unsigned int priority)
     intc_set_irq_priority(desc, priority);
 }
 
-struct vintc * intc_alloc_vintc(struct vcpu *v)
+struct vintc * intc_alloc_vintc(struct vcpu *vcpu)
 {
-    panic("%s: Unsupported interrupt controller operation\n", __func__);
+    struct vintc *v;
 
-    return NULL;
+    switch ( intc_hw_ops->info->hw_version )
+    {
+    case INTC_APLIC:
+        v = &vaplic_alloc(vcpu)->base;
+        break;
+    default:
+        printk(XENLOG_WARNING "need to add allocation vgic?\n");
+        return NULL;
+    }
+
+    if ( v )
+        v->info = intc_hw_ops->info;
+
+    /* phandle will be updated during the dom0/domU creation */
+    return v;
 }
 
 void intc_free_vintc(struct vintc *virt_intc)

@@ -26,6 +26,7 @@ static inline mfn_t get_root_page(void)
  * See the comment about the possible combination of (mfn, flags) in
  * the comment above pt_update().
  */
+__attribute__((optimize("O0")))
 static bool pt_check_entry(pte_t entry, mfn_t mfn, unsigned int flags)
 {
     /* Sanity check when modifying an entry. */
@@ -159,6 +160,7 @@ static bool create_table(pte_t *entry)
  *  XEN_TABLE_NORMAL: next level or leaf mapped normally.
  *  XEN_TABLE_SUPER_PAGE: The next entry points to a superpage.
  */
+__attribute__((optimize("O0")))
 static int pt_next_level(bool alloc_tbl, pte_t **table, unsigned int offset)
 {
     pte_t *entry;
@@ -186,6 +188,7 @@ static int pt_next_level(bool alloc_tbl, pte_t **table, unsigned int offset)
     return XEN_TABLE_NORMAL;
 }
 
+__attribute__((optimize("O0")))
 /* Update an entry at the level @target. */
 static int pt_update_entry(mfn_t root, vaddr_t virt,
                            mfn_t mfn, unsigned int target,
@@ -275,6 +278,7 @@ static int pt_update_entry(mfn_t root, vaddr_t virt,
     return rc;
 }
 
+__attribute__((optimize("O0")))
 /* Return the level where mapping should be done */
 static int pt_mapping_level(unsigned long vfn, mfn_t mfn, unsigned long nr,
                             unsigned int flags)
@@ -330,6 +334,7 @@ static DEFINE_SPINLOCK(pt_lock);
  * If `mfn` != INVALID_MFN and flags has PTE_VALID bit set then it means that
  * inserting will be done.
  */
+__attribute__((optimize("O0")))
 static int pt_update(vaddr_t virt, mfn_t mfn,
                      unsigned long nr_mfns, unsigned int flags)
 {
