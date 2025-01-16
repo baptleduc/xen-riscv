@@ -315,6 +315,11 @@ static int pt_mapping_level(unsigned long vfn, mfn_t mfn, unsigned long nr,
              (nr >= BIT(XEN_PT_LEVEL_ORDER(i), UL)) )
         {
             level = i;
+            if ( level != 0 )
+            {
+                printk("mask(%#lx) bit(%#lx)\n", mask, (BIT(XEN_PT_LEVEL_ORDER(i), UL) - 1));
+                printk("level(%d) vfn(%#lx) mfn(%#lx)\n", level, vfn, mfn.mfn);
+            }
             break;
         }
     }
@@ -375,6 +380,12 @@ static int pt_update(vaddr_t virt, mfn_t mfn,
 
         ASSERT(left >= BIT(order, UL));
 
+        if ( vfn == 0x3040200 ) {
+            mfn.mfn++;
+            printk("vfn(%#lx)->mfn(%#lx); level(%d)\n", vfn, mfn.mfn - 1, level);
+            mfn.mfn--;
+        }
+
         rc = pt_update_entry(root, vfn << PAGE_SHIFT, mfn, level, flags);
         if ( rc )
             break;
@@ -430,10 +441,22 @@ int map_pages_to_xen(unsigned long virt,
 
 int destroy_xen_mappings(unsigned long s, unsigned long e)
 {
+    int ret = -EINVAL;
+
     ASSERT(IS_ALIGNED(s, PAGE_SIZE));
     ASSERT(IS_ALIGNED(e, PAGE_SIZE));
 
-    return s < e ? pt_update(s, INVALID_MFN, PFN_DOWN(e - s), 0) : -EINVAL;
+    printk("%s [start]\n", __func__);
+
+    if ( s < e ) {
+        ret = pt_update(s, INVALID_MFN, PFN_DOWN(e - s), 0);
+    }
+
+    printk("%s [end]: ret(%d)\n", __func__, ret);
+
+    return ret;
+
+    // return s < e ? pt_update(s, INVALID_MFN, PFN_DOWN(e - s), 0); : -EINVAL;
 }
 
 int __init populate_pt_range(unsigned long virt, unsigned long nr_mfns)
@@ -466,7 +489,7 @@ void *ioremap(paddr_t pa, size_t len)
     #error "an introduction of PAGE_HYPERVISOR_IOREMAP is needed for __vmap()"
 #endif
 
-    void *ptr = __vmap(&mfn, nr, 1, 1, PAGE_HYPERVISOR, VMAP_DEFAULT);
+    void *ptr = __vmap(&mfn, nr, 1, 1, PAGE_HYPERVISOR , VMAP_DEFAULT);
 
     if ( !ptr )
         return NULL;

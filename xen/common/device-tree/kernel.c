@@ -52,9 +52,13 @@ int __init kernel_decompress(struct bootmodule *mod, uint32_t offset)
     if ( !gzip_check(magic, size) )
         return -EINVAL;
 
+    printk("ioremap_cache() start\n");
+
     input = ioremap_cache(addr, size);
     if ( input == NULL )
         return -EFAULT;
+
+    printk("input(%#lx) size(%#lx)\n", (unsigned long)input, size);
 
     output_size = output_length(input, size);
     kernel_order_out = get_order_from_bytes(output_size);
