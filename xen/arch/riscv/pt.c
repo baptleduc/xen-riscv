@@ -350,6 +350,28 @@ static int pt_mapping_level(unsigned long vfn, mfn_t mfn, unsigned long nr,
     if ( unlikely(flags & PTE_SMALL) )
         return level;
 
+    if ( mfn_eq(mfn, INVALID_MFN) && !(flags & PTE_POPULATE) )
+    {
+        unsigned long va = vfn << PAGE_SHIFT;
+
+        mfn = _mfn(paddr_to_pfn(pt_walk(va)));
+
+        printk("va(%#lx)->pa(%#lx),mfn(%#lx)\n", va, pt_walk(va), mfn.mfn);
+
+    //     printk(" I WAS HERE with va(%#lx)\n", va);
+
+        // if ( (va >= VMAP_VIRT_START) &&
+        //      (va <= (unsigned long)arch_vmap_virt_end()) )
+        // {
+        //     // printk(" I WAS HERE with va(%#lx)\n", va);
+        //     printk("vfn(%#lx) -> mfn(%#lx)\n", vfn, pt_walk(va));
+        // }
+        // else
+        // {
+        //     printk("vfn(%#lx) -> mfn(%#lx)\n", vfn, virt_to_mfn(va));
+        // }
+    }
+
     /*
      * Don't take into account the MFN when removing mapping (i.e
      * MFN_INVALID) to calculate the correct target order.
@@ -546,6 +568,8 @@ void *ioremap(paddr_t pa, size_t len)
 #endif
 
     void *ptr = __vmap(&mfn, nr, 1, 1, PAGE_HYPERVISOR , VMAP_DEFAULT);
+
+    printk("%s: vmap_addr(%#lx)->mfn(%#lx)\n", __func__, (unsigned long)ptr, mfn.mfn);
 
     if ( !ptr )
         return NULL;
