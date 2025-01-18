@@ -329,6 +329,14 @@ static void ns16x50_irq_check(struct vuart_ns16x50 *vdev)
         else
             hvm_isa_irq_deassert(d, info->irq);
     }
+    else if ( has_vioapic(d) )
+    {
+        /*
+         * Inject the positive edge only on a low -> high transition.
+         */
+        if ( asserted )
+            hvm_ioapic_assert(d, info->irq, false);
+    }
     else
         ASSERT_UNREACHABLE();
 
@@ -336,7 +344,7 @@ static void ns16x50_irq_check(struct vuart_ns16x50 *vdev)
                   info->irq,
                   iir,
                   asserted ? "assert" : "deassert",
-                  has_vpic(d) ? "vPIC" : "???");
+                  has_vpic(d) ? "vPIC" : "vIOAPIC");
 }
 
 /*
@@ -890,6 +898,17 @@ static int ns16x50_init(void *arg)
         return rc;
     }
 
+    /* Claim virtual IRQ */
+    write_lock(&d->event_lock);
+    rc = domain_emuirq_claim(d, info->irq);
+    write_unlock(&d->event_lock);
+    if ( rc )
+    {
+        ns16x50_err(info, "virtual IRQ#%d: cannot claim: %d\n",
+                    info->irq, rc);
+        return rc;
+    }
+
     ns16x50_reset(vdev);
 
     ns16x50_irq_check(vdev);
@@ -903,10 +922,20 @@ static void cf_check ns16x50_deinit(void *arg)
 {
     struct vuart_ns16x50 *vdev = arg;
     const struct vuart_info *info;
+    struct domain *d;
+    int rc;
 
     ASSERT(vdev);
 
+    d = vdev->owner;
     info = vdev->info;
+
+    write_lock(&d->event_lock);
+    rc = domain_emuirq_unclaim(d, info->irq);
+    write_unlock(&d->event_lock);
+    if ( rc )
+        ns16x50_err(vdev, "virtual IRQ#%d: cannot unclaim: %d\n",
+                    info->irq, rc);
 
     spin_lock(&vdev->lock);
     ns16x50_fifo_tx_flush(vdev);
