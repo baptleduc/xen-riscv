@@ -17,6 +17,7 @@
 #include <asm/bootinfo.h>
 #include <asm/bzimage.h>
 #include <asm/dom0_build.h>
+#include <asm/iocap.h>
 #include <asm/guest.h>
 #include <asm/page.h>
 #include <asm/pv/mm.h>
@@ -1024,6 +1025,9 @@ static int __init dom0_construct(const struct boot_domain *bd)
 
     if ( test_bit(XENFEAT_supervisor_mode_kernel, parms.f_required) )
         panic("Dom0 requires supervisor-mode execution\n");
+
+    rc = ioports_setup_access(d);
+    BUG_ON(rc != 0);
 
     rc = dom0_setup_permissions(d);
     BUG_ON(rc != 0);
