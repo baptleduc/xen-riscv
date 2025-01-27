@@ -864,11 +864,22 @@ static int ns16x50_init(void *arg)
     struct vuart_ns16x50 *vdev = arg;
     const struct vuart_info *info;
     struct domain *d;
+    int rc;
 
     ASSERT(vdev);
 
     d = vdev->owner;
     info = vdev->info;
+
+    /* Disallow sharing physical I/O port */
+    rc = ioports_deny_access(d, info->base_addr,
+                             info->base_addr + info->size - 1);
+    if ( rc )
+    {
+        ns16x50_err(info, " virtual I/O port range [0x%04lx..0x%04lx]: conflict w/ physical range\n",
+                    info->base_addr, info->base_addr + info->size - 1);
+        return rc;
+    }
 
     ns16x50_reset(vdev);
 
@@ -882,12 +893,18 @@ static int ns16x50_init(void *arg)
 static void cf_check ns16x50_deinit(void *arg)
 {
     struct vuart_ns16x50 *vdev = arg;
+    const struct vuart_info *info;
 
     ASSERT(vdev);
+
+    info = vdev->info;
 
     spin_lock(&vdev->lock);
     ns16x50_fifo_tx_flush(vdev);
     spin_unlock(&vdev->lock);
+
+    ioports_permit_access(d, info->base_addr,
+                          info->base_addr + info->size - 1);
 }
 
 static void * cf_check ns16x50_alloc(struct domain *d, const struct vuart_info *info)
