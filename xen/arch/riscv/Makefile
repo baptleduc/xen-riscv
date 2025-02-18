@@ -36,6 +36,7 @@ obj-y += vtimer.o
 obj-y += vsbi.o
 obj-y += vsbi_uart.o
 obj-y += addr_translation.o
+obj-y += hvm.o
 
 $(TARGET): $(TARGET)-syms
 	$(OBJCOPY) -O binary -S $< $@

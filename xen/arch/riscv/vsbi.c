@@ -131,20 +131,25 @@ void hypercall_handler(struct cpu_user_regs *regs)
 
     switch ( hid )
     {
-        /*
-         * Specific hypercall handling is not included atm.
-         * These will be added gradually as new functions which rely on hypercall mechanism are introduced (e.g. xl commands).
-         * Case bellow is an example of handler call for xl version functions.
-         */
-        #if 0
-            case __HYPERVISOR_xen_version:
-                call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
-                break;
-        #endif
-        default:
-            printk("Not supported\n");
-            break;
-    }
+    /*
+     * Specific hypercall handling is not included atm.
+     * These will be added gradually as new functions which rely on hypercall mechanism are introduced (e.g. xl commands).
+     * Case bellow is an example of handler call for xl version functions.
+     */
+    case __HYPERVISOR_xen_version:
+        call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
+        break;
+    case __HYPERVISOR_event_channel_op:
+        call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
+        break;
+    case __HYPERVISOR_hvm_op:
+        call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
+        break;
+
+    default:
+        printk("Not supported, %ld\n", hid);
+        break;
+}
 }
 
 void vsbi_handle_ecall(struct vcpu *vcpu, struct cpu_user_regs *regs)
