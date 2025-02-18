@@ -255,7 +255,7 @@ multicall                          compat:2 do:2     compat   do       do     -
 update_va_mapping                  compat   do       -        -        -      -
 set_timer_op                       compat   do       compat   do       -      -
 event_channel_op_compat            do       do       -        -        dep    -
-xen_version                        do       do       do       do       do     -
+xen_version                        do       do       do       do       do     do
 console_io                         do       do       do       do       do     -
 physdev_op_compat                  compat   do       -        -        dep    -
 #if defined(CONFIG_GRANT_TABLE)
@@ -278,10 +278,10 @@ callback_op                        compat   do       -        -        -      -
 #ifdef CONFIG_XENOPROF
 xenoprof_op                        compat   do       -        -        -      -
 #endif
-event_channel_op                   do       do       do:1     do:1     do:1   -
+event_channel_op                   do       do       do:1     do:1     do:1   do
 physdev_op                         compat   do       hvm      hvm      do_arm -
 #ifdef CONFIG_HVM
-hvm_op                             do       do       do       do       do     -
+hvm_op                             do       do       do       do       do     do
 #endif
 #ifndef CONFIG_PV_SHIM_EXCLUSIVE
 sysctl                             do       do       do       do       do     -

@@ -28,6 +28,9 @@ config GEILEN
 	help
 	  Controls the build-time number of guest interrupt number.
 
+config HVM
+        def_bool y
+
 endmenu
 
 menu "ISA Selection"

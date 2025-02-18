@@ -26,6 +26,23 @@ void memory_type_changed(struct domain *d)
 {
 }
 
+unsigned long p2m_pod_decrease_reservation(struct domain *d, gfn_t gfn,
+                                           unsigned int order)
+{
+    assert_failed("need to be implemented\n");
+
+    return 0;
+}
+
+int guest_physmap_mark_populate_on_demand(struct domain *d,
+                                          unsigned long gfn,
+                                          unsigned int order)
+{
+    assert_failed("need to be implemented\n");
+
+    return 0;
+}
+
 mfn_t gfn_to_mfn(struct domain *d, gfn_t gfn)
 {
     assert_failed("need to be implemented\n");
