@@ -33,6 +33,7 @@
 #include <asm/system.h>
 #include <asm/traps.h>
 #include <asm/uart.h>
+#include <xen/string.h>
 
 /* Xen stack for bringing up the first CPU. */
 unsigned char __initdata cpu0_boot_stack[STACK_SIZE]
@@ -59,7 +60,12 @@ static void test_macros_from_bug_h(void)
 
 void arch_get_xen_caps(xen_capabilities_info_t *info)
 {
-    assert_failed("need to be implemented");
+    int major = 3, minor = 0;
+    char s[32];
+
+    (*info)[0] = '\0';
+    snprintf(s, sizeof(s), "xen-%d.%d-riscv64 ", major, minor);
+    safe_strcat(*info, s);
 }
 
 void __init fdt_map(paddr_t dtb_addr)
