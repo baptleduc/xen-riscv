@@ -2,6 +2,7 @@
 #include <xen/bootfdt.h>
 #include <xen/device_tree.h>
 #include <xen/domain.h>
+#include <xen/domain_page.h>
 #include <xen/err.h>
 #include <xen/event.h>
 #include <xen/init.h>
@@ -16,6 +17,7 @@
 #include <xen/vmap.h>
 
 #include <public/domctl.h>
+#include <public/io/xs_wire.h>
 
 #include <asm/domain-build.h>
 #include <asm/dom0less-build.h>
@@ -803,6 +805,13 @@ int __init construct_domU(struct domain *d,
     {
         if ( hardware_domain )
             kinfo.dom0less_feature = DOM0LESS_ENHANCED;
+        else
+            panic("At the moment, Xenstore support requires dom0 to be present\n");
+    }
+    else if ( rc == 0 && !strcmp(dom0less_enhanced, "legacy") )
+    {
+        if ( hardware_domain )
+            kinfo.dom0less_feature = DOM0LESS_ENHANCED_LEGACY;
         else
             panic("At the moment, Xenstore support requires dom0 to be present\n");
     }
