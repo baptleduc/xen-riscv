@@ -16,12 +16,9 @@
 
 #include <asm/system.h>
 #include <asm/sbi.h>
-#include <asm/vsbi_uart.h>
 
 unsigned long sbi_spec_version = SBI_SPEC_VERSION_DEFAULT;
 unsigned long sbi_fw_id, sbi_fw_version;
-
-struct console_ops cons_ops;
 
 struct sbiret sbi_ecall(unsigned long ext, unsigned long fid,
                         unsigned long arg0, unsigned long arg1,
@@ -106,26 +103,6 @@ void sbi_console_putchar(int ch)
     sbi_ecall(SBI_EXT_0_1_CONSOLE_PUTCHAR, 0, ch, 0, 0, 0, 0, 0);
 }
 
-int sbi_debug_console_write(unsigned long num_bytes, unsigned long base_addr_lo, unsigned long base_addr_hi)
-{
-	struct sbiret ret;
-
-	ret = sbi_ecall(SBI_EXT_DBCN, SBI_EXT_DBCN_CONSOLE_WRITE, num_bytes, base_addr_lo, base_addr_hi, 0, 0, 0);
-
-	return ret.value;
-}
-
-int sbi_debug_console_read(unsigned long num_bytes, unsigned long base_addr_lo, unsigned long base_addr_hi)
-{
-	struct sbiret ret;
-
-	ret = sbi_ecall(SBI_EXT_DBCN, SBI_EXT_DBCN_CONSOLE_READ, num_bytes, base_addr_lo, base_addr_hi, 0, 0, 0);
-
-	return ret.value;
-}
-
-static bool sbi_debug_console_available = false;
-
 int sbi_console_getchar(void)
 {
     struct sbiret ret;
@@ -133,33 +110,6 @@ int sbi_console_getchar(void)
     ret = sbi_ecall(SBI_EXT_0_1_CONSOLE_GETCHAR, 0, 0, 0, 0, 0, 0, 0);
 
     return ret.error;
-}
-
-void sbi_dbcn_console_write(struct cpu_user_regs *regs)
-{
-
-    vsbi_uart_write(regs);
-
-}
-
-int sbi_dbcn_console_read(struct cpu_user_regs *regs) 
-{
-
-    return vsbi_uart_read(regs);
-
-}
-
-void sbi_0_1_console_write(struct cpu_user_regs *regs)
-{
-    vsbi_uart_putchar(regs);
-
-}
-
-int sbi_0_1_console_read(struct cpu_user_regs *regs)
-{
-
-    vsbi_uart_getchar(regs);
-    return regs->a0;
 }
 
 void sbi_shutdown(void)
@@ -525,19 +475,7 @@ int __init sbi_init(void)
             __sbi_rfence = __sbi_rfence_v02;
             printk("SBI v0.2 RFENCE extension detected\n");
         }
-        if (sbi_probe_extension(SBI_EXT_DBCN) > 0) {
-            printk("SBI v0.2 DBCN extension detected\n");
-	    sbi_debug_console_available = true;
-        }
     }
-    if (sbi_debug_console_available) {
-	cons_ops.write = sbi_dbcn_console_write;
-	cons_ops.read = sbi_dbcn_console_read;
-    } else if (sbi_debug_console_available == false) {
-	cons_ops.write = sbi_0_1_console_write;
-	cons_ops.read = sbi_0_1_console_read;
-    } else
-	return -ENODEV;
 
     if (!sbi_has_0_2_rfence()) {
         printk("WARNING: SBI v0.2 RFENCE not available !\n");

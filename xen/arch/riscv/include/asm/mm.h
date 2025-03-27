@@ -211,26 +211,9 @@ static inline void *maddr_to_virt(paddr_t ma)
                      ((ma & ma_top_mask) >> pfn_pdx_hole_shift)));
 }
 
-static inline unsigned long virt_to_maddr(unsigned long va)
-{
-    unsigned long addr;
+paddr_t __virt_to_maddr(vaddr_t va);
 
-    addr = va;
-
-    if (addr >= XEN_VIRT_START){
-
-    	BUILD_BUG_ON(XEN_VIRT_SIZE != MB(2));
-
-    	ASSERT((va >> (PAGETABLE_ORDER + PAGE_SHIFT)) ==
-    	       (_AC(XEN_VIRT_START, UL) >> (PAGETABLE_ORDER + PAGE_SHIFT)));
-
-	addr = LINK_TO_LOAD(va); // + phys_offset;
-
-    }
-
-    return addr;
-}
-#define virt_to_maddr(va) virt_to_maddr((unsigned long)(va))
+#define virt_to_maddr(va) __virt_to_maddr((vaddr_t) (va))
 
 /* Convert between Xen-heap virtual addresses and machine frame numbers. */
 #define __virt_to_mfn(va)  paddr_to_pfn((vaddr_t)va)

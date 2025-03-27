@@ -106,20 +106,17 @@
 #define SLOTN(slot)             (_AT(vaddr_t,slot) << SLOTN_ENTRY_BITS)
 #define SLOTN_ENTRY_SIZE        SLOTN(1)
 
-#define XEN_VIRT_START          0xFFFFFFFFC0000000 /* (_AC(-1, UL) + 1 - GB(1)) */
+#define XEN_VIRT_START          (0xFFFFFFFFC0000000) /* (_AC(-1, UL) + 1 - GB(1)) */
 
 #define FDT_VIRT_START          (XEN_VIRT_START + MAX_XEN_SIZE)
 
 #define FIXMAP_BASE             (FDT_VIRT_START + MAX_FDT_SIZE_)
 #define FIXMAP_ADDR(n)          (FIXMAP_BASE + (n) * PAGE_SIZE)
 
-#define XENHEAP_VIRT_START      directmap_virt_start
-
-#define DIRECTMAP_SLOT_END      509
-#define DIRECTMAP_SLOT_START    200
-#define DIRECTMAP_VIRT_START    SLOTN(DIRECTMAP_SLOT_START)
-#define DIRECTMAP_SIZE          (SLOTN(DIRECTMAP_SLOT_END + 1) - SLOTN(DIRECTMAP_SLOT_START))
+#define DIRECTMAP_SIZE          (SLOTN_ENTRY_SIZE * (509-200))
 #define DIRECTMAP_VIRT_END      (DIRECTMAP_VIRT_START + DIRECTMAP_SIZE - 1)
+#define XENHEAP_VIRT_START      directmap_virt_start
+#define DIRECTMAP_VIRT_START    SLOTN(200)
 
 #define FRAMETABLE_VIRT_START   SLOTN(196)
 #define FRAMETABLE_SIZE         GB(3)
@@ -146,7 +143,6 @@
 #define CONFIG_PAGING_LEVELS 2
 #define RV_STAGE1_MODE SATP_MODE_SV32
 #endif
-#define XEN_VIRT_SIZE           MB(2)
 
 #define HYP_PT_ROOT_LEVEL (CONFIG_PAGING_LEVELS - 1)
 

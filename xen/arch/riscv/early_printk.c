@@ -5,7 +5,6 @@
  * Copyright (C) 2021 Bobby Eshleman <bobbyeshleman@gmail.com>
  */
 #include <asm/early_printk.h>
-#include <xen/mm.h>
 #include <asm/sbi.h>
 
 /*
@@ -24,22 +23,20 @@
  *   sbi_console_putchar is already planned for deprecation
  *   so it should be reworked to use UART directly.
 */
-
 void early_puts(const char *s, size_t nr)
 {
-    paddr_t addr = (unsigned long)s;
-    addr = virt_to_maddr((unsigned long)s);
-    sbi_debug_console_write(nr, addr, 0);
+    while ( nr-- > 0 )
+    {
+        sbi_console_putchar(*s);
+        s++;
+    }
 }
 
 void early_printk(const char *str)
 {
-
     while ( str && *str )
     {
         early_puts(str, 1);
         str++;
     }
-
 }
-

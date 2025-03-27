@@ -29,9 +29,6 @@
 #define SBI_EXT_IPI                         0x735049
 #define SBI_EXT_RFENCE                      0x52464E43
 #define SBI_EXT_HSM                         0x48534D
-#define SBI_EXT_DBCN			            0x4442434e 
-#define SBI_EXT_DBCN_CONSOLE_WRITE	        0x0
-#define SBI_EXT_DBCN_CONSOLE_READ	        0x1
 
 /* SBI function IDs for BASE extension */
 #define SBI_EXT_BASE_GET_SPEC_VERSION   0x0
@@ -92,19 +89,6 @@ struct sbiret {
     long error;
     long value;
 };
-struct console_ops {
-
-    	void (*write)(struct cpu_user_regs *regs);
-	int (*read)(struct cpu_user_regs *regs);
-
-};
-
-extern struct console_ops cons_ops;
-
-void sbi_dbcn_console_write(struct cpu_user_regs *regs);
-int sbi_dbcn_console_read(struct cpu_user_regs *regs);
-void sbi_0_1_console_write(struct cpu_user_regs *regs);
-int sbi_0_1_console_read(struct cpu_user_regs *regs);
 
 struct sbiret sbi_ecall(unsigned long ext, unsigned long fid,
                         unsigned long arg0, unsigned long arg1,
@@ -143,9 +127,6 @@ void sbi_console_putchar(int ch);
  * @return the character read from console
  */
 int sbi_console_getchar(void);
-
-int sbi_debug_console_write(unsigned long num_bytes, unsigned long base_addr_lo, unsigned long base_addr_hi);
-int sbi_debug_console_read(unsigned long num_bytes, unsigned long base_addr_lo, unsigned long base_addr_hi);
 
 /*
  * Remove all the harts from executing supervisor code.
