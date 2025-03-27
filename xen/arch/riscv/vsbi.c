@@ -76,6 +76,25 @@ static int vsbi_rfence(struct cpu_user_regs *regs)
     }
 }
 
+static int vsbi_dbcn(struct cpu_user_regs *regs) {
+
+    unsigned long fid = regs->a6;
+
+    switch(fid)
+    {
+        case SBI_EXT_DBCN_CONSOLE_WRITE:
+	    cons_ops.write(regs);
+	    return SBI_SUCCESS;
+    case SBI_EXT_DBCN_CONSOLE_READ:
+	    cons_ops.read(regs);
+	    return SBI_SUCCESS;
+    default:
+	    printk("%s: Unsupport FID #%ld\n", __func__, fid);
+	    return SBI_ERR_NOT_SUPPORTED;
+    }
+
+}
+
 static int vsbi_ext_hsm(struct vcpu *vcpu, struct cpu_user_regs *regs)
 {
     unsigned long fid = regs->a6;
@@ -135,10 +154,10 @@ void vsbi_handle_ecall(struct vcpu *vcpu, struct cpu_user_regs *regs)
         regs->a0 = vsbi_timer_set(vcpu, regs);
         break;
     case SBI_EXT_0_1_CONSOLE_PUTCHAR:
-        vsbi_uart_putchar(regs);
+	    cons_ops.write(regs);
         break;
     case SBI_EXT_0_1_CONSOLE_GETCHAR:
-        vsbi_uart_getchar(regs);
+    	cons_ops.read(regs);
         break;
     case SBI_EXT_0_1_CLEAR_IPI:
         printk("%s:%d: unimplemented: SBI_EXT_0_1_CLEAR_IPI\n",
@@ -179,8 +198,11 @@ void vsbi_handle_ecall(struct vcpu *vcpu, struct cpu_user_regs *regs)
     case SBI_EXT_HSM:
         regs->a0 = vsbi_ext_hsm(vcpu, regs);
         break;
+    case SBI_EXT_DBCN:
+        regs->a0 = vsbi_dbcn(regs);
+        break;
     default:
-        printk("UNKNOWN Guest SBI extension id 0x%lx, FID #%lu\n", eid, regs->a1);
+        printk("UNKNOWN Guest SBI extension id 0x%lx, FID #%lu\n", eid, regs->a6);
         regs->a0 = SBI_ERR_NOT_SUPPORTED;
         break;
     };

@@ -42,6 +42,8 @@ void domain_vsbi_uart_deinit(struct domain *d);
 
 void vsbi_uart_putchar(struct cpu_user_regs *regs);
 void vsbi_uart_getchar(struct cpu_user_regs *regs);
+void vsbi_uart_write(struct cpu_user_regs *regs);
+int vsbi_uart_read(struct cpu_user_regs *regs);
 
 void vsbi_uart_rx_char_xen(struct domain *d, char c);
 

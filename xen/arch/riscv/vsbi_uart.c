@@ -5,6 +5,14 @@
 
 #include <asm/sbi.h>
 #include <asm/vsbi_uart.h>
+#include <asm/mm.h>
+#include <asm/p2m.h>
+#include <xen/domain_page.h>
+
+static paddr_t get_p2m_root_pt_mfn(struct domain *d)
+{
+    return (p2m_get_hostp2m(d)->hgatp & HGATP_PPN) << PAGE_SHIFT;
+}
 
 int domain_vsbi_uart_init(struct domain *d , struct vsbi_uart_init_info *info)
 {
@@ -120,6 +128,7 @@ void vsbi_uart_putchar(struct cpu_user_regs *regs)
     VSBI_UART_UNLOCK(d, flags);
     if ( input != NULL )
         rcu_unlock_domain(input);
+
 }
 
 void vsbi_uart_getchar(struct cpu_user_regs *regs)
@@ -157,6 +166,58 @@ void vsbi_uart_getchar(struct cpu_user_regs *regs)
     regs->a0 = data;
 
     VSBI_UART_UNLOCK(d, flags);
+
+}
+
+void vsbi_uart_write(struct cpu_user_regs *regs)
+{
+    unsigned long flags;
+    struct vcpu *v = current;
+    struct domain *d = v->domain;
+    int ret;
+
+    vaddr_t root;
+    paddr_t pa;
+
+    VSBI_UART_LOCK(d, flags);
+
+    root = (vaddr_t)map_domain_page(maddr_to_mfn(get_p2m_root_pt_mfn(d)));
+    pa = pt_walk(root, regs->a1, false);
+
+    ret = sbi_debug_console_write(regs->a0, pa, 0);
+    /*if (ret.error != SBI_SUCCESS) {
+        // Handle error
+    }*/
+
+    VSBI_UART_UNLOCK(d, flags);
+}
+
+int vsbi_uart_read(struct cpu_user_regs *regs)
+{
+    unsigned long flags;
+    struct vcpu *v = current;
+    struct domain *d = v->domain;
+    int ret;
+    vaddr_t root;
+    paddr_t pa;
+
+    VSBI_UART_LOCK(d, flags);
+
+    root = (vaddr_t)map_domain_page(maddr_to_mfn(get_p2m_root_pt_mfn(d)));
+    pa = pt_walk(root, regs->a1, false);
+
+    ret = sbi_debug_console_read(regs->a0, pa, 0);
+
+    //send_global_virq(VIRQ_CONSOLE);
+
+    /*if (ret.error != SBI_SUCCESS) {
+        // Handle error
+    }*/
+    regs->a1 = ret;
+
+    VSBI_UART_UNLOCK(d, flags);
+
+    return ret;
 }
 
 /*
