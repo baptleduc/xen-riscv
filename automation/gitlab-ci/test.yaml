@@ -33,7 +33,7 @@
       - '*.log'
     when: always
   tags:
-    - resiltech
+    - x86_64
 
 # Test jobs
 build-each-commit-gcc:
