@@ -467,7 +467,8 @@ case "${TEST_CASE}" in
         DOM0_KERNEL_PATH=./binaries/Image.gz
         DOM0_RAMDISK_ADDR=0x90400000
         DOM0_RAMDISK_PATH=./binaries/initrd.img
-        DOM0_BOOTARGS="rw root=/dev/ram console=hvc0 keep_bootcon bootmem_debug debug"
+        DOM0_VSBI_UART=true
+        DOM0_BOOTARGS="console=hvc0 earlycon=sbi sbi_version=1 root=/dev/ram"
 
         echo "PLATFORM_NAME=\"${PLATFORM_NAME}\"
         PLATFORM_CPU_NUM=\"${PLATFORM_PCPU_NUM}\"
@@ -500,7 +501,7 @@ case "${TEST_CASE}" in
         echo "PLATFORM_NAME=\"${PLATFORM_NAME}\"
         PLATFORM_CPU_NUM=\"${PLATFORM_PCPU_NUM}\"
         PLATFORM_RAM_SIZE=\"${PLATFORM_RAM_SIZE}\"
-        PLATFORM_XEN_BOOTARGS=com1=poll sched=null
+        PLATFORM_XEN_BOOTARGS=com1=poll sched=null earlycon=sbi console=hv0
         PLATFORM_INTERRUPT_CONTROLLER=plic
         PLATFORM_GUEST_DOM_NUM=2
         PLATFORM_DOM0LESS=true
@@ -511,7 +512,7 @@ case "${TEST_CASE}" in
         DOMU1_RAMDISK_ADDR=\"${DOMU1_RAMDISK_ADDR}\"
         DOMU1_RAMDISK_PATH=\"${DOMU1_RAMDISK_PATH}\"
         DOMU1_CPUS_NUM=1
-        DOMU1_BOOTARGS=\"console=hvc0\"
+        DOMU1_BOOTARGS=\"console=hvc0 earlycon=sbi root=/dev/ram\"
 
         DOMU2_KERNEL_ADDR=\"${DOMU2_KERNEL_ADDR}\"
         DOMU2_KERNEL_PATH=\"${DOMU2_KERNEL_PATH}\"
@@ -520,7 +521,7 @@ case "${TEST_CASE}" in
         DOMU1_RAMDISK_PATH=\"${DOMU2_RAMDISK_PATH}\"
         DOMU2_RAMDISK_PATH=./binaries/initrd.img
         DOMU2_CPUS_NUM=1
-        DOMU2_BOOTARGS=\"console=hvc0\"" > "${CONFIG_FILE}"
+        DOMU2_BOOTARGS=\"console=hvc0 earlycon=sbi\"" > "${CONFIG_FILE}"
         ;;
     "dom0less-4smp-1domu-2vcpu-aplic-msic-test")
         PLATFORM_PCPU_NUM=4
@@ -566,7 +567,7 @@ case "${TEST_CASE}" in
         echo '        };' >> ${DOMU1_PFDT_PATH}
         echo '    };' >> ${DOMU1_PFDT_PATH}
         echo '};' >> ${DOMU1_PFDT_PATH}
-
+    
         echo "PLATFORM_NAME=\"${PLATFORM_NAME}\"
         PLATFORM_CPU_NUM=\"${PLATFORM_PCPU_NUM}\"
         PLATFORM_RAM_SIZE=\"${PLATFORM_RAM_SIZE}\"
@@ -583,7 +584,7 @@ case "${TEST_CASE}" in
         DOMU1_PFDT_PATH=\"${DOMU1_PFDT_PATH}\"
         DOMU1_PFDT_ADDR=\"${DOMU1_PFDT_ADDR}\"
         DOMU1_CPUS_NUM=2
-        DOMU1_BOOTARGS=\"console=hvc0\"" > ${CONFIG_FILE}
+        DOMU1_BOOTARGS=\"console=hvc0 earlycon=sbi\"" > ${CONFIG_FILE}
         ;;
     "qemu900-dom0less-4smp-1domu-2vcpu-aplic-msic-test")
         PLATFORM_PCPU_NUM=4
@@ -646,7 +647,7 @@ case "${TEST_CASE}" in
         DOMU1_PFDT_PATH=\"${DOMU1_PFDT_PATH}\"
         DOMU1_PFDT_ADDR=\"${DOMU1_PFDT_ADDR}\"
         DOMU1_CPUS_NUM=2
-        DOMU1_BOOTARGS=\"console=hvc0\"" > ${CONFIG_FILE}
+        DOMU1_BOOTARGS=\"console=hvc0 earlycon=sbi\"" > ${CONFIG_FILE}
         ;;
     "qemu900-dom0less-4smp-2domu-2vcpu-aplic-msic-test")
         PLATFORM_PCPU_NUM=4
@@ -749,7 +750,7 @@ case "${TEST_CASE}" in
         DOMU1_PFDT_PATH=\"${DOMU1_PFDT_PATH}\"
         DOMU1_PFDT_ADDR=\"${DOMU1_PFDT_ADDR}\"
         DOMU1_CPUS_NUM=2
-        DOMU1_BOOTARGS=\"console=hvc0\"
+        DOMU1_BOOTARGS=\"console=hvc0 earlycon=sbi\"
 
         DOMU2_KERNEL_ADDR=\"${DOMU2_KERNEL_ADDR}\"
         DOMU2_KERNEL_PATH=\"${DOMU2_KERNEL_PATH}\"
