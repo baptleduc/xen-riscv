@@ -161,7 +161,7 @@
   variables:
     XEN_TARGET_ARCH: riscv64
   tags:
-    - resiltech
+    - x86_64
 
 .riscv64-cross-build:
   extends: .riscv64-cross-build-tmpl
@@ -257,7 +257,7 @@ busybox-1.31.6-riscv64-rootfs-export:
     paths:
       - binaries/initrd.img
   tags:
-    - resiltech
+    - x86_64
 
 kernel-6.4-riscv64-export:
   extends: .test-jobs-artifact-common
@@ -268,7 +268,7 @@ kernel-6.4-riscv64-export:
     paths:
       - binaries/Image.gz
   tags:
-    - resiltech
+    - x86_64
 
 kernel-6.6-aia-support-riscv64-export:
   extends: .test-jobs-artifact-common
@@ -279,7 +279,7 @@ kernel-6.6-aia-support-riscv64-export:
     paths:
       - binaries/Image.gz
   tags:
-    - resiltech
+    - x86_64
 
 qemu-system-riscv64-8.2.0-riscv64-export:
   extends: .test-jobs-artifact-common
@@ -291,7 +291,7 @@ qemu-system-riscv64-8.2.0-riscv64-export:
       - binaries/qemu-system-riscv64
       - binaries/opensbi-riscv64-generic-fw_dynamic.bin
   tags:
-    - resiltech
+    - x86_64
 
 qemu-system-riscv64-8.2.0-aia-riscv64-export:
   extends: .test-jobs-artifact-common
@@ -303,7 +303,7 @@ qemu-system-riscv64-8.2.0-aia-riscv64-export:
       - binaries/qemu-system-riscv64
       - binaries/opensbi-riscv64-generic-fw_dynamic.bin
   tags:
-    - resiltech
+    - x86_64
 
 qemu-system-riscv64-9.0.0-riscv64-export:
   extends: .test-jobs-artifact-common
@@ -315,7 +315,7 @@ qemu-system-riscv64-9.0.0-riscv64-export:
       - binaries/qemu-system-riscv64
       - binaries/opensbi-riscv64-generic-fw_dynamic.bin
   tags:
-    - resiltech
+    - x86_64
 
 busybox-aia-1.31.6-riscv64-rootfs-export:
   extends: .test-jobs-artifact-common
@@ -326,7 +326,7 @@ busybox-aia-1.31.6-riscv64-rootfs-export:
     paths:
       - binaries/initrd.img
   tags:
-    - resiltech
+    - x86_64
 
 # Jobs below this line
 
