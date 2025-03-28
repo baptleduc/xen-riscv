@@ -295,11 +295,11 @@ void __init arch_create_domus(struct dt_device_node *node,
     uint32_t val;
 
 
-    if ( !dt_property_read_u32(node, "nr_spis", &d_cfg.arch.nr_spis) )
+    if ( !dt_property_read_u32(node, "nr_spis", &d_cfg->arch.nr_spis) )
     {
         int vpl011_virq = GUEST_VPL011_SPI;
 
-        d_cfg.arch.nr_spis = VGIC_DEF_NR_SPIS;
+        d_cfg->arch.nr_spis = VGIC_DEF_NR_SPIS;
 
         /*
             * The VPL011 virq is GUEST_VPL011_SPI, unless direct-map is
@@ -324,8 +324,8 @@ void __init arch_create_domus(struct dt_device_node *node,
             * sure that we allocate enough SPIs for it.
             */
         if ( dt_property_read_bool(node, "vpl011") )
-            d_cfg.arch.nr_spis = MAX(d_cfg.arch.nr_spis,
-                                        vpl011_virq - 32 + 1);
+            d_cfg->arch.nr_spis = MAX(d_cfg->arch.nr_spis,
+                                      vpl011_virq - 32 + 1);
     }
 
     if ( dt_get_property(node, "sve", &val) )
@@ -348,7 +348,7 @@ void __init arch_create_domus(struct dt_device_node *node,
         }
 
         if ( ret )
-            d_cfg.arch.sve_vl = sve_encode_vl(sve_vl_bits);
+            d_cfg->arch.sve_vl = sve_encode_vl(sve_vl_bits);
         else
             panic("SVE vector length error\n");
 #else
