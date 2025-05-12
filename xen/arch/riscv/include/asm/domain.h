@@ -8,6 +8,7 @@
 #include <public/hvm/params.h>
 
 #include <asm/p2m.h>
+#include <asm/vsbi-uart.h>
 #include <asm/vtimer.h>
 
 struct vcpu_vmid {
@@ -107,6 +108,8 @@ struct arch_domain {
 #endif
 
     struct vintc *vintc;
+
+    struct vsbi_uart vsbi_uart;
 
     /* Next unused device tree phandle number */
     uint32_t next_phandle;
