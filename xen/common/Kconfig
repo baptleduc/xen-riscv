@@ -744,4 +744,6 @@ config PRINTK_RATELIMIT_BURST
 
 endmenu
 
+source "common/emul/Kconfig"
+
 endmenu
