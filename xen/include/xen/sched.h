@@ -24,6 +24,7 @@
 #include <asm/atomic.h>
 #include <asm/current.h>
 #include <xen/vpci.h>
+#include <xen/vuart.h>
 #include <xen/wait.h>
 #include <public/xen.h>
 #include <public/domctl.h>
@@ -382,6 +383,10 @@ struct domain_console {
     unsigned int idx;
     spinlock_t lock;
     char buf[256];
+
+#ifdef CONFIG_VUART_FRAMEWORK
+    struct vuart *vuart;
+#endif
 };
 
 enum __packed domain_shutdown_state {
