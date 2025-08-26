@@ -64,6 +64,11 @@ do { \
     ns16x50_log(3, XENLOG_DEBUG, vdev, fmt, ## args)
 
 /*
+ * Helper register definitions.
+ */
+#define UART_LSR_MASK           (UART_LSR_OE | UART_LSR_BI)
+
+/*
  * Number of supported registers in the UART.
  */
 #define NS16X50_REGS_NUM        (UART_SCR + 1)
@@ -92,7 +97,7 @@ struct vuart_ns16x50 {
 
 static bool cf_check ns16x50_iir_check_lsi(const struct vuart_ns16x50 *vdev)
 {
-    return false;
+    return vdev->regs[UART_LSR] & UART_LSR_MASK;
 }
 
 static bool cf_check ns16x50_iir_check_rda(const struct vuart_ns16x50 *vdev)
@@ -222,11 +227,16 @@ static int ns16x50_io_write8(
         }
         break;
 
+    case UART_LCR:
+        regs[UART_LCR] = val;
+        break;
+
     /* NB: Firmware (e.g. OVMF) may rely on SCR presence. */
     case UART_SCR:
         regs[UART_SCR] = val;
         break;
 
+    case UART_LSR: /* RO */
     default:
         rc = -EINVAL;
         break;
@@ -321,6 +331,15 @@ static int ns16x50_io_read8(
 
     case UART_IIR: /* RO */
         val = ns16x50_iir_get(vdev);
+        break;
+
+    case UART_LCR:
+        val = regs[UART_LCR];
+        break;
+
+    case UART_LSR:
+        val = regs[UART_LSR];
+        regs[UART_LSR] = val & ~UART_LSR_MASK;
         break;
 
     case UART_SCR:
@@ -474,6 +493,8 @@ static void ns16x50_reset(struct vuart_ns16x50 *vdev)
 
     memset(vdev->regs, 0, sizeof(vdev->regs));
     vdev->irq_asserted = false;
+
+    vdev->regs[UART_LSR] = UART_LSR_THRE | UART_LSR_TEMT;
 
     /* NB: report 115200 baud rate. */
     vdev->regs[NS16X50_REGS_NUM + UART_DLL] = divisor & UINT8_MAX;
