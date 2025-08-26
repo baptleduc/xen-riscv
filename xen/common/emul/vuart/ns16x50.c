@@ -123,6 +123,11 @@ static int ns16x50_io_write8(
         /* DLAB=0 */
         break;
 
+    /* NB: Firmware (e.g. OVMF) may rely on SCR presence. */
+    case UART_SCR:
+        regs[UART_SCR] = val;
+        break;
+
     default:
         rc = -EINVAL;
         break;
@@ -210,6 +215,10 @@ static int ns16x50_io_read8(
         }
 
         /* DLAB=0 */
+        break;
+
+    case UART_SCR:
+        val = regs[UART_SCR];
         break;
 
     default:
