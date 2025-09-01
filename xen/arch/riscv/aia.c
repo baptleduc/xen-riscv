@@ -11,6 +11,7 @@
 #include <xen/xvmalloc.h>
 
 #include <asm/aia.h>
+#include <asm/aplic.h>
 #include <asm/cpufeature.h>
 #include <asm/csr.h>
 #include <asm/current.h>
@@ -34,6 +35,24 @@ static bool __ro_after_init _aia_usable;
 bool aia_usable(void)
 {
     return _aia_usable;
+}
+
+void vcpu_aia_init(struct vcpu *v)
+{
+    int rc;
+
+    if ( !aia_usable() )
+        return;
+
+    /* AIA without MSI (APLIC without IMSIC) is not yet supported */
+    BUG_ON(!has_msi_support());
+
+    imsic_update_state(v, vgein_assign(v));
+
+    rc = imsic_map_if(v);
+    if ( rc )
+        /* Can't continue w/o correctly mapped IMSIC interrupt file */
+        domain_crash(v->domain);
 }
 
 static int vgein_init(unsigned int cpu)
