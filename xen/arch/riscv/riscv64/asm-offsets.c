@@ -2,6 +2,7 @@
 
 #include <asm/current.h>
 #include <asm/processor.h>
+
 #include <xen/types.h>
 
 #define DEFINE(_sym, _val)                                                 \
