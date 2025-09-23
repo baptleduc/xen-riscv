@@ -6,6 +6,7 @@
 #include <xen/string.h>
 
 #include <asm/guest_access.h>
+#include <asm/traps.h>
 
 #define COPY_from_guest     0U
 #define COPY_to_guest       BIT(0, U)
@@ -113,4 +114,64 @@ unsigned long copy_to_guest_phys(struct domain *d, paddr_t gpa, void *buf,
 {
     return copy_guest(buf, gpa, len, GPA_INFO(d),
                       COPY_to_guest | COPY_gpa);
+}
+
+/*
+ * Read the 16-bit instruction parcel at @addr with hlvx.hu. On a fault,
+ * @trap is filled in and ~0 is returned.
+ */
+static unsigned long read_guest_insn_parcel(unsigned long addr,
+                                            struct trap_info *trap)
+{
+    unsigned long val = ~0UL;
+
+    asm volatile ( "\n"
+        "1: hlvx.hu %[val], (%[addr])\n"
+        "2:\n"
+        ASM_EXTABLE_TRAP_INFO(1b, 2b, %[ti])
+        : [val] "+&r" (val), "+m" (*trap)
+        : [addr] "r" (addr), [ti] "r" (trap) );
+
+    return val;
+}
+
+unsigned long read_guest_insn(unsigned long guest_addr, unsigned int xlen,
+                              struct trap_info *trap)
+{
+    unsigned long mask, val;
+
+    ASSERT(xlen && xlen <= BITS_PER_LONG);
+
+    /*
+     * The guest's addresses are taken modulo 2^XLEN, XLEN being its own. The
+     * spec doesn't say whether hlvx does so where that is narrower than Xen's,
+     * so do it here: bits of @guest_addr above XLEN are to be ignored, and
+     * the address of the second parcel has to wrap around as the guest's
+     * own fetch would.
+     */
+    mask = GENMASK(xlen - 1, 0);
+
+    /*
+     * hlvx uses hstatus.SPVP for the privilege of the access, and the live
+     * vsatp/hgatp for the translation. Xen never installs a value of its own
+     * in hstatus (it is only saved on trap entry and restored before sret)
+     * and it doesn't reschedule before returning to the guest, so all three
+     * still belong to the vCPU which trapped.
+     */
+    val = read_guest_insn_parcel(guest_addr & mask, trap);
+
+    if ( !trap->scause && !INSN_IS_16BIT(val) )
+        val |= read_guest_insn_parcel((guest_addr + 2) & mask, trap) << 16;
+
+    /*
+     * Although HLVX instructions' explicit memory accesses require execute
+     * permissions, they still raise the same exceptions as other load
+     * instructions, rather than raising fetch exceptions instead.
+     */
+    if ( trap->scause == CAUSE_LOAD_PAGE_FAULT )
+        trap->scause = CAUSE_FETCH_PAGE_FAULT;
+    else if ( trap->scause == CAUSE_LOAD_ACCESS )
+        trap->scause = CAUSE_FETCH_ACCESS;
+
+    return val;
 }
