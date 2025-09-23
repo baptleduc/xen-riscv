@@ -14,6 +14,7 @@
 
 #include <asm/extable.h>
 #include <asm/cpufeature.h>
+#include <asm/guest_access.h>
 #include <asm/intc.h>
 #include <asm/processor.h>
 #include <asm/riscv_encoding.h>
@@ -191,6 +192,11 @@ static void timer_interrupt(void)
     raise_softirq(TIMER_SOFTIRQ);
 }
 
+static always_inline void advance_pc(struct cpu_user_regs *regs, int step)
+{
+    regs->sepc += step;
+}
+
 static always_inline unsigned long get_faulting_gpa(void)
 {
     /*
@@ -210,6 +216,118 @@ static always_inline unsigned long get_faulting_gpa(void)
     return (csr_read(CSR_HTVAL) << 2) | (csr_read(CSR_STVAL) & 0x3);
 }
 
+static int emulate_load(struct vcpu *vcpu, unsigned long fault_addr,
+                        unsigned long htinst)
+{
+    uint32_t data32;
+    int rc;
+    unsigned long insn;
+    int shift = 0, len = 0, insn_len = 0;
+    struct trap_info utrap = { 0 };
+    struct vintc *vintc = vcpu->domain->arch.vintc;
+
+    /* Determine trapped instruction */
+    if ( htinst & 0x1 )
+    {
+        /*
+         * Bit[0] == 1 implies trapped instruction value is
+         * transformed instruction or custom instruction.
+         */
+        insn = htinst | INSN_16BIT_MASK;
+        insn_len = (htinst & BIT(1, UL)) ? INSN_LEN(insn) : 2;
+    }
+    else
+    {
+        /*
+         * Bit[0] == 0 implies trapped instruction value is
+         * zero or special value.
+         */
+        insn = riscv_vcpu_unpriv_read(vcpu, true,
+                                      vcpu_guest_cpu_user_regs(vcpu)->sepc,
+                                      &utrap);
+        if ( utrap.scause )
+        {
+            /* Redirect trap if we failed to read instruction */
+            assert_failed("TODO: Redirect trap if we failed to read instruction\n");
+
+            return 1;
+        }
+
+        insn_len = INSN_LEN(insn);
+    }
+
+    /* Decode length of MMIO and shift */
+    if ( (insn & INSN_MASK_LW) == INSN_MATCH_LW )
+    {
+        len = 4;
+        shift = BITS_PER_BYTE * (sizeof(unsigned long) - len);
+    } else if ( (insn & INSN_MASK_LB) == INSN_MATCH_LB ) {
+        len = 1;
+        shift = BITS_PER_BYTE * (sizeof(unsigned long) - len);
+    } else if ( (insn & INSN_MASK_LBU) == INSN_MATCH_LBU ) {
+        len = 1;
+        shift = BITS_PER_BYTE * (sizeof(unsigned long) - len);
+#ifdef CONFIG_RISCV_64
+    } else if ( (insn & INSN_MASK_LD) == INSN_MATCH_LD ) {
+        len = 8;
+        shift = BITS_PER_BYTE * (sizeof(unsigned long) - len);
+    } else if ( (insn & INSN_MASK_LWU) == INSN_MATCH_LWU ) {
+        len = 4;
+#endif
+    } else if ( (insn & INSN_MASK_LH) == INSN_MATCH_LH ) {
+        len = 2;
+        shift = BITS_PER_BYTE * (sizeof(unsigned long) - len);
+    } else if ( (insn & INSN_MASK_LHU) == INSN_MATCH_LHU ) {
+        len = 2;
+#ifdef CONFIG_RISCV_64
+    } else if ( (insn & INSN_MASK_C_LD) == INSN_MATCH_C_LD ) {
+        len = 8;
+        shift = BITS_PER_BYTE * (sizeof(unsigned long) - len);
+        insn = RVC_RS2S(insn) << SH_RD;
+    } else if ((insn & INSN_MASK_C_LDSP) == INSN_MATCH_C_LDSP &&
+           ((insn >> SH_RD) & 0x1f)) {
+        len = 8;
+        shift = BITS_PER_BYTE * (sizeof(unsigned long) - len);
+#endif
+    } else if ( (insn & INSN_MASK_C_LW) == INSN_MATCH_C_LW ) {
+        len = 4;
+        shift = BITS_PER_BYTE * (sizeof(unsigned long) - len);
+        insn = RVC_RS2S(insn) << SH_RD;
+    } else if ( (insn & INSN_MASK_C_LWSP) == INSN_MATCH_C_LWSP &&
+                ((insn >> SH_RD) & 0x1f) ) {
+        len = 4;
+        shift = BITS_PER_BYTE * (sizeof(unsigned long) - len);
+    } else
+        return -EOPNOTSUPP;
+
+    /* Fault address should be aligned to length of MMIO */
+    if (fault_addr & (len - 1))
+        return -EIO;
+
+    printk("%s: pc=%#02lx, addr=%#02lx, len=%d, shift=%d\n",
+            __func__, vcpu_guest_cpu_user_regs(vcpu)->sepc, fault_addr, len,
+            shift);
+
+    if ( vintc->ops->is_access(vcpu, fault_addr) )
+    {
+        /* PLIC/APLIC access are always on 32bit */
+        ASSERT( len == 4 );
+
+        rc = vintc->ops->emulate_load(vcpu, fault_addr, &data32);
+        if ( rc < 0 )
+            return rc;
+
+        SET_RD(insn, vcpu_guest_cpu_user_regs(vcpu),
+               ((unsigned long)data32 << shift) >> shift);
+    }
+    else
+        return -EOPNOTSUPP;
+
+    advance_pc(vcpu_guest_cpu_user_regs(vcpu), insn_len);
+
+    return 0;
+}
+
 static void handle_guest_page_fault(unsigned long cause, struct cpu_user_regs *regs)
 {
     unsigned long addr;
@@ -219,6 +337,10 @@ static void handle_guest_page_fault(unsigned long cause, struct cpu_user_regs *r
 
     switch ( cause )
     {
+    case CAUSE_LOAD_GUEST_PAGE_FAULT:
+        rc = emulate_load(current, addr, csr_read(CSR_HTINST));
+        break;
+
     default:
         ASSERT_UNREACHABLE();
     }
