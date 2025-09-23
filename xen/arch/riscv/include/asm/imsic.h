@@ -77,6 +77,11 @@ struct vimsic_state {
     unsigned int vsfile_cpu;
 };
 
+static inline bool imsic_is_hw_vsfile(unsigned int vsfile_cpu)
+{
+    return vsfile_cpu < NR_CPUS;
+}
+
 struct dt_device_node;
 struct kernel_info;
 struct vcpu;
