@@ -5,6 +5,7 @@ obj-y += dom0less-build.o
 obj-y += domain.o
 obj-y += domain-build.o
 obj-$(CONFIG_EARLY_PRINTK) += early_printk.o
+obj-y += fdtdump.o
 obj-y += entry.o
 obj-$(CONFIG_HAS_EX_TABLE) += extables.o
 obj-y += guestcopy.o
