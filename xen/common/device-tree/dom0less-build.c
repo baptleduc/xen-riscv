@@ -26,6 +26,7 @@
 #include <public/event_channel.h>
 #include <public/io/xs_wire.h>
 
+#include <asm/fdtdump.h>
 #include <asm/setup.h>
 
 #include <xen/static-memory.h>
@@ -573,6 +574,10 @@ static int __init prepare_dtb_domU(struct domain *d, struct kernel_info *kinfo)
     ret = fdt_finish(kinfo->fdt);
     if ( ret < 0 )
         goto err;
+
+#ifdef CONFIG_DEVICE_TREE_DEBUG
+    fdt_dump(kinfo->fdt);
+#endif
 
     return 0;
 
