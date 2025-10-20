@@ -399,3 +399,19 @@ void domain_vaplic_deinit(struct domain *d)
     d->arch.vintc = NULL;
     xvfree(vaplic);
 }
+
+void vaplic_state_save(struct vcpu *v)
+{
+    if ( has_msi_support() )
+        imsic_state_save(v);
+    else
+        BUG_ON("unimplemented");
+}
+
+void vaplic_state_restore(struct vcpu *v)
+{
+    if ( has_msi_support() )
+        imsic_state_restore(v);
+    else
+        BUG_ON("unimplemented");
+}
