@@ -62,6 +62,7 @@ struct arch_vcpu {
     struct vtimer vtimer;
 
     struct imsic_state *imsic_state;
+    unsigned long vsfile_pcpu;
 
     register_t hcounteren;
     register_t hedeleg;
