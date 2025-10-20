@@ -447,3 +447,19 @@ void __init domain_vaplic_deinit(struct domain *d)
     XVFREE(vintc->private);
     XVFREE(vaplic);
 }
+
+void vaplic_state_save(struct vcpu *v)
+{
+    if ( has_msi_support() )
+        imsic_state_save(v);
+    else
+        BUG_ON("unimplemented");
+}
+
+void vaplic_state_restore(struct vcpu *v)
+{
+    if ( has_msi_support() )
+        imsic_state_restore(v);
+    else
+        BUG_ON("unimplemented");
+}
