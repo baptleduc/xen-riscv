@@ -100,4 +100,7 @@ int intc_make_domu_dt_node(const struct kernel_info *kinfo);
 int domain_vintc_init(struct domain *d);
 void domain_vintc_deinit(struct domain *d);
 
+void intc_state_save(struct vcpu *vcpu);
+void intc_state_restore(struct vcpu *vcpu);
+
 #endif /* ASM__RISCV__INTERRUPT_CONTOLLER_H */
