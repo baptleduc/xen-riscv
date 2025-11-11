@@ -4,7 +4,9 @@
  *
  */
 
+#include <xen/ctype.h>
 #include <xen/err.h>
+#include <xen/param.h>
 #include <xen/sched.h>
 #include <xen/vuart.h>
 #include <xen/xvmalloc.h>
@@ -14,6 +16,87 @@
 
 extern const struct vuart_emulator vuart_array_start[];
 extern const struct vuart_emulator vuart_array_end[];
+
+/* Global configuration via command line. */
+static domid_t __read_mostly opt_vuart_domid = DOMID_INVALID;
+static const struct vuart_info * __read_mostly opt_vuart_info;
+
+#define VUART_COMPAT    ""
+#define VUART_NAME      ""
+
+#define VUART(c,n,p,s,i) { \
+    .compatible = c, \
+    .name = n, \
+    .flags = VUART_CONSOLE_INPUT, \
+    .base_addr = p, \
+    .size = s, \
+    .irq = i, \
+}
+
+static const struct vuart_info vuart_supported[] =
+{
+};
+
+static int __init cf_check vuart_parse_cmdline(const char *s)
+{
+    const char *compat = VUART_COMPAT;
+    size_t compat_len = strlen(VUART_COMPAT);
+    const char *name = VUART_NAME;
+    size_t name_len = strlen(VUART_NAME);
+    const char *end;
+    domid_t domid;
+    unsigned int i;
+
+    /* vuart=domid:compatible,name */
+    if ( !isdigit(*s) )
+        return -EINVAL;
+
+    domid = simple_strtoul(s, &end, 0);
+    if ( domid >= DOMID_FIRST_RESERVED )
+        return -EINVAL;
+
+    if ( *end == '\0' )
+        goto match_defaults;
+
+    if ( *end != ':' )
+        return -EINVAL;
+
+    compat = end + 1;
+
+    while ( *end && *end != ',' )
+        end++;
+    if ( *end != ',' )
+        return -EINVAL;
+
+    compat_len = end - compat;
+    if ( !compat_len )
+        return -EINVAL;
+
+    name = end + 1;
+    name_len = strlen(name);
+    if ( !name_len )
+        return -EINVAL;
+
+ match_defaults:
+    for ( i = 0; i < ARRAY_SIZE(vuart_supported); i++ )
+    {
+        if ( compat_len != strlen(vuart_supported[i].compatible) ||
+             strncmp(compat, vuart_supported[i].compatible, compat_len) )
+            continue;
+
+        if ( name_len != strlen(vuart_supported[i].name) ||
+             strncmp(name, vuart_supported[i].name, name_len) )
+            continue;
+
+        opt_vuart_info = &vuart_supported[i];
+        opt_vuart_domid = domid;
+
+        return 0;
+    }
+
+    return -EINVAL;
+}
+custom_param("vuart", vuart_parse_cmdline);
 
 static const struct vuart_emulator *
 vuart_match_by_compatible(const struct domain *d, const char *compat)
@@ -58,6 +141,9 @@ int vuart_init(struct domain *d, const struct vuart_info *info)
     const struct vuart_emulator *emulator;
     struct vuart *vuart;
     int rc;
+
+    if ( !info )
+        return 0; /* Nothing to do */
 
     if ( d->console->vuart )
         return -EBUSY;
