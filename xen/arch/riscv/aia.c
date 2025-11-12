@@ -151,6 +151,8 @@ unsigned int vgein_assign(struct vcpu *v)
     else
         __set_bit(vgein_id, bmp);
 
+    vgein->owners[vgein_id] = v;
+
     spin_unlock_irqrestore(&vgein->lock, flags);
 
 #ifdef VGEIN_DEBUG
@@ -177,6 +179,7 @@ void vgein_release(struct vcpu *v, unsigned int vgen_id)
 
     spin_lock_irqsave(&vgein->lock, flags);
      __clear_bit(vgen_id, &vgein->bmp);
+    vgein->owners[vgen_id] = NULL;
     spin_unlock_irqrestore(&vgein->lock, flags);
 
 #ifdef VGEIN_DEBUG
@@ -185,4 +188,37 @@ void vgein_release(struct vcpu *v, unsigned int vgen_id)
 #endif
 
     vcpu_guest_cpu_user_regs(v)->hstatus &= ~HSTATUS_VGEIN;
+}
+
+void hgei_interrupt(void)
+{
+    unsigned long hgei_mask, flags;
+    struct vgein_ctrl *vgein_ = &this_cpu(vgein);
+
+    hgei_mask = csr_read(CSR_HGEIP) & csr_read(CSR_HGEIE);
+    csr_clear(CSR_HGEIE, hgei_mask);
+
+    spin_lock_irqsave(&vgein_->lock, flags);
+
+    for_each_set_bit ( vs_guest_file_id, hgei_mask )
+    {
+        unsigned int owners_index = vs_guest_file_id /*- 1*/;
+
+        /*
+         * vs_guest_file_id shouldn't be zero, as it will indicate that no
+         * guest external interrupt source is selected for VS-level external
+         * interrupts.
+         */
+        BUG_ON(!vs_guest_file_id);
+
+        if ( vgein_->owners[owners_index] )
+        {
+            printk("kick ->%pv, hgei_mask(%#lx)\n",
+                   vgein_->owners[owners_index], hgei_mask);
+
+            vcpu_kick(vgein_->owners[owners_index]);
+        }
+    }
+
+    spin_unlock_irqrestore(&vgein_->lock, flags);
 }

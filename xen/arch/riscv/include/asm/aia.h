@@ -17,4 +17,6 @@ void vgein_release(struct vcpu *v, unsigned int vgen_id);
 
 void vcpu_aia_init(struct vcpu *v);
 
+void hgei_interrupt(void);
+
 #endif /* ASM__RISCV__ACPI_H */
