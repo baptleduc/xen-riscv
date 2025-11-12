@@ -12,8 +12,9 @@
 #include <xen/sched.h>
 #include <xen/softirq.h>
 
-#include <asm/extables.h>
+#include <asm/aia.h>
 #include <asm/cpufeature.h>
+#include <asm/extables.h>
 #include <asm/guest_access.h>
 #include <asm/intc.h>
 #include <asm/processor.h>
@@ -504,6 +505,10 @@ void do_trap(struct cpu_user_regs *cpu_regs)
 
             case IRQ_S_TIMER:
                 timer_interrupt();
+                break;
+
+            case IRQ_S_GEXT:
+                hgei_interrupt();
                 break;
 
             default:
