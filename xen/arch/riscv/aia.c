@@ -86,6 +86,9 @@ unsigned int vgein_assign(struct vcpu *v)
     ASSERT(vgein_id < vgein_bmp->geilen);
 
     bitmap_set(bmp, vgein_id, 1);
+
+    vgein_bmp->owners[vgein_id] = v;
+
     spin_unlock_irqrestore(&vgein_bmp->lock, flags);
 
     /*
@@ -124,6 +127,7 @@ void vgein_release(struct vcpu *v, unsigned int vgen_id)
 
     spin_lock_irqsave(&vgein_bmp->lock, flags);
     bitmap_clear(vgein_bmp->bmp, vgen_id - 1, 1);
+    vgein_bmp->owners[vgen_id - 1] = NULL;
     spin_unlock_irqrestore(&vgein_bmp->lock, flags);
 
 #ifdef VGEIN_DEBUG
@@ -132,4 +136,37 @@ void vgein_release(struct vcpu *v, unsigned int vgen_id)
 #endif
 
     vcpu_guest_cpu_user_regs(v)->hstatus &= ~HSTATUS_VGEIN;
+}
+
+void hgei_interrupt(void)
+{
+    unsigned long hgei_mask, flags;
+    struct vgein_bmp *vgein = &this_cpu(vgein_bmp);
+
+    hgei_mask = csr_read(CSR_HGEIP) & csr_read(CSR_HGEIE);
+    csr_clear(CSR_HGEIE, hgei_mask);
+
+    spin_lock_irqsave(&vgein->lock, flags);
+
+    for_each_set_bit ( vs_guest_file_id, hgei_mask )
+    {
+        unsigned int owners_index = vs_guest_file_id - 1;
+
+        /*
+         * vs_guest_file_id shouldn't be zero, as it will indicate that no
+         * guest external interrupt source is selected for VS-level external
+         * interrupts.
+         */
+        BUG_ON(!vs_guest_file_id);
+
+        if ( vgein->owners[owners_index] )
+        {
+            printk("kick ->%pv, hgei_mask(%#lx)\n",
+                   vgein->owners[owners_index], hgei_mask);
+
+            vcpu_kick(vgein->owners[owners_index]);
+        }
+    }
+
+    spin_unlock_irqrestore(&vgein->lock, flags);
 }
