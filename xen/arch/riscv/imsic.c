@@ -15,6 +15,7 @@
 #include <xen/device_tree.h>
 #include <xen/domain.h>
 #include <xen/errno.h>
+#include <xen/event.h>
 #include <xen/fdt-domain-build.h>
 #include <xen/fdt-kernel.h>
 #include <xen/init.h>
@@ -396,6 +397,11 @@ void imsic_state_save(struct vcpu *v)
     write_lock_irqsave(&imsic_state->vsfile_lock, flags);
     imsic_state->vsfile_pcpu = cpuid_to_hartid(current->processor);
     write_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
+
+    read_lock_irqsave(&imsic_state->vsfile_lock, flags);
+    if (imsic_state->vsfile_pcpu != NR_CPUS)
+        csr_set(CSR_HGEIE, BIT(imsic_state->guest_file_id, UL));
+    read_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
 }
 
 void imsic_state_restore(struct vcpu *v)
