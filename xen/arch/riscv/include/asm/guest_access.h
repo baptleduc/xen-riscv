@@ -32,6 +32,8 @@ unsigned long riscv_vcpu_unpriv_read(struct vcpu *vcpu,
                      unsigned long guest_addr,
                      struct trap_info *trap);
 
+void riscv_vcpu_trap_redirect(struct vcpu *v, const struct trap_info *trap);
+
 #endif /* ASM__RISCV__GUEST_ACCESS_H */
 /*
  * Local variables:

@@ -12,6 +12,11 @@
 #define _UL(X) _AC(X, UL)
 #define _ULL(X) _AC(X, ULL)
 
+/* Status register flags */
+#define SR_SIE		_UL(0x00000002) /* Supervisor Interrupt Enable */
+#define SR_SPIE		_UL(0x00000020) /* Previous Supervisor IE */
+#define SR_SPP		_UL(0x00000100) /* Previously Supervisor */
+
 /* clang-format off */
 #define MSTATUS_SIE			_UL(0x00000002)
 #define MSTATUS_MIE			_UL(0x00000008)
