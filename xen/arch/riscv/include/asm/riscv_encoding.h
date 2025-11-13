@@ -12,6 +12,10 @@
 #define _UL(X) _AC(X, UL)
 #define _ULL(X) _AC(X, ULL)
 
+#define INSN_OPCODE_MASK       _UL(0x007c)
+#define INSN_OPCODE_SHIFT      2
+#define INSN_OPCODE_SYSTEM     28
+
 /* Status register flags */
 #define SR_SIE		_UL(0x00000002) /* Supervisor Interrupt Enable */
 #define SR_SPIE		_UL(0x00000020) /* Previous Supervisor IE */
