@@ -72,6 +72,8 @@ struct vuart *vuart_find_by_io_range(struct domain *d,
 
 int vuart_put_rx(struct domain *d, char c);
 
+const struct vuart_info *vuart_probe(const struct domain *d);
+
 #ifdef CONFIG_VUART_FRAMEWORK
 
 int vuart_init(struct domain *d, const struct vuart_info *info);
