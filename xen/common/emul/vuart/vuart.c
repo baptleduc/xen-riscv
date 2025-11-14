@@ -21,8 +21,13 @@ extern const struct vuart_emulator vuart_array_end[];
 static domid_t __read_mostly opt_vuart_domid = DOMID_INVALID;
 static const struct vuart_info * __read_mostly opt_vuart_info;
 
+#ifdef CONFIG_VUART_NS16X50
+#define VUART_COMPAT    "ns16550"
+#define VUART_NAME      "com1"
+#else
 #define VUART_COMPAT    ""
 #define VUART_NAME      ""
+#endif
 
 #define VUART(c,n,p,s,i) { \
     .compatible = c, \
@@ -35,6 +40,12 @@ static const struct vuart_info * __read_mostly opt_vuart_info;
 
 static const struct vuart_info vuart_supported[] =
 {
+#ifdef CONFIG_VUART_NS16X50
+    VUART("ns16550", "com1", 0x3f8, 8, 4),
+    VUART("ns16550", "com2", 0x2f8, 8, 3),
+    VUART("ns16550", "com3", 0x3fe, 8, 4),
+    VUART("ns16550", "com4", 0x2fe, 8, 3),
+#endif
 };
 
 static int __init cf_check vuart_parse_cmdline(const char *s)
@@ -132,6 +143,14 @@ struct vuart *vuart_find_by_io_range(struct domain *d, unsigned long addr,
          addr >= vuart->info->base_addr &&
          addr + size <= vuart->info->base_addr + vuart->info->size )
         return vuart;
+
+    return NULL;
+}
+
+const struct vuart_info *vuart_probe(const struct domain *d)
+{
+    if ( d->domain_id == opt_vuart_domid )
+        return opt_vuart_info;
 
     return NULL;
 }
