@@ -198,3 +198,34 @@ void vcpu_sync_interrupts(struct vcpu *v)
 #   error "Update v->arch.vsieh"
 #endif
 }
+
+static void vcpu_update_hvip(const struct vcpu *v)
+{
+    csr_write(CSR_HVIP, v->arch.hvip);
+}
+
+void vcpu_flush_interrupts(struct vcpu *v)
+{
+    if ( ACCESS_ONCE(v->arch.irqs_pending_mask[0]) )
+    {
+        register_t *hvip = &v->arch.hvip;
+
+        unsigned long mask = xchg(&v->arch.irqs_pending_mask[0], 0UL);
+        unsigned long val = ACCESS_ONCE(v->arch.irqs_pending[0]) & mask;
+
+        *hvip &= ~mask;
+        *hvip |= val;
+
+        vcpu_update_hvip(v);
+    }
+
+/*
+ * Flush AIA high interrupts.
+ *
+ * It is necessary to do only for CONFIG_RISCV_32 which isn't
+ * supported now.
+ */
+#ifdef CONFIG_RISCV_32
+#   error "Update v->arch.hviph"
+#endif
+}

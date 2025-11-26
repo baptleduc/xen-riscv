@@ -174,6 +174,8 @@ static void check_for_pcpu_work(void)
     struct vcpu *c = current;
 
     vcpu_sync_interrupts(c);
+
+    vcpu_flush_interrupts(c);
 }
 
 void do_trap(struct cpu_user_regs *cpu_regs)
