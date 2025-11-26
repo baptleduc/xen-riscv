@@ -226,6 +226,22 @@ static always_inline unsigned long get_faulting_gpa(void)
     return (csr_read(CSR_HTVAL) << 2) | (csr_read(CSR_STVAL) & 0x3);
 }
 
+static bool is_load_guest_page_fault(unsigned long scause)
+{
+    /*
+     * If a g-stage page fault occurs, the direct approach
+     * is to let the g-stage page fault handler handle it
+     * naturally, however, calling the g-stage page fault
+     * handler here seems rather strange.
+     * Considering this is a corner case, we can directly
+     * return to the guest and re-execute the same PC, this
+     * will trigger a g-stage page fault again and then the
+     * regular g-stage page fault handler will populate
+     * g-stage page table.
+     */
+    return (scause == CAUSE_LOAD_GUEST_PAGE_FAULT);
+}
+
 static int emulate_load(struct vcpu *vcpu, unsigned long fault_addr,
                         unsigned long htinst)
 {
@@ -257,10 +273,14 @@ static int emulate_load(struct vcpu *vcpu, unsigned long fault_addr,
                                       &utrap);
         if ( utrap.scause )
         {
-            /* Redirect trap if we failed to read instruction */
-            assert_failed("TODO: Redirect trap if we failed to read instruction\n");
+            if ( is_load_guest_page_fault(utrap.scause) )
+                return 1;
 
-            return 1;
+            utrap.sepc = guest_cpu_user_regs()->sepc;
+
+			riscv_vcpu_trap_redirect(vcpu, &utrap);
+
+			return 1;
         }
 
         insn_len = INSN_LEN(insn);
@@ -368,10 +388,13 @@ static int emulate_store(struct vcpu *vcpu, unsigned long fault_addr,
                                       &utrap);
         if ( utrap.scause )
         {
-            /* Redirect trap if we failed to read instruction */
+            if ( is_load_guest_page_fault(utrap.scause) )
+                return 1;
+
             utrap.sepc = vcpu_guest_cpu_user_regs(vcpu)->sepc;
-            printk("TODO: we failed to read the trapped insns, "
-                    "so redirect trap to guest\n");
+
+			riscv_vcpu_trap_redirect(vcpu, &utrap);
+
             return 1;
         }
         insn_len = INSN_LEN(insn);
