@@ -74,7 +74,7 @@ do {                            \
 
 bool imsic_has_interrupt(const struct vcpu *vcpu)
 {
-	struct imsic_state *imsic_state = vcpu->arch.imsic_state;
+	struct vimsic_state *imsic_state = vcpu->arch.vimsic_state;
 	unsigned long flags;
 	bool ret = false;
 
