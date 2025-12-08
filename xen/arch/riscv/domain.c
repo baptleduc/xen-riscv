@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 
+#include <xen/cpumask.h>
 #include <xen/mm.h>
 #include <xen/sched.h>
+#include <xen/smp.h>
 
 #include <asm/cpufeature.h>
 #include <asm/csr.h>
@@ -120,4 +122,16 @@ int arch_vcpu_create(struct vcpu *v)
 void arch_vcpu_destroy(struct vcpu *v)
 {
     free_xenheap_pages(v->arch.stack, STACK_ORDER);
+}
+
+void vcpu_kick(struct vcpu *v)
+{
+    bool running = v->is_running;
+
+    vcpu_unblock(v);
+    if ( running && v != current )
+    {
+        perfc_incr(vcpu_kick);
+        smp_send_event_check_mask(cpumask_of(v->processor));
+    }
 }
