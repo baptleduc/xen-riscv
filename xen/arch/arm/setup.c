@@ -516,6 +516,8 @@ void asmlinkage __init noreturn start_xen(unsigned long fdt_paddr)
     for_each_domain( d )
         domain_unpause_by_systemcontroller(d);
 
+    printk(">>>>>>>>>>>>>>>>> size of struct vcpu: %ld\n", sizeof(struct vcpu));
+
     /* Switch on to the dynamically allocated stack for the idle vcpu
      * since the static one we're running on is about to be freed. */
     memcpy(idle_vcpu[0]->arch.cpu_info, get_cpu_info(),
