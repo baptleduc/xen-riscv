@@ -62,10 +62,21 @@ struct arch_vcpu {
     register_t hedeleg;
     register_t hideleg;
     register_t henvcfg;
+    register_t hie;
     register_t hstateen0;
+    register_t htinst;
+    register_t htimedelta;
+    register_t htval;
     register_t hvip;
 
     register_t vsatp;
+    register_t vscause;
+    register_t vsepc;
+    register_t vsie;
+    register_t vsscratch;
+    register_t vsstatus;
+    register_t vstval;
+    register_t vstvec;
 
     /*
      * VCPU interrupts
