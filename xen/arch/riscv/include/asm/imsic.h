@@ -95,4 +95,6 @@ int vcpu_imsic_init(struct vcpu *v);
 unsigned int vcpu_guest_file_id(const struct vcpu *v);
 void imsic_set_guest_file_id(const struct vcpu *v, unsigned int guest_file_id);
 
+int imsic_map_if(struct vcpu *v);
+
 #endif /* ASM_RISCV_IMSIC_H */
