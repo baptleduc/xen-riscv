@@ -8,6 +8,7 @@
 #include <xen/bug.h>
 #include <xen/errno.h>
 #include <xen/lib.h>
+#include <xen/nospec.h>
 #include <xen/sched.h>
 #include <xen/softirq.h>
 
@@ -17,6 +18,7 @@
 #include <asm/guest_access.h>
 #include <asm/plic.h>
 #include <asm/processor.h>
+#include <asm/riscv_encoding.h>
 #include <asm/sbi.h>
 #include <asm/setup.h>
 #include <asm/traps.h>
@@ -27,11 +29,6 @@
 
 #define cast_to_bug_frame(addr) \
     (const struct bug_frame *)(addr)
-
-#define print_csr(_csr) \
-    do {    \
-        printk("\t" #_csr ": 0x%02lx\n", csr_read(_csr)); \
-    } while ( 0 )
 
 /*
  * Initialize the trap handling.
@@ -78,9 +75,11 @@ static const char *decode_trap_cause(unsigned long cause)
         [CAUSE_STORE_GUEST_PAGE_FAULT] = "Guest Store/AMO Page Fault",
     };
 
-    if ( cause < ARRAY_SIZE(trap_causes) && trap_causes[cause] )
-        return trap_causes[cause];
-    return "UNKNOWN";
+    const char *res = cause < ARRAY_SIZE(trap_causes)
+                      ? array_access_nospec(trap_causes, cause)
+                      : NULL;
+
+    return res ?: "UNKNOWN";
 }
 
 static const char *decode_reserved_interrupt_cause(unsigned long irq_cause)
@@ -90,7 +89,7 @@ static const char *decode_reserved_interrupt_cause(unsigned long irq_cause)
     case IRQ_M_SOFT:
         return "M-mode Software Interrupt";
     case IRQ_M_TIMER:
-        return "M-mode TIMER Interrupt";
+        return "M-mode Timer Interrupt";
     case IRQ_M_EXT:
         return "M-mode External Interrupt";
     default:
@@ -122,15 +121,6 @@ static const char *decode_cause(unsigned long cause)
 
     return decode_trap_cause(cause);
 }
-
-// static void do_unexpected_trap(const struct cpu_user_regs *regs)
-// {
-//     unsigned long cause = csr_read(CSR_SCAUSE);
-
-//     printk("Unhandled exception: %s\n", decode_cause(cause));
-
-//     die();
-// }
 
 void show_execution_state(const struct cpu_user_regs *regs)
 {
@@ -296,56 +286,85 @@ void enter_hypervisor_from_guest(void)
 //     csr_clear(CSR_HSTATUS, HSTATUS_SPV);
 // }
 
-static void dump_csrs(unsigned long cause)
+static void dump_general_regs(const struct cpu_user_regs *regs)
 {
+    printk("GPRs\n");
+#define X(regs, name, delim) \
+    printk("%-4s: %016lx" delim, #name, (regs)->name)
+
+    X(regs, ra, " "); X(regs, sp, "\n");
+    X(regs, gp, " "); X(regs, tp, "\n");
+    X(regs, t0, " "); X(regs, t1, "\n");
+    X(regs, t2, " "); X(regs, s0, "\n");
+    X(regs, s1, " "); X(regs, a0, "\n");
+    X(regs, a1, " "); X(regs, a2, "\n");
+    X(regs, a3, " "); X(regs, a4, "\n");
+    X(regs, a5, " "); X(regs, a6, "\n");
+    X(regs, a7, " "); X(regs, s2, "\n");
+    X(regs, s3, " "); X(regs, s4, "\n");
+    X(regs, s5, " "); X(regs, s6, "\n");
+    X(regs, s7, " "); X(regs, s8, "\n");
+    X(regs, s9, " "); X(regs, s10, "\n");
+    X(regs, s11, " "); X(regs, t3, "\n");
+    X(regs, t4, " "); X(regs, t5, "\n");
+    X(regs, t6, "\n");
+
+#undef X
+}
+
+static void dump_csrs(const char *ctx)
+{
+    unsigned long v;
     unsigned long hstatus;
     bool gva;
 
-    printk("\nUnhandled Exception! dumping CSRs...\n");
+#define X(name, csr, fmt, ...) \
+    v = csr_read(csr); \
+    printk("%-10s: %016lx" fmt, #name, v, ##__VA_ARGS__)
 
-    printk("Supervisor CSRs\n");
-    print_csr(CSR_STVEC);
-    print_csr(CSR_SATP);
-    print_csr(CSR_SEPC);
-
-    hstatus = csr_read(CSR_HSTATUS);
+    printk("Hypervisor CSRs\n");
+    X(htval, CSR_HTVAL, " ");  X(htinst, CSR_HTINST, "\n");
+    X(hedeleg, CSR_HEDELEG, " "); X(hideleg, CSR_HIDELEG, "\n");
+    X(hstatus, CSR_HSTATUS, " [%s%s%s%s%s%s ]\n",
+      (v & HSTATUS_VTSR) ? " VTSR" : "",
+      (v & HSTATUS_VTVM) ? " VTVM" : "",
+      (v & HSTATUS_HU)   ? " HU"   : "",
+      (v & HSTATUS_SPVP) ? " SPVP" : "",
+      (v & HSTATUS_SPV)  ? " SPV"  : "",
+      (v & HSTATUS_GVA)  ? " GVA"  : "");
+    hstatus = v;
     gva = !!(hstatus & HSTATUS_GVA);
 
-    printk("\tCSR_STVAL: 0x%02lx%s\n",
-            csr_read(CSR_STVAL),
-            gva ? ", (guest virtual address)" : "");
+    X(hgatp, CSR_HGATP, "\n");
+    if (riscv_isa_extension_available(NULL, SMSTATEEN)){
+        X(hstateen0, CSR_HSTATEEN0, "\n");
+    }
 
-    printk("\tCSR_SCAUSE: 0x%02lx\n", cause);
-    printk("\t\tDescription: %s\n", decode_cause(cause));
-    print_csr(CSR_SSTATUS);
+    printk("\nSupervisor CSRs\n");
+    X(stvec, CSR_STVEC, "\n");
+    X(satp, CSR_SATP, "\n");
+    X(sepc, CSR_SEPC, "\n");
+    X(stval, CSR_STVAL, "%s\n", gva ? " (guest virtual address)" : "");
+    X(scause, CSR_SCAUSE, " %s[%s]\n", ctx ? ctx : "", decode_cause(v));
+    X(status, CSR_SSTATUS, "\n");
 
     printk("\nVirtual Supervisor CSRs\n");
-    print_csr(CSR_VSTVEC);
-    print_csr(CSR_VSATP);
-    print_csr(CSR_VSEPC);
-    print_csr(CSR_VSTVAL);
-    cause = csr_read(CSR_VSCAUSE);
-    printk("\tCSR_VCAUSE: 0x%02lx\n", cause);
-    printk("\t\tDescription: %s\n", decode_cause(cause));
-    print_csr(CSR_VSSTATUS);
+    X(vstvec, CSR_VSTVEC, "\n");
+    X(vsatp, CSR_VSATP, "\n");
+    X(vsepc, CSR_VSEPC, "\n");
+    X(vstval, CSR_VSTVAL, "\n");
+    X(vscause, CSR_VSCAUSE, " [%s]\n", decode_cause(v));
+    X(vsstatus, CSR_VSSTATUS, "\n");
 
-    printk("\nHypervisor CSRs\n");
+#undef X
+}
 
-    print_csr(CSR_HSTATUS);
-    printk("\t\thstatus.VTSR=%d\n", !!(hstatus & HSTATUS_VTSR));
-    printk("\t\thstatus.VTVM=%d\n", !!(hstatus & HSTATUS_VTVM));
-    printk("\t\thstatus.HU=%d\n", !!(hstatus & HSTATUS_HU));
-    printk("\t\thstatus.SPVP=%d\n", !!(hstatus & HSTATUS_SPVP));
-    printk("\t\thstatus.SPV=%d\n", !!(hstatus & HSTATUS_SPV));
-    printk("\t\thstatus.GVA=%d\n", !!(hstatus & HSTATUS_GVA));
-    print_csr(CSR_HGATP);
-    print_csr(CSR_HTVAL);
-    print_csr(CSR_HTINST);
-    print_csr(CSR_HEDELEG);
-    print_csr(CSR_HIDELEG);
-    print_csr(CSR_HSTATEEN0);
+static void do_unexpected_trap(const char *ctx, const struct cpu_user_regs *regs)
+{
+    dump_csrs(ctx);
+    dump_general_regs(regs);
 
-    panic(__func__);
+    die();
 }
 
 void context_restore_csrs(struct vcpu *vcpu)
@@ -682,7 +701,7 @@ void do_trap(struct cpu_user_regs *cpu_regs)
             timer_interrupt(cause, cpu_regs);
             break;
         default:
-            dump_csrs(cause);
+            do_unexpected_trap("Unhandled interrupt", cpu_regs);
             break;
         }
     } else {
@@ -696,7 +715,7 @@ void do_trap(struct cpu_user_regs *cpu_regs)
             handle_guest_page_fault(cause, cpu_regs);
             break;
         default:
-            dump_csrs(cause);
+            do_unexpected_trap("Unhandled exception", cpu_regs);
             break;
         }
     }
