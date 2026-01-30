@@ -107,4 +107,6 @@ struct aplic_regs {
     uint32_t target[1023];      /* 0x3008 */
 };
 
+bool has_msi_support(void);
+
 #endif /* ASM_RISCV_APLIC_H */
