@@ -2,8 +2,13 @@
 
 #include <xen/init.h>
 #include <xen/mm.h>
+#include <xen/sections.h>
 #include <xen/sched.h>
 #include <xen/vmap.h>
+
+#include <asm/setup.h>
+
+struct csr_masks __ro_after_init csr_masks;
 
 static void continue_new_vcpu(struct vcpu *prev)
 {
