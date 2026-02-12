@@ -10,17 +10,23 @@ XEN_BIN?=$(XEN_ROOT)/xen/xen
 INITRD_STAMP := .stamp_initrd_with_tools
 XEN_MAKE := $(MAKE) -C $(XEN_ROOT) -j$(nproc)
 
+TOOLS_CONFIG = \
+	cp $(CONFIGS_DIR)/config_tools.status $(XEN_ROOT)/tools/config.status && \
+	cd $(XEN_ROOT)/tools && bash ./config.status
+
+XEN_CONFIG = \
+	cp $(CONFIGS_DIR)/config_xen.status $(XEN_ROOT)/config.status && \
+	cd $(XEN_ROOT) && bash ./config.status
+
 .PHONY: all clean initrd-tools dist-tools dist-xen dist build-tools build-xen build go
 
 # Dist Targets build and install inside the `/dist` directory of the Xen source tree.
 dist-tools:
-	cp $(CONFIGS_DIR)/config_tools.status $(XEN_ROOT)/tools/config.status
-	bash -c "cd $(XEN_ROOT)/tools && bash ./config.status"
+	$(TOOLS_CONFIG)
 	$(XEN_MAKE) dist-tools
 
 dist-xen:
-	cp  $(CONFIGS_DIR)/config_xen.status $(XEN_ROOT)/config.status
-	bash -c "cd $(XEN_ROOT) && bash ./config.status"
+	$(XEN_CONFIG)
 	$(XEN_MAKE) dist-xen
 
 dist: dist-tools dist-xen
@@ -64,15 +70,17 @@ initrd-tools: dist-tools
 	
 # Build targets
 build-tools:
+	$(TOOLS_CONFIG)
 	$(XEN_MAKE) build-tools
 
 build-xen:
+	$(XEN_CONFIG)
 	$(XEN_MAKE) build-xen
 
 build: build-tools build-xen
 
 
-go: $(INITRD) $(KERNEL) $(QEMU) $(OPENSBI)
+go: $(INITRD) $(KERNEL) $(QEMU) $(OPENSBI) $(XEN_BIN) $(DTB_SCRIPT)
 	cd $(DTB_DIR)
 	bash $(DTB_SCRIPT) dom0-test $(DTB_DIR) $(OPENSBI) $(QEMU) $(XEN_BIN) $(KERNEL) $(INITRD)
 	cd -
