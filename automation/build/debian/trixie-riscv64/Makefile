@@ -3,19 +3,25 @@ nproc ?= $(shell nproc)
 KERNEL?=$(BINARIES_DIR)/Image.gz
 QEMU?=$(BINARIES_DIR)/qemu-system-riscv64
 OPENSBI?=$(BINARIES_DIR)/opensbi-riscv64-generic-fw_dynamic.bin
-INITRD?=$(BINARIES_DIR)/initrd.img
+INITRD?=$(BUILD_DIR)/initrd.img
+DTB_SCRIPT?=$(DTB_DIR)/generate_dtb.sh
 XEN_BIN?=$(XEN_ROOT)/xen/xen
 
-INITRD_STAMP := /.stamp_initrd_with_tools
+INITRD_STAMP := .stamp_initrd_with_tools
+XEN_MAKE := $(MAKE) -C $(XEN_ROOT) -j$(nproc)
 
 .PHONY: all clean initrd-tools dist-tools dist-xen dist build-tools build-xen build go
 
 # Dist Targets build and install inside the `/dist` directory of the Xen source tree.
 dist-tools:
-	$(MAKE) -C $(XEN_ROOT) -j$(nproc) dist-tools
+	cp $(CONFIGS_DIR)/config_tools.status $(XEN_ROOT)/tools/config.status
+	bash -c "cd $(XEN_ROOT)/tools && bash ./config.status"
+	$(XEN_MAKE) dist-tools
 
 dist-xen:
-	$(MAKE) -C $(XEN_ROOT) -j$(nproc) dist-xen
+	cp  $(CONFIGS_DIR)/config_xen.status $(XEN_ROOT)/config.status
+	bash -c "cd $(XEN_ROOT) && bash ./config.status"
+	$(XEN_MAKE) dist-xen
 
 dist: dist-tools dist-xen
 
@@ -54,18 +60,20 @@ initrd-tools: dist-tools
 	cp $(RCS_FILE) $(INITRD_DIR)/etc/init.d/
 	mkdir -p $(INITRD_DIR)/proc
 	mkdir -p $(INITRD_DIR)/sys
-	genext2fs -b 200000 -N 1024 -U -d $(INITRD_DIR)/ $(INITRD)
+	genext2fs -b 200000 -N 1444 -U -d $(INITRD_DIR)/ $(INITRD)
 	
 # Build targets
 build-tools:
-	$(MAKE) -C $(XEN_ROOT) -j$(nproc) build-tools
+	$(XEN_MAKE) build-tools
 
 build-xen:
-	$(MAKE) -C $(XEN_ROOT) -j$(nproc) build-xen
+	$(XEN_MAKE) build-xen
 
 build: build-tools build-xen
 
 
 go: $(INITRD) $(KERNEL) $(QEMU) $(OPENSBI)
-	bash ./generate_dtb.sh dom0-test $(BINARIES_DIR) $(OPENSBI) $(QEMU) $(XEN_BIN) $(KERNEL) $(INITRD)
-	$(QEMU) -M virt -bios $(OPENSBI) -smp 1 -nographic -m 2g -kernel $(XEN_BIN) -device loader,file=$(KERNEL),addr=0x808ef000 -device loader,file=$(INITRD),addr=0x90400000 -dtb $(BINARIES_DIR)/dom0-qemu-virt.dtb
+	cd $(DTB_DIR)
+	bash $(DTB_SCRIPT) dom0-test $(DTB_DIR) $(OPENSBI) $(QEMU) $(XEN_BIN) $(KERNEL) $(INITRD)
+	cd -
+	$(QEMU) -M virt -bios $(OPENSBI) -smp 1 -nographic -m 2g -kernel $(XEN_BIN) -device loader,file=$(KERNEL),addr=0x808ef000 -device loader,file=$(INITRD),addr=0x90400000 -dtb $(DTB_DIR)/dom0-qemu-virt.dtb
