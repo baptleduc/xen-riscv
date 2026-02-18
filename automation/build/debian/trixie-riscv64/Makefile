@@ -18,7 +18,21 @@ XEN_CONFIG = \
 	cp $(CONFIGS_DIR)/config_xen.status $(XEN_ROOT)/config.status && \
 	cd $(XEN_ROOT) && bash ./config.status
 
-.PHONY: all clean initrd-tools dist-tools dist-xen dist build-tools build-xen build go
+.PHONY: all clean help initrd-tools dist-tools dist-xen dist build-tools build-xen build go initrd
+
+help:
+	@echo "Available targets:"
+	@echo "  build-tools      - Build Xen tools"
+	@echo "  build-xen        - Build Xen hypervisor"
+	@echo "  build            - Build both tools and Xen"
+	@echo "  dist-tools       - Build and install tools to /dist"
+	@echo "  dist-xen         - Build and install Xen to /dist"
+	@echo "  dist             - Build and install tools and Xen to /dist"
+	@echo "  initrd           - Create basic initrd image"
+	@echo "  initrd-tools     - Create initrd with Xen tools included"
+	@echo "  go               - Launch Xen with dom0 in QEMU"
+	@echo "  clean            - Clean build artifacts (distclean)"
+	@echo "  help             - Display this help message"
 
 # Dist Targets build and install inside the `/dist` directory of the Xen source tree.
 dist-tools:
@@ -30,6 +44,9 @@ dist-xen:
 	$(XEN_MAKE) dist-xen
 
 dist: dist-tools dist-xen
+
+clean:
+	$(XEN_MAKE) distclean
 
 $(INITRD_STAMP): 
 	touch $(INITRD_STAMP)
