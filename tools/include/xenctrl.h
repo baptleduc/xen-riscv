@@ -46,6 +46,7 @@
 #include <xen/xsm/flask_op.h>
 #include <xen/kexec.h>
 #include <xen/platform.h>
+#include <xen/foreign/riscv64.h>
 
 #include "xentoollog.h"
 
@@ -83,6 +84,10 @@
 #define xen_mb()   asm volatile ("dmb sy" : : : "memory")
 #define xen_rmb()  asm volatile ("dmb sy" : : : "memory")
 #define xen_wmb()  asm volatile ("dmb sy" : : : "memory")
+#elif defined(__riscv)
+#define xen_mb()       asm volatile("fence iorw, iorw" : : : "memory")
+#define xen_rmb()      asm volatile("fence ir, ir" : : : "memory")
+#define xen_wmb()      asm volatile("fence ow, ow" : : : "memory")
 #else
 #error "Define barriers"
 #endif

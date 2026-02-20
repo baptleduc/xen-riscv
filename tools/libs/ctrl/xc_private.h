@@ -430,6 +430,11 @@ static inline int xc_core_arch_auto_translated_physmap(const xc_domaininfo_t *in
 {
     return 1;
 }
+#elif defined(__riscv)
+static inline int xc_core_arch_auto_translated_physmap(const xc_domaininfo_t *info)
+{
+    return 1;
+}
 #endif
 
 #endif /* __XC_PRIVATE_H__ */

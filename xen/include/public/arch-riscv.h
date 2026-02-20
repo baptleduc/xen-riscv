@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: MIT */
 /*
  * arch-riscv.h
  *
@@ -51,6 +51,9 @@ typedef uint64_t xen_ulong_t;
 #define PRI_xen_ulong PRIx64
 
 #if defined(__XEN__) || defined(__XEN_TOOLS__)
+
+struct vcpu_guest_core_regs {
+}; typedef struct vcpu_guest_core_regs vcpu_guest_core_regs_t;
 
 struct vcpu_guest_context {
 };
