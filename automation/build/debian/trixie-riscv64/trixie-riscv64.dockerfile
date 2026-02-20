@@ -98,6 +98,7 @@ COPY --from=registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/qem
     /qemu-system-riscv64 /opensbi-riscv64-generic-fw_dynamic.bin ${BINARIES_DIR}/
 
 # Local files
+COPY xl.conf ${INITRD_DIR}/etc/xen/
 COPY config_tools.status config_xen.status ${CONFIGS_DIR}/
 COPY Makefile .
 COPY generate_dtb.sh ${DTB_DIR}/
