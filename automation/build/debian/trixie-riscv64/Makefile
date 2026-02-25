@@ -1,11 +1,19 @@
 nproc ?= $(shell nproc)
 
-KERNEL?=$(BINARIES_DIR)/Image.gz
+LINUX_ROOT?=$(BUILD_DIR)/linux
+KERNEL?=$(LINUX_ROOT)/arch/riscv/boot/Image.gz
+KERNEL_SYMBOL ?= $(LINUX_ROOT)/vmlinux
+
 QEMU?=$(BINARIES_DIR)/qemu-system-riscv64
 OPENSBI?=$(BINARIES_DIR)/opensbi-riscv64-generic-fw_dynamic.bin
 INITRD?=$(BUILD_DIR)/initrd.img
 DTB_SCRIPT?=$(DTB_DIR)/generate_dtb.sh
+
+XEN_ROOT?=$(BUILD_DIR)/xen
 XEN_BIN?=$(XEN_ROOT)/xen/xen
+XEN_SYMBOL?=$(XEN_ROOT)/xen/xen-syms
+
+GDB?=/usr/bin/gdb-multiarch
 
 INITRD_STAMP := .stamp_initrd_with_tools
 XEN_MAKE := $(MAKE) -C $(XEN_ROOT) -j$(nproc)
@@ -18,7 +26,32 @@ XEN_CONFIG = \
 	cp $(CONFIGS_DIR)/config_xen.status $(XEN_ROOT)/config.status && \
 	cd $(XEN_ROOT) && bash ./config.status
 
-.PHONY: all clean help initrd-tools dist-tools dist-xen dist build-tools build-xen build go initrd
+QEMU_BASE_FLAGS = \
+	-M virt \
+	-bios $(OPENSBI) \
+	-smp 1 \
+	-nographic \
+	-m 2g \
+	-kernel $(XEN_BIN) \
+	-device loader,file=$(KERNEL),addr=0x808ef000 \
+	-device loader,file=$(INITRD),addr=0x90400000 \
+	-dtb $(DTB_DIR)/dom0-qemu-virt.dtb
+
+QEMU_DEBUG_FLAGS = -s -S
+
+GDB_FLAGS?=
+GDB_ARGS = \
+	-ex "set confirm off" \
+	-ex "set architecture riscv:rv64" \
+	-ex "directory $(XEN_ROOT)" \
+	-ex "directory $(LINUX_ROOT)" \
+	-ex "target remote localhost:1234" \
+	-ex "file $(KERNEL_SYMBOL)" \
+	-ex "add-symbol-file $(XEN_SYMBOL)" \
+	-ex "b start_xen" \
+	-ex "c"
+
+.PHONY: all clean help initrd-tools dist-tools dist-xen dist build-tools build-xen build go go-debug gdb initrd
 
 help:
 	@echo "Available targets:"
@@ -31,6 +64,7 @@ help:
 	@echo "  initrd           - Create basic initrd image"
 	@echo "  initrd-tools     - Create initrd with Xen tools included"
 	@echo "  go               - Launch Xen with dom0 in QEMU"
+	@echo "  go-debug         - Launch Xen with dom0 on QEMU with GDB server, waiting on port 1234"
 	@echo "  clean            - Clean build artifacts (distclean)"
 	@echo "  help             - Display this help message"
 
@@ -101,4 +135,13 @@ go: $(INITRD) $(KERNEL) $(QEMU) $(OPENSBI) $(XEN_BIN) $(DTB_SCRIPT)
 	cd $(DTB_DIR)
 	bash $(DTB_SCRIPT) dom0-test $(DTB_DIR) $(OPENSBI) $(QEMU) $(XEN_BIN) $(KERNEL) $(INITRD)
 	cd -
-	$(QEMU) -M virt -bios $(OPENSBI) -smp 1 -nographic -m 2g -kernel $(XEN_BIN) -device loader,file=$(KERNEL),addr=0x808ef000 -device loader,file=$(INITRD),addr=0x90400000 -dtb $(DTB_DIR)/dom0-qemu-virt.dtb
+	$(QEMU) $(QEMU_BASE_FLAGS)
+
+go-debug: $(INITRD) $(KERNEL) $(QEMU) $(OPENSBI) $(XEN_BIN) $(DTB_SCRIPT)
+	cd $(DTB_DIR)
+	bash $(DTB_SCRIPT) dom0-test $(DTB_DIR) $(OPENSBI) $(QEMU) $(XEN_BIN) $(KERNEL) $(INITRD)
+	cd -
+	$(QEMU) $(QEMU_BASE_FLAGS) $(QEMU_DEBUG_FLAGS)
+
+gdb: $(GDB)
+	$(GDB) $(GDB_FLAGS) $(GDB_ARGS)

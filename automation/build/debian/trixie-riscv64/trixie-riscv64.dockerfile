@@ -40,7 +40,6 @@ ENV DTB_DIR=/build/dtb
 ENV CONFIGS_DIR=/build/configs
 ENV RCS_FILE=/build/rcS
 ENV INITRD_DIR=/build/initrd
-ENV XEN_ROOT=/build/xen
 ENV XEN_DIST_DIR=/build/xen/dist
 
 # Cross-compilation settings
@@ -67,7 +66,7 @@ DEPS=(
     # Tools
     wget curl ca-certificates automake genext2fs
     # QEMU phase
-    device-tree-compiler libpixman-1-dev libglib2.0-0t64
+    device-tree-compiler libpixman-1-dev libglib2.0-0t64 gdb-multiarch
 )
 
 apt-get -y --no-install-recommends install "${DEPS[@]}"
