@@ -11,7 +11,7 @@ Some dependencies are cross-compiled for RISC-V (e.g., `python3-dev:riscv64`) us
 To install `qemu-user-static` on your host:
 ```sh
 docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
-docker run --rm -t riscv64/debian uname -m
+docker run --rm -t --platform=linux/riscv64 riscv64/debian uname -m
 riscv64 # The docker is successfully in a riscv environment
 ```
 
