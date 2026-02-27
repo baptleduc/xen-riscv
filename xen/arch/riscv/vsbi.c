@@ -7,6 +7,7 @@
  * Copyright (c) 2024 Microchip.
  *
  */
+#include "asm/current.h"
 #include <xen/sched.h>
 
 #include <asm/event.h>
@@ -128,6 +129,7 @@ static int vsbi_ext_hsm(struct vcpu *vcpu, struct cpu_user_regs *regs)
 void hypercall_handler(struct cpu_user_regs *regs)
 {
     unsigned long hid = regs->a6;
+    current->hcall_preempted = false;
 
     switch ( hid )
     {
@@ -145,11 +147,16 @@ void hypercall_handler(struct cpu_user_regs *regs)
     case __HYPERVISOR_hvm_op:
         call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
         break;
-
+    case __HYPERVISOR_console_io:
+        call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
+        break;
     default:
         printk("Not supported, %ld\n", hid);
+        regs->a0 = SBI_ERR_NOT_SUPPORTED;
         break;
-}
+    }
+    if (current->hcall_preempted)
+        regs->sepc -= 4;
 }
 
 void vsbi_handle_ecall(struct vcpu *vcpu, struct cpu_user_regs *regs)
