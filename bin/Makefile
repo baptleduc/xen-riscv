@@ -51,7 +51,7 @@ run:
 ## Rebuild Xen then boot
 run-rebuild:
 	$(DOCKER) -p 1234:1234 $(IMAGE) \
-		/bin/bash -c "make clean && make build-xen && make initrd && make go"
+		/bin/bash -c "make -C xen/xen -j$$(nproc) && make initrd && make go"
 
 ## Boot Xen + dom0 in QEMU and wait for GDB connection
 debug:
@@ -61,4 +61,4 @@ debug:
 ## Rebuild Xen then boot in GDB-wait mode
 debug-rebuild:
 	$(DOCKER) -p 1234:1234 $(IMAGE) \
-		/bin/bash -c "make clean && make build-xen && make initrd && make go-debug"
+		/bin/bash -c "make build-xen && make initrd && make go-debug"
