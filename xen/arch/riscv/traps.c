@@ -122,10 +122,6 @@ static const char *decode_cause(unsigned long cause)
     return decode_trap_cause(cause);
 }
 
-void show_execution_state(const struct cpu_user_regs *regs)
-{
-    printk("implement show_execution_state(regs)\n");
-}
 
 /*
  * TODO: change early_printk's function to early_printk with format
@@ -722,6 +718,18 @@ void do_trap(struct cpu_user_regs *cpu_regs)
 
     if ( (cpu_regs->hstatus & HSTATUS_SPV) )
         leave_hypervisor_to_guest();
+}
+
+void show_registers(const struct cpu_user_regs *regs)
+{
+    dump_csrs(NULL); /* TODO do we need to pass a context ? */
+    printk("\n");
+    dump_general_regs(regs);
+}
+
+void show_execution_state(const struct cpu_user_regs *regs)
+{
+    show_registers(regs);
 }
 
 enum mc_disposition arch_do_multicall_call(struct mc_state *state)
