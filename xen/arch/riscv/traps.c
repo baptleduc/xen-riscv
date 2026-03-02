@@ -5,6 +5,8 @@
  * RISC-V Trap handlers
  */
 
+#include "asm/system.h"
+#include "xen/kernel.h"
 #include <xen/bug.h>
 #include <xen/errno.h>
 #include <xen/lib.h>
@@ -642,7 +644,9 @@ static int emulate_store(struct vcpu *vcpu, unsigned long fault_addr,
 
 static void handle_guest_sbi_ecall(struct cpu_user_regs *regs)
 {
+    local_irq_enable();
     vsbi_handle_ecall(current, regs);
+    local_irq_disable();
 }
 
 static void handle_guest_page_fault(unsigned long cause, struct cpu_user_regs *regs)
@@ -671,7 +675,6 @@ void do_trap(struct cpu_user_regs *cpu_regs)
 {
     register_t pc = cpu_regs->sepc;
     unsigned long cause = csr_read(CSR_SCAUSE);
-
     if ( !(cpu_regs->hstatus & HSTATUS_SPV) )
     {
         uint32_t instr = read_instr(pc);
@@ -684,8 +687,9 @@ void do_trap(struct cpu_user_regs *cpu_regs)
                 return;
             }
         }
-    } else
+    } else {
         enter_hypervisor_from_guest();
+    }
 
     if ( cause & CAUSE_IRQ_FLAG )
     {
