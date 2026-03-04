@@ -27,7 +27,8 @@ XEN_CONFIG = \
 	cd $(XEN_ROOT) && bash ./config.status
 
 QEMU_BASE_FLAGS = \
-	-M virt \
+	-M virt,aclint=off,aia=aplic-imsic,aia-guests=1 \
+	-cpu rv64,smstateen=on \
 	-bios $(OPENSBI) \
 	-smp 1 \
 	-nographic \

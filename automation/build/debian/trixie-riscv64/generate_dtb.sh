@@ -469,13 +469,13 @@ case "${TEST_CASE}" in
         DOM0_KERNEL_PATH=${KERNEL}
         DOM0_RAMDISK_ADDR=0x90400000
         DOM0_RAMDISK_PATH=${INITRD}
-        DOM0_BOOTARGS="rw root=/dev/ram console=hvc0 keep_bootcon bootmem_debug debug dom0_mem=512M"
+        DOM0_BOOTARGS="rw root=/dev/ram console=hvc0 earlycon=sbi keep_bootcon bootmem_debug debug dom0_mem=512M"
 
         echo "PLATFORM_NAME=\"${PLATFORM_NAME}\"
         PLATFORM_CPU_NUM=\"${PLATFORM_PCPU_NUM}\"
         PLATFORM_RAM_SIZE=\"${PLATFORM_RAM_SIZE}\"
         PLATFORM_XEN_BOOTARGS=\"${PLATFORM_XEN_BOOTARGS}\"
-        PLATFORM_INTERRUPT_CONTROLLER=\"plic\"
+        PLATFORM_INTERRUPT_CONTROLLER=\"aplic-imsic\"
         PLATFORM_DOM0LESS=false
 
         DOM0_KERNEL_ADDR=\"${DOM0_KERNEL_ADDR}\"
