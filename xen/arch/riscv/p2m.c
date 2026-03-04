@@ -86,10 +86,33 @@ void vcpu_mark_events_pending(struct vcpu *v)
 struct page_info *get_page_from_gfn(struct domain *d, unsigned long gfn,
                                     p2m_type_t *t, p2m_query_t q)
 {
-    assert_failed("need to be implemented\n");
+    // struct page_info *page;
 
-    return 0;
+    /*
+     * Special case for DOMID_XEN as it is the only domain so far that is
+     * not auto-translated.
+     */
+    if ( likely(d != dom_xen) ){
+        return p2m_get_page_from_gfn(d, _gfn(gfn), t);
+    }
+
+    /* Non-translated guests see 1-1 RAM / MMIO mappings everywhere */
+    //
+    // if ( t )
+    //     *t = p2m_invalid;
+    //
+    // page = mfn_to_page(_mfn(gfn));
+    //
+    // if ( !mfn_valid(_mfn(gfn)) || !get_page(page, d) )
+    //     return NULL;
+    //
+    // if ( t )
+    //     *t = likely(d != dom_io) ? p2m_ram_rw : p2m_mmio_direct_io;
+
+    printk("toto\n");
+    return NULL;
 }
+
 
 /*
  * Force a synchronous P2M TLB flush.
