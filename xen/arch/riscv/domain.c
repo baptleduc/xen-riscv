@@ -374,7 +374,7 @@ static void vcpu_csr_init(struct vcpu *v)
          * in mstateen0, then an attempt to access the corresponding state from
          * VS or VU-mode raises a virtual instruction exception.
         */
-        v->arch.hstateen0 = SMSTATEEN0_AIA | SMSTATEEN0_IMSIC | SMSTATEEN0_SVSLCT;
+        v->arch.hstateen0 = SMSTATEEN0_AIA | SMSTATEEN0_IMSIC | SMSTATEEN0_SVSLCT | SMSTATEEN0_HSENVCFG;
 
     /* Enable floating point and other extensions for guest. */
     /* TODO Disable them in Xen. */
