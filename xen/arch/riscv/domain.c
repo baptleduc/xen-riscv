@@ -136,7 +136,7 @@ struct domain *alloc_domain_struct(void)
 
 void free_domain_struct(struct domain *d)
 {
-    assert_failed(__func__);
+    free_xenheap_page(d);
 }
 
 void dump_pageframe_info(struct domain *d)
@@ -167,7 +167,14 @@ int arch_domain_create(struct domain *d,
     if ( (rc = domain_vtimer_init(d, &config->arch)) != 0 )
         goto fail;
 
-    return rc;
+    rc = -ENOMEM;
+    if ( (d->shared_info = alloc_xenheap_pages(0, 0)) == NULL )
+        goto fail;
+
+    clear_page(d->shared_info);
+    share_xen_page_with_guest(virt_to_page(d->shared_info), d, SHARE_rw);
+
+    return 0;
 
 fail:
     d->is_dying = DOMDYING_dead;
