@@ -1,3 +1,4 @@
+#include "asm/event.h"
 #include <xen/errno.h>
 #include <xen/init.h>
 #include <xen/lib.h>
@@ -8,6 +9,7 @@
 #include <asm/cpufeature.h>
 #include <asm/current.h>
 #include <asm/gic.h>
+#include <asm/guest_atomics.h>
 #include <asm/p2m.h>
 #include <asm/riscv_encoding.h>
 #include <asm/sbi.h>
@@ -226,6 +228,18 @@ void arch_dump_domain_info(struct domain *d)
 void arch_dump_vcpu_info(struct vcpu *v)
 {
     assert_failed(__func__);
+}
+
+void vcpu_mark_events_pending(struct vcpu *v)
+{
+    bool already_pending = guest_test_and_set_bit(v->domain,
+        0, (unsigned long *)&vcpu_info(v, evtchn_upcall_pending));
+
+    if ( already_pending )
+        return;
+
+    vcpu_kick(v);
+
 }
 
 int arch_set_info_guest(
