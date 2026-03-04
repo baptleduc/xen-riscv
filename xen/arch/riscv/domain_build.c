@@ -1,6 +1,7 @@
 #include <asm/domain_build.h>
 #include <asm/guest_access.h>
 #include <xen/domain.h>
+#include <xen/compile.h>
 #include <xen/err.h>
 #include <xen/grant_table.h>
 #include <xen/mm.h>
@@ -20,6 +21,13 @@
 
 static unsigned int __initdata opt_dom0_max_vcpus;
 integer_param("dom0_max_vcpus", opt_dom0_max_vcpus);
+
+/*
+ * If true, the extended regions support is enabled for dom0 and
+ * dom0less domUs.
+ */
+static bool __initdata opt_ext_regions = false;
+boolean_param("ext_regions", opt_ext_regions);
 
 static u64 __initdata dom0_mem;
 static bool __initdata dom0_mem_set;
@@ -739,9 +747,103 @@ static int __init make_hypervisor_node(struct domain *d,
                                        const struct kernel_info *kinfo,
                                        int addrcells, int sizecells)
 {
-    printk("%s: need to be implemented\n", __func__);
+    const char compat[] =
+        "xen,xen-" XEN_VERSION_STRING "\0"
+        "xen,xen";
+    __be32 *reg, *cells;
+    int res;
+    void *fdt = kinfo->fdt;
+    struct meminfo *ext_regions = NULL;
+    unsigned int i, nr_ext_regions;
 
-    return 0;
+    dt_dprintk("Create hypervisor node\n");
+
+    /*
+     * Sanity-check address sizes, since addresses and sizes which do
+     * not take up exactly 4 or 8 bytes are not supported.
+     */
+    if ((addrcells != 1 && addrcells != 2) ||
+        (sizecells != 1 && sizecells != 2))
+        panic("Cannot cope with this size\n");
+
+    res = fdt_begin_node(fdt, "hypervisor");
+    if ( res )
+        return res;
+
+    /* Cannot use fdt_property_string due to embedded nulls */
+    res = fdt_property(fdt, "compatible", compat, sizeof(compat));
+    if ( res )
+        return res;
+
+    if ( !opt_ext_regions ) /* FIXME always true for the moment */
+    {
+        printk(XENLOG_INFO "%pd: extended regions support is disabled\n", d);
+        nr_ext_regions = 0;
+    }
+    else{
+        panic("extended region not supported yet\n");
+    }
+    // else if ( is_32bit_domain(d) )
+    // {
+    //     printk(XENLOG_WARNING
+    //            "%pd: extended regions not supported for 32-bit guests\n", d);
+    //     nr_ext_regions = 0;
+    // }
+    // else
+    // {
+    //     ext_regions = xzalloc(struct meminfo);
+    //     if ( !ext_regions )
+    //         return -ENOMEM;
+    //
+    //     if ( is_domain_direct_mapped(d) )
+    //     {
+    //         if ( !is_iommu_enabled(d) )
+    //             res = find_unallocated_memory(kinfo, ext_regions);
+    //         else
+    //             res = find_memory_holes(kinfo, ext_regions);
+    //     }
+    //     else
+    //     {
+    //         res = find_domU_holes(kinfo, ext_regions);
+    //     }
+    //
+    //     if ( res )
+    //         printk(XENLOG_WARNING "%pd: failed to allocate extended regions\n",
+    //                d);
+    //     nr_ext_regions = ext_regions->nr_banks;
+    // }
+
+    reg = xzalloc_array(__be32, (nr_ext_regions + 1) * (addrcells + sizecells));
+    if ( !reg )
+    {
+        xfree(ext_regions);
+        return -ENOMEM;
+    }
+
+    /* reg 0 is grant table space */
+    cells = &reg[0];
+    dt_child_set_range(&cells, addrcells, sizecells,
+                       kinfo->gnttab_start, kinfo->gnttab_size);
+    /* reg 1...N are extended regions */
+    for ( i = 0; i < nr_ext_regions; i++ )
+    {
+        u64 start = ext_regions->bank[i].start;
+        u64 size = ext_regions->bank[i].size;
+
+        printk("%pd: extended region %d: %#"PRIx64"->%#"PRIx64"\n",
+               d, i, start, start + size);
+
+        dt_child_set_range(&cells, addrcells, sizecells, start, size);
+    }
+
+    res = fdt_property(fdt, "reg", reg,
+                       dt_cells_to_size(addrcells + sizecells) *
+                       (nr_ext_regions + 1));
+    xfree(ext_regions);
+    xfree(reg);
+    res=fdt_end_node(fdt);
+
+    return res;
 }
 
 static int __init make_cpus_node(const struct domain *d, void *fdt)
