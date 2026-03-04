@@ -1,6 +1,9 @@
 #ifndef __ASM_EVENT_H__
 #define __ASM_EVENT_H__
 
+#include <asm/domain.h>
+
+void vcpu_kick(struct vcpu *vcpu);
 void vcpu_mark_events_pending(struct vcpu *v);
 
 static inline int vcpu_event_delivery_is_enabled(struct vcpu *v)
@@ -22,8 +25,6 @@ static inline bool arch_virq_is_global(unsigned int virq)
 {
     return true;
 }
-
-void vcpu_kick(struct vcpu *vcpu);
 
 #endif
 /*

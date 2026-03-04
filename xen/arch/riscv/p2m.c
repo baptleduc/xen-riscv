@@ -78,11 +78,6 @@ int guest_physmap_remove_page(struct domain *d, gfn_t gfn, mfn_t mfn,
     return 0;
 }
 
-void vcpu_mark_events_pending(struct vcpu *v)
-{
-    WARN();
-}
-
 struct page_info *get_page_from_gfn(struct domain *d, unsigned long gfn,
                                     p2m_type_t *t, p2m_query_t q)
 {
