@@ -334,6 +334,7 @@ static void dump_csrs(const char *ctx)
     gva = !!(hstatus & HSTATUS_GVA);
 
     X(hgatp, CSR_HGATP, "\n");
+    X(henvcfg, CSR_HENVCFG, "\n");
     if (riscv_isa_extension_available(NULL, SMSTATEEN)){
         X(hstateen0, CSR_HSTATEEN0, "\n");
     }

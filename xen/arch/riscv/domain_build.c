@@ -614,9 +614,17 @@ static int __init write_properties(struct domain *d, struct kernel_info *kinfo,
 
 void __init evtchn_allocate(struct domain *d)
 {
-    (void) d;
+    u64 val;
 
-    printk("%s: need to be implemented\n", __func__);
+    d->arch.evtchn_irq = 1;
+
+    printk("Allocating IRQ %u for event channel interrupt\n",
+           d->arch.evtchn_irq);
+
+    val = MASK_INSR(HVM_PARAM_CALLBACK_IRQ,
+                    HVM_PARAM_CALLBACK_IRQ_TYPE_MASK);
+    val |= d->arch.evtchn_irq;
+    d->arch.hvm.params[HVM_PARAM_CALLBACK_IRQ] = val;
 }
 
 static int __init map_irq_to_domain(struct domain *d, unsigned int irq,
@@ -1179,6 +1187,12 @@ static int __init handle_node(struct domain *d, struct kernel_info *kinfo,
     if ( res )
         return res;
 
+    if (node == dt_host){
+        res = make_cpus_node(d, kinfo->fdt);
+        if ( res )
+            return res;
+    }
+
     for ( child = node->child; child != NULL; child = child->sibling )
     {
         res = handle_node(d, kinfo, child, p2mt);
@@ -1201,9 +1215,6 @@ static int __init handle_node(struct domain *d, struct kernel_info *kinfo,
         if ( res )
             return res;
 
-        res = make_cpus_node(d, kinfo->fdt);
-        if ( res )
-            return res;
 
         res = make_memory_node(d, kinfo->fdt, addrcells, sizecells, &kinfo->mem);
         if ( res )

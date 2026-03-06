@@ -1,6 +1,7 @@
 nproc ?= $(shell nproc)
 
 LINUX_ROOT?=$(BUILD_DIR)/linux
+OPENSBI_ROOT?=$(BUILD_DIR)/opensbi
 KERNEL?=$(LINUX_ROOT)/arch/riscv/boot/Image.gz
 KERNEL_SYMBOL ?= $(LINUX_ROOT)/vmlinux
 
@@ -27,7 +28,7 @@ XEN_CONFIG = \
 	cd $(XEN_ROOT) && bash ./config.status
 
 QEMU_BASE_FLAGS = \
-	-M virt,aclint=off,aia=aplic-imsic,aia-guests=1 \
+	-M virt,aclint=off,aia=aplic-imsic,aia-guests=7 \
 	-cpu rv64,smstateen=on \
 	-bios $(OPENSBI) \
 	-smp 1 \
