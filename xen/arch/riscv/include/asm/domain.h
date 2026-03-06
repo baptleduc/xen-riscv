@@ -70,6 +70,8 @@ struct arch_domain
     /* irq enabled for this domain */
     uint32_t auth_irq_bmp[32];
 
+    unsigned int evtchn_irq;
+
 }  __cacheline_aligned;
 
 struct arch_vcpu

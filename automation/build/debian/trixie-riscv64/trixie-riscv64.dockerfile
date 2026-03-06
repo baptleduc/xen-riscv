@@ -93,7 +93,7 @@ WORKDIR ${BUILD_DIR}
 COPY --from=baptleduc/riscv64-linux-guest-support \
     /Image.gz ${BINARIES_DIR}/Image.gz
 
-COPY --from=registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/qemu-system-riscv64:8.2.0-riscv64 \
+COPY --from=registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/qemu-system-riscv64:8.2.0-aia-riscv64 \
     /qemu-system-riscv64 /opensbi-riscv64-generic-fw_dynamic.bin ${BINARIES_DIR}/
 
 # Local files

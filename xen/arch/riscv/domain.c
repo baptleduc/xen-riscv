@@ -176,6 +176,9 @@ int arch_domain_create(struct domain *d,
     clear_page(d->shared_info);
     share_xen_page_with_guest(virt_to_page(d->shared_info), d, SHARE_rw);
 
+    if ( (rc = gic_register_domain(d)) != 0 )
+        goto fail;
+
     return 0;
 
 fail:
