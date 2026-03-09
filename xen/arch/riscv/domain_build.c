@@ -616,7 +616,7 @@ void __init evtchn_allocate(struct domain *d)
 {
     u64 val;
 
-    d->arch.evtchn_irq = 1;
+    d->arch.evtchn_irq = 2;
 
     printk("Allocating IRQ %u for event channel interrupt\n",
            d->arch.evtchn_irq);
@@ -759,7 +759,9 @@ static int __init make_hypervisor_node(struct domain *d,
         "xen,xen-" XEN_VERSION_STRING "\0"
         "xen,xen";
     __be32 *reg, *cells;
+    __be32 intr[2];
     int res;
+    const struct imsic_config *imsic_cfg = imsic_get_config();
     void *fdt = kinfo->fdt;
     struct meminfo *ext_regions = NULL;
     unsigned int i, nr_ext_regions;
@@ -849,7 +851,27 @@ static int __init make_hypervisor_node(struct domain *d,
                        (nr_ext_regions + 1));
     xfree(ext_regions);
     xfree(reg);
-    res=fdt_end_node(fdt);
+
+    if ( res )
+        return res;
+
+    BUG_ON(d->arch.evtchn_irq == 0);
+    //
+    // /*
+    //  * Interrupt event channel upcall:
+    //  *  - Active-low level-sensitive
+    //  *  - All CPUs
+    //  *  TODO: Handle properly the cpumask;
+    //  */
+    intr[0] = cpu_to_fdt32(imsic_cfg->phandle);
+    intr[1] = cpu_to_fdt32(d->arch.evtchn_irq);
+
+    res = fdt_property(fdt, "interrupts-extended", intr, sizeof(intr));
+    if ( res )
+        return res;
+
+    res = fdt_end_node(fdt);
+
 
     return res;
 }

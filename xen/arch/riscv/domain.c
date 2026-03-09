@@ -10,6 +10,7 @@
 #include <asm/current.h>
 #include <asm/gic.h>
 #include <asm/guest_atomics.h>
+#include <asm/imsic.h>
 #include <asm/p2m.h>
 #include <asm/riscv_encoding.h>
 #include <asm/sbi.h>
@@ -241,8 +242,19 @@ void vcpu_mark_events_pending(struct vcpu *v)
     if ( already_pending )
         return;
 
-    vcpu_kick(v);
 
+    /* Inject event channel interrupt into guest's IMSIC interrupt file */
+    imsic_inject_irq(v, v->domain->arch.evtchn_irq);
+
+    vcpu_kick(v);
+}
+
+void vcpu_update_evtchn_irq(struct vcpu *v)
+{
+    if ( vcpu_info(v, evtchn_upcall_pending) )
+        v->arch.hvip |= MIP_VSEIP;
+    else
+        v->arch.hvip &= ~MIP_VSEIP;
 }
 
 int arch_set_info_guest(

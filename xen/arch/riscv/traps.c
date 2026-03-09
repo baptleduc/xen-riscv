@@ -17,6 +17,7 @@
 #include <asm/cpufeature.h>
 #include <asm/csr.h>
 #include <asm/early_printk.h>
+#include <asm/event.h>
 #include <asm/guest_access.h>
 #include <asm/plic.h>
 #include <asm/processor.h>
@@ -274,6 +275,7 @@ void context_save_csrs(struct vcpu *vcpu)
 void enter_hypervisor_from_guest(void)
 {
     context_save_csrs(current);
+    vcpu_update_evtchn_irq(current);
 }
 
 // static void stay_in_hypervisor(void)
