@@ -11,6 +11,8 @@
 #ifndef __ASM_RISCV_IMSIC_H__
 #define __ASM_RISCV_IMSIC_H__
 
+#include <xen/spinlock.h>
+#include <xen/stdbool.h>
 #include <xen/types.h>
 
 #define IMSIC_MMIO_PAGE_SHIFT	12
@@ -56,6 +58,8 @@ struct imsic_mmios {
 struct imsic_config {
     /* base address */
     uint64_t base_addr;
+    /* VS file Xen virtual address */
+    volatile void *vsfile_va;
 	/* Bits representing Guest index, HART index, and Group index */
 	uint32_t guest_index_bits;
 	uint32_t hart_index_bits;
@@ -96,6 +100,7 @@ int imsic_iomem_deny_access(struct domain *d);
 int imsic_iomem_allow_access(struct domain *d);
 void imsic_state_save(struct vcpu *v);
 void imsic_state_restore(struct vcpu *v);
+void imsic_inject_irq(struct vcpu *v, unsigned int irq);
 
 const struct imsic_config *imsic_get_config(void);
 

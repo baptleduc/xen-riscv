@@ -8,6 +8,8 @@
  *
  */
 
+#include "asm/csr.h"
+#include "asm/riscv_encoding.h"
 #include <xen/bitmap.h>
 #include <xen/bitops.h>
 #include <xen/cpumask.h>
@@ -142,6 +144,12 @@ const struct imsic_config *imsic_get_config(void)
     return (const struct imsic_config*) &imsic_cfg;
 }
 
+void imsic_inject_irq(struct vcpu *vcpu, unsigned int irq)
+{
+    writel(irq, imsic_cfg.vsfile_va);
+    vcpu->arch.hvip |= MIP_VSEIP;
+}
+
 int imsic_map_iomem(const struct vcpu *vcpu)
 {
     struct domain *d = vcpu->domain;
@@ -163,6 +171,7 @@ int imsic_map_iomem(const struct vcpu *vcpu)
 
         return -EFAULT;
     }
+    imsic_cfg.vsfile_va = ioremap(paddr, IMSIC_MMIO_PAGE_SZ);
 
     return res;
 }
@@ -295,6 +304,13 @@ int imsic_make_dt_node(struct domain *d, void *fdt, const struct dt_device_node 
         if ( res )
             return res;
     }
+    // data = dt_get_property(imsic_node, "riscv,guest-index-bits", &len);
+    // if ( data )
+    // {
+    //     res = fdt_property(fdt, "riscv,guest-index-bits", data, len);
+    //     if ( res )
+    //         return res;
+    // }
 
     res = fdt_property(fdt, "msi-controller", NULL, 0);
     if ( res )
