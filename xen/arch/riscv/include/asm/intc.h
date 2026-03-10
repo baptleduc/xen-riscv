@@ -13,8 +13,11 @@ enum intc_version {
 };
 
 struct cpu_user_regs;
+struct domain;
+struct dt_device_node;
 struct irq_desc;
 struct kernel_info;
+struct rangeset;
 struct vcpu;
 
 struct intc_info {
@@ -31,6 +34,9 @@ struct intc_hw_operations {
 
     /* hw_irq_controller to enable/disable/eoi host irq */
     const struct hw_interrupt_type *host_irq_type;
+
+    /* hw_irq_controller to enable/disable/eoi guest irq */
+    const struct hw_interrupt_type *guest_irq_type;
 
     /* Set IRQ type */
     void (*set_irq_type)(struct irq_desc *desc, unsigned int type);
@@ -63,6 +69,7 @@ struct vintc_ops {
 
 struct vintc {
     unsigned int irq_nums;
+    unsigned long *allocated_irqs;
     const struct vintc_init_ops *init_ops;
     const struct vintc_ops *ops;
 };
@@ -75,6 +82,7 @@ void register_intc_ops(const struct intc_hw_operations *ops,
 void intc_init(void);
 
 void intc_route_irq_to_xen(struct irq_desc *desc, unsigned int priority);
+int intc_route_irq_to_guest(struct irq_desc *desc, unsigned int priority);
 
 void intc_handle_external_irqs(struct cpu_user_regs *regs);
 
@@ -82,5 +90,7 @@ unsigned int intc_irq_nums(void);
 
 int domain_vintc_init(struct domain *d);
 void domain_vintc_deinit(struct domain *d);
+
+bool vintc_reserve_virq(const struct domain *d, unsigned int virq);
 
 #endif /* ASM__RISCV__INTERRUPT_CONTOLLER_H */
