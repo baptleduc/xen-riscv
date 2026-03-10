@@ -3,6 +3,7 @@
 
 #include <xen/mm.h>
 #include <xen/rwlock.h>
+#include <xen/mem_access.h>
 
 #include <asm/page-bits.h>
 
@@ -27,6 +28,16 @@ struct p2m_domain {
 
     /* Address Translation Table for the p2m */
     uint64_t hgatp;
+
+    /*
+     * Default P2M access type for each page in the the domain: new pages,
+     * swapped in pages, cleared pages, and pages that are ambiguously
+     * retyped get this access type. See definition of p2m_access_t.
+     */
+    p2m_access_t default_access;
+
+    /* back pointer to domain */
+    struct domain *domain;
 };
 
 /*
@@ -52,6 +63,16 @@ typedef enum {
     p2m_iommu_map_ro,   /* Read-only iommu mapping */
     p2m_max_real_type,  /* Types after this won't be store in the p2m */
 } p2m_type_t;
+
+
+/* We use bitmaps and mask to handle groups of types */
+#define p2m_to_mask(t) BIT(t, UL)
+
+/* Useful predicates */
+#define p2m_is_ram(t) (p2m_to_mask(t) & P2M_RAM_TYPES)
+
+/* RAM types, which map to real machine frames */
+#define P2M_RAM_TYPES (p2m_to_mask(p2m_ram_rw))
 
 /* All common type definitions should live ahead of this inclusion. */
 #ifdef _XEN_P2M_COMMON_H
@@ -139,6 +160,19 @@ struct page_info *p2m_get_page_from_gfn(struct domain *d, gfn_t gfn,
 
 /* Look up the MFN corresponding to a domain's GFN. */
 mfn_t p2m_lookup(struct domain *d, gfn_t gfn, p2m_type_t *t);
+
+/*
+ * Direct set a p2m entry: only for use by the P2M code.
+ * The P2M write lock should be taken.
+ * TODO: Add a check in __p2m_set_entry() to avoid creating a mapping in
+ * arch_domain_create() that requires p2m_put_l3_page() to be called.
+ */
+int p2m_set_entry(struct p2m_domain *p2m,
+                  gfn_t sgfn,
+                  unsigned long nr,
+                  mfn_t smfn,
+                  p2m_type_t t,
+                  p2m_access_t a);
 
 /* Context switch */
 void p2m_save_state(struct vcpu *p);

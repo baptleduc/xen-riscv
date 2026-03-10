@@ -94,6 +94,10 @@ xen_fixmap[PAGETABLE_ENTRIES];
         mmu_desc->next_pgtbl += PAGETABLE_ENTRIES;                          \
     }
 
+/* Override macros from asm/page.h to make them work with mfn_t */
+#undef virt_to_mfn
+#define virt_to_mfn(v) _mfn(__virt_to_mfn(v))
+
 static void __init setup_initial_mapping(struct mmu_desc *mmu_desc,
                                          unsigned long map_start,
                                          unsigned long map_end,
@@ -515,9 +519,56 @@ int xenmem_add_to_physmap_one(struct domain *d, unsigned int space,
                               union add_to_physmap_extra extra,
                               unsigned long idx, gfn_t gfn)
 {
-    WARN();
+    mfn_t mfn = INVALID_MFN;
+    p2m_type_t t;
+    int rc;
 
-    return 0;
+    switch ( space )
+    {
+        case XENMAPSPACE_shared_info:
+            if (idx != 0 )
+                return -EINVAL;
+            mfn = virt_to_mfn(d->shared_info);
+            t = p2m_ram_rw;
+
+            break;
+        default:
+            return -ENOSYS;
+    }
+    /*
+     * Map at new location. Here we need to map xenheap RAM page differently
+     * because we need to store the valid GFN and make sure that nothing was
+     * mapped before (the stored GFN is invalid). And these actions need to be
+     * performed with the P2M lock held. The guest_physmap_add_entry() is just
+     * a wrapper on top of p2m_set_entry().
+     */
+    if ( !p2m_is_ram(t) || !is_xen_heap_mfn(mfn) )
+        rc = guest_physmap_add_entry(d, gfn, mfn, 0, t);
+    else
+    {
+        struct p2m_domain *p2m = p2m_get_hostp2m(d);
+        p2m_write_lock(p2m);
+        if ( gfn_eq(page_get_xenheap_gfn(mfn_to_page(mfn)), INVALID_GFN) )
+        {
+            rc = p2m_set_entry(p2m, gfn, 1, mfn, t, p2m->default_access);
+            if ( !rc ){
+                page_set_xenheap_gfn(mfn_to_page(mfn), gfn);
+            }
+        }
+        else{
+            /*
+             * Mandate the caller to first unmap the page before mapping it
+             * again. This is to prevent Xen creating an unwanted hole in
+             * the P2M. For instance, this could happen if the firmware stole
+             * a RAM address for mapping the shared_info page into but forgot
+             * to unmap it afterwards.
+             */
+            rc = -EBUSY;
+        }
+        p2m_write_unlock(p2m);
+    }
+
+    return rc;
 }
 
 struct domain *page_get_owner_and_reference(struct page_info *page)
@@ -525,13 +576,6 @@ struct domain *page_get_owner_and_reference(struct page_info *page)
     assert_failed("need to be implented\n");
 
     return NULL;
-}
-
-paddr_t __virt_to_maddr(vaddr_t va)
-{
-    assert_failed("need to be implented\n");
-
-    return 0;
 }
 
 long arch_memory_op(int op, XEN_GUEST_HANDLE_PARAM(void) arg)
