@@ -8,8 +8,6 @@
  *
  */
 
-#include "asm/csr.h"
-#include "asm/riscv_encoding.h"
 #include <xen/bitmap.h>
 #include <xen/bitops.h>
 #include <xen/cpumask.h>
@@ -144,13 +142,12 @@ const struct imsic_config *imsic_get_config(void)
     return (const struct imsic_config*) &imsic_cfg;
 }
 
-void imsic_inject_irq(struct vcpu *vcpu, unsigned int irq)
+void imsic_inject_irq(const struct vcpu *vcpu, unsigned int irq)
 {
-    writel(irq, imsic_cfg.vsfile_va);
-    vcpu->arch.hvip |= MIP_VSEIP;
+    writel(irq, vcpu->arch.imsic_data.vsfile_va + IMSIC_MMIO_SETIPNUM_LE);
 }
 
-int imsic_map_iomem(const struct vcpu *vcpu)
+int imsic_map_iomem(struct vcpu *vcpu)
 {
     struct domain *d = vcpu->domain;
     unsigned long hart_id = cpu_physical_id(vcpu->processor);
@@ -171,7 +168,7 @@ int imsic_map_iomem(const struct vcpu *vcpu)
 
         return -EFAULT;
     }
-    imsic_cfg.vsfile_va = ioremap(paddr, IMSIC_MMIO_PAGE_SZ);
+    vcpu->arch.imsic_data.vsfile_va = ioremap(paddr, IMSIC_MMIO_PAGE_SZ);
 
     return res;
 }
@@ -261,6 +258,7 @@ int imsic_make_dt_node(struct domain *d, void *fdt, const struct dt_device_node 
 {
     uint32_t len;
     const void *data = NULL;
+    const __be32 hacked_cells = cpu_to_fdt32(1);
     int res = 0;
 
     res = fdt_begin_node(fdt, imsic_node->full_name);
@@ -331,7 +329,7 @@ int imsic_make_dt_node(struct domain *d, void *fdt, const struct dt_device_node 
         return -ENOENT;
     }
 
-    res = fdt_property(fdt, "#interrupt-cells", data, len);
+    res = fdt_property(fdt, "#interrupt-cells", &hacked_cells, len);
     if ( res )
         return res;
 

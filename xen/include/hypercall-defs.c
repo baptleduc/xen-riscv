@@ -250,7 +250,7 @@ platform_op                        compat   do       compat   do       do     -
 set_debugreg                       do       do       -        -        -      -
 get_debugreg                       do       do       -        -        -      -
 update_descriptor                  compat   do       -        -        -      -
-memory_op                          compat   do       hvm      hvm      do     -
+memory_op                          compat   do       hvm      hvm      do     do
 multicall                          compat:2 do:2     compat   do       do     -
 update_va_mapping                  compat   do       -        -        -      -
 set_timer_op                       compat   do       compat   do       -      -
