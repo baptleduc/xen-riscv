@@ -54,6 +54,24 @@ do {                            \
     csr_clear(CSR_SIREG, v);    \
 } while (0)
 
+#define imsic_vs_csr_write(c, v)    \
+do {                                \
+    csr_write(CSR_VSISELECT, c);    \
+    csr_write(CSR_VSIREG, v);       \
+} while (0)
+
+#define imsic_vs_csr_set(c, v)      \
+do {                                \
+    csr_write(CSR_VSISELECT, c);    \
+    csr_set(CSR_VSIREG, v);         \
+} while (0)
+
+#define imsic_vs_csr_clear(c, v)    \
+do {                                \
+    csr_write(CSR_VSISELECT, c);    \
+    csr_clear(CSR_VSIREG, v);       \
+} while (0)
+
 extern int riscv_of_processor_hartid(struct dt_device_node *node, unsigned long *hart);
 
 struct imsic_config imsic_cfg;
@@ -79,6 +97,64 @@ static int __init imsic_get_parent_hartid(struct dt_device_node *node,
         *hartid = hart;
     }
     return res;
+}
+
+static void imsic_vs_local_eix_update(unsigned long base_id,
+                                      unsigned long num_id,
+                                      bool pend, bool val)
+{
+    unsigned long id = base_id, last_id = base_id + num_id;
+
+    while ( id < last_id )
+    {
+        unsigned long isel, ireg;
+        unsigned long start_id = id & (__riscv_xlen - 1);
+        unsigned long chunk = __riscv_xlen - start_id;
+        unsigned long count = min(last_id - id, chunk);
+
+        isel = id / __riscv_xlen;
+        isel *= __riscv_xlen / IMSIC_EIPx_BITS;
+        isel += pend ? IMSIC_EIP0 : IMSIC_EIE0;
+
+        ireg = GENMASK(start_id + count - 1, start_id);
+
+        id += count;
+
+        if ( val )
+            imsic_vs_csr_set(isel, ireg);
+        else
+            imsic_vs_csr_clear(isel, ireg);
+    }
+}
+
+void imsic_vsfile_init(struct vcpu *v)
+{
+    int guest_file = imsic_get_guest_interrupt_file(v->domain);
+    unsigned long old_hstatus, new_hstatus;
+
+    if ( guest_file < 0 )
+        return;
+
+    /* Select the guest interrupt file via hstatus.VGEIN */
+    old_hstatus = csr_read(CSR_HSTATUS);
+    new_hstatus = old_hstatus & ~HSTATUS_VGEIN;
+    new_hstatus |= (unsigned long)guest_file << HSTATUS_VGEIN_SHIFT;
+    csr_write(CSR_HSTATUS, new_hstatus);
+
+    /* Enable all interrupt identities */
+    imsic_vs_local_eix_update(1, imsic_cfg.nr_ids, false, true);
+
+    /* Disable threshold filtering */
+    imsic_vs_csr_write(IMSIC_EITHRESHOLD, IMSIC_ENABLE_EITHRESHOLD);
+
+    /* Enable delivery */
+    imsic_vs_csr_write(IMSIC_EIDELIVERY, IMSIC_ENABLE_EIDELIVERY);
+
+    /* Enable this guest file in hgeie */
+    csr_set(CSR_HGEIE, 1UL << guest_file);
+
+    /* Restore hstatus */
+    csr_write(CSR_HSTATUS, old_hstatus);
 }
 
 int imsic_register_domain(const struct domain *d)
@@ -206,13 +282,18 @@ void imsic_state_restore(struct vcpu *v)
 
     old_vsfile_pcpu = v->arch.imsic_data.vsfile_pcpu;
 
+    /*
+     * If we arrived here from continue_new_vcpu(), then ->vsfile_pcpu has not
+     * been initialized yet, so it is sufficient to initialize only ->vsfile_cpu.
+     */
     if ( old_vsfile_pcpu == NR_CPUS )
     {
         old_vsfile_pcpu = v->arch.imsic_data.vsfile_pcpu = curr_pcpu;
 
         BUG_ON(imsic_map_iomem(v) < 0);
-
-        printk("d%dv%d IMSIC has been initialized\n", v->domain->domain_id, v->vcpu_id);
+        imsic_vsfile_init(v);
+        printk("d%dv%d IMSIC has been initialized\n",
+            v->domain->domain_id, v->vcpu_id);
     }
 
     BUG_ON(curr_pcpu != old_vsfile_pcpu);
