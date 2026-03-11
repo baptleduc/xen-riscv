@@ -243,8 +243,15 @@ void vcpu_mark_events_pending(struct vcpu *v)
         return;
 
 
+    /*
+     * TODO: The Linux IMSIC driver ignores the DT-specified interrupt
+     * identity because its irq_domain_ops lacks a .translate callback.
+     * The guest-side code must be patched to use the actual
+     * event channel id we passed in the DT.
+     * Identity 2 is hardcoded here as a temporary workaround.
+     */
     /* Inject event channel interrupt into guest's IMSIC interrupt file */
-    imsic_inject_irq(v, v->domain->arch.evtchn_irq);
+    imsic_inject_irq(v, 2);
 
     vcpu_kick(v);
 }
