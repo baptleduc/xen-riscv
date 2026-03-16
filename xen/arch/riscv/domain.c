@@ -2,6 +2,7 @@
 #include <xen/errno.h>
 #include <xen/init.h>
 #include <xen/lib.h>
+#include <xen/hypercall.h>
 #include <xen/sched.h>
 #include <xen/domain.h>
 #include <xen/softirq.h>
@@ -496,5 +497,23 @@ void vcpu_kick(struct vcpu *vcpu)
     {
         perfc_incr(vcpu_kick);
         smp_send_event_check_mask(cpumask_of(vcpu->processor));
+    }
+}
+
+long do_vcpu_op(int cmd, unsigned int vcpuid, XEN_GUEST_HANDLE_PARAM(void) arg)
+{
+    struct domain *d = current->domain;
+    struct vcpu *v;
+
+    if ( (v = domain_vcpu(d, vcpuid)) == NULL )
+        return -ENOENT;
+
+    switch ( cmd )
+    {
+        case VCPUOP_register_vcpu_info:
+        case VCPUOP_register_runstate_memory_area:
+            return common_vcpu_op(cmd, v, arg);
+        default:
+            return -EINVAL;
     }
 }

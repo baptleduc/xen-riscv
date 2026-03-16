@@ -266,7 +266,7 @@ grant_table_op                     compat   do       -        -        -      -
 vm_assist                          do       do       do       do       do     -
 update_va_mapping_otherdomain      compat   do       -        -        -      -
 iret                               compat:1 do:1     -        -        -      -
-vcpu_op                            compat   do       compat:1 do:1     do     -
+vcpu_op                            compat   do       compat:1 do:1     do     do
 set_segment_base                   do:2     do:2     -        -        -      -
 #ifdef CONFIG_PV
 mmuext_op                          compat:2 do:2     compat   do       -      -

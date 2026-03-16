@@ -27,9 +27,15 @@ void send_timer_event(struct vcpu *v)
     v->arch.hvip |= MIP_VSTIP;
 }
 
+/* VCPU PV clock. */
+void update_vcpu_system_time(struct vcpu *v)
+{
+    /* XXX update shared_info->wc_* */
+}
+
 void force_update_vcpu_system_time(struct vcpu *v)
 {
-    assert_failed("need to be implemented");
+    update_vcpu_system_time(v);
 }
 
 void domain_set_time_offset(struct domain *d, int64_t time_offset_seconds)
