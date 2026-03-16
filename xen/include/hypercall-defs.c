@@ -271,7 +271,7 @@ set_segment_base                   do:2     do:2     -        -        -      -
 #ifdef CONFIG_PV
 mmuext_op                          compat:2 do:2     compat   do       -      -
 #endif
-xsm_op                             compat   do       compat   do       do     -
+xsm_op                             compat   do       compat   do       do     do
 nmi_op                             compat   do       -        -        -      -
 sched_op                           compat   do       compat   do       do     -
 callback_op                        compat   do       -        -        -      -
