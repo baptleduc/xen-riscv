@@ -107,8 +107,8 @@
 #define SLOTN_ENTRY_SIZE        SLOTN(1)
 
 #define XEN_VIRT_START          (0xFFFFFFFFC0000000) /* (_AC(-1, UL) + 1 - GB(1)) */
-
-#define FDT_VIRT_START          (XEN_VIRT_START + MAX_XEN_SIZE)
+#define XEN_VIRT_END            (XEN_VIRT_START + MAX_XEN_SIZE)
+#define FDT_VIRT_START          (XEN_VIRT_END)
 
 #define FIXMAP_BASE             (FDT_VIRT_START + MAX_FDT_SIZE_)
 #define FIXMAP_ADDR(n)          (FIXMAP_BASE + (n) * PAGE_SIZE)

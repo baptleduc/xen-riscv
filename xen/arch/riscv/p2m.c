@@ -196,6 +196,9 @@ int p2m_init(struct domain *d)
     INIT_PAGE_LIST_HEAD(&p2m->pages);
     INIT_PAGE_LIST_HEAD(&d->arch.paging.p2m_freelist);
 
+    p2m->default_access = p2m_access_rwx;
+    p2m->domain = d;
+
     return 0;
 }
 
@@ -365,4 +368,110 @@ int p2m_teardown_allocation(struct domain *d)
 
     return ret;
 }
+static unsigned long p2m_type_to_flags(p2m_type_t t)
+{
+    switch ( t )
+    {
+    case p2m_ram_rw:
+        return PTE_READABLE | PTE_WRITABLE | PTE_EXECUTABLE |
+               PTE_USER | PTE_DIRTY | PTE_ACCESSED;
 
+    case p2m_ram_ro:
+        return PTE_READABLE | PTE_EXECUTABLE |
+               PTE_USER | PTE_ACCESSED;
+
+    case p2m_invalid:
+    default:
+        return 0;
+    }
+}
+
+static unsigned long p2m_access_to_flags(p2m_access_t a, unsigned long flags)
+{
+    switch ( a )
+    {
+    case p2m_access_rwx:
+        break; /* Pas de restriction */
+    case p2m_access_rw:
+        flags &= ~PTE_EXECUTABLE;
+        break;
+    case p2m_access_rx:
+        flags &= ~PTE_WRITABLE;
+        break;
+    case p2m_access_r:
+        flags &= ~(PTE_WRITABLE | PTE_EXECUTABLE);
+        break;
+    case p2m_access_wx:
+        flags &= ~PTE_READABLE;
+        break;
+    case p2m_access_x:
+        flags &= ~(PTE_READABLE | PTE_WRITABLE);
+        break;
+    case p2m_access_n:
+        flags = 0;
+        break;
+    default:
+        break;
+    }
+
+    return flags;
+}
+int p2m_insert_mapping(struct domain *d, gfn_t start_gfn, unsigned long nr,
+                       mfn_t mfn, p2m_type_t t)
+{
+    struct p2m_domain *p2m = p2m_get_hostp2m(d);
+    int rc;
+
+    p2m_write_lock(p2m);
+    rc = p2m_set_entry(p2m, start_gfn, nr, mfn, t, p2m->default_access);
+    p2m_write_unlock(p2m);
+
+    return rc;
+}
+
+/*
+* TODO: Support superpage mappings. Currently all mappings are done 4k by 4k,
+* which is functional but inefficient for large regions. ARM uses FIRST_ORDER
+* (1GB) and SECOND_ORDER (2MB) superpages when alignment allows it.
+*/
+int p2m_set_entry(struct p2m_domain *p2m,
+            gfn_t sgfn,
+            unsigned long nr,
+            mfn_t smfn,
+            p2m_type_t t,
+            p2m_access_t a)
+{
+    unsigned long i;
+    vaddr_t root;
+    int rc = 0;
+
+    printk("%s: map %lu pages from gfn 0x%02lx to mfn 0x%02lx\n", __func__,
+            nr, gfn_to_gaddr(sgfn), mfn_to_maddr(smfn));
+
+    if ( unlikely(p2m->domain->is_dying) )
+        return -ENOMEM;
+
+    root = (vaddr_t)map_domain_page(maddr_to_mfn(
+                (p2m->hgatp & HGATP_PPN) << PAGE_SHIFT));
+
+    for ( i = 0; i < nr; i++ )
+    {
+        paddr_t ga = gfn_to_gaddr(gfn_add(sgfn, i));
+        paddr_t ma = mfn_eq(smfn, INVALID_MFN)
+                    ? 0
+                    : mfn_to_maddr(mfn_add(smfn, i));
+        unsigned long flags = mfn_eq(smfn, INVALID_MFN)
+                    ? 0
+                    : p2m_access_to_flags(a, p2m_type_to_flags(t));
+
+        rc = pt_update(root, ga, ma, false, p2m->domain, flags);
+        if ( rc )
+            break;
+
+        /* Remove this after pt_update/pt_walk stand the test of time */
+        BUG_ON(pt_walk(root, ga, false) != ma);
+    }
+
+    unmap_domain_page(root);
+    return rc;
+}
