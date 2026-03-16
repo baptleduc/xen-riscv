@@ -117,6 +117,8 @@ initrd-tools: dist-tools
 	chmod +x $(RCS_FILE)
 	mkdir -p $(INITRD_DIR)/etc/init.d
 	cp $(RCS_FILE) $(INITRD_DIR)/etc/init.d/
+	mkdir -p $(INITRD_DIR)/etc/xen
+	cp $(CONFIGS_DIR)/xl.conf $(INITRD_DIR)/etc/xen/
 	mkdir -p $(INITRD_DIR)/proc
 	mkdir -p $(INITRD_DIR)/sys
 	genext2fs -b 200000 -N 1444 -U -d $(INITRD_DIR)/ $(INITRD)
