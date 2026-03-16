@@ -580,7 +580,16 @@ struct domain *page_get_owner_and_reference(struct page_info *page)
 
 long arch_memory_op(int op, XEN_GUEST_HANDLE_PARAM(void) arg)
 {
-    WARN();
+    switch ( op )
+    {
+    /* XXX: memsharing not working yet */
+    case XENMEM_get_sharing_shared_pages:
+    case XENMEM_get_sharing_freed_pages:
+        return 0;
+
+    default:
+        return -ENOSYS;
+    }
 
     return 0;
 }

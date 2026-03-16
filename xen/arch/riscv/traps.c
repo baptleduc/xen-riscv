@@ -13,6 +13,7 @@
 #include <xen/nospec.h>
 #include <xen/sched.h>
 #include <xen/softirq.h>
+#include <xen/hypercall.h>
 
 #include <asm/cpufeature.h>
 #include <asm/csr.h>
@@ -33,6 +34,7 @@
 #define cast_to_bug_frame(addr) \
     (const struct bug_frame *)(addr)
 
+static const unsigned int hypercall_args[] = hypercall_args_riscv;
 /*
  * Initialize the trap handling.
  *
@@ -741,8 +743,18 @@ void show_execution_state(const struct cpu_user_regs *regs)
 
 enum mc_disposition arch_do_multicall_call(struct mc_state *state)
 {
-    assert_failed("need to be implented");
-    return mc_continue;
+    struct multicall_entry *multi = &state->call;
+
+    if ( multi->op >= ARRAY_SIZE(hypercall_args))
+    {
+        multi->result = -ENOSYS;
+        return mc_continue;
+    }
+
+    call_handlers_riscv(multi->op, multi->result, multi->args[0], multi->args[1],
+                        multi->args[2], multi->args[3], multi->args[4]);
+
+    return likely(!current->hcall_preempted) ? mc_continue : mc_preempt;
 }
 
 void arch_hypercall_tasklet_result(struct vcpu *v, long res)
