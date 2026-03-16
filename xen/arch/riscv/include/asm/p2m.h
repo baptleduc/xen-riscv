@@ -190,6 +190,8 @@ static inline int guest_physmap_add_pages(struct domain *d,
     return -EINVAL;
 }
 
+unsigned int p2m_get_gpaddr_bits(const struct domain *d);
+
 #endif /* _XEN_P2M_H */
 
 /*
