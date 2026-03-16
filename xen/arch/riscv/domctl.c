@@ -13,7 +13,11 @@
 void arch_get_domain_info(const struct domain *d,
                           struct xen_domctl_getdomaininfo *info)
 {
-    assert_failed("need to be implemented");
+    /* RISC-V uses G-stage hardware-assisted paging via hgatp */
+    info->flags |= XEN_DOMINF_hap;
+
+    /* GPA width depends on hgatp MODE: */
+    info->gpaddr_bits = p2m_get_gpaddr_bits(d);
 }
 
 long arch_do_domctl(struct xen_domctl *domctl, struct domain *d,

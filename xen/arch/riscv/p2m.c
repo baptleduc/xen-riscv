@@ -475,3 +475,22 @@ int p2m_set_entry(struct p2m_domain *p2m,
     unmap_domain_page(root);
     return rc;
 }
+
+unsigned int p2m_get_gpaddr_bits(const struct domain *d)
+{
+#ifdef CONFIG_RISCV_64
+    unsigned long mode = (d->arch.p2m.hgatp & HGATP64_MODE_MASK) >> HGATP_MODE_SHIFT;
+#else
+#error "p2m_get_gpaddr_bits not supported on rv32"
+#endif
+    switch ( mode )
+    {
+    case HGATP_MODE_SV32X4: return 34;
+    case HGATP_MODE_SV39X4: return 41;
+    case HGATP_MODE_SV48X4: return 50;
+    case HGATP_MODE_SV57X4: return 59;
+    default:
+        ASSERT_UNREACHABLE();
+        return 0;
+    }
+}
