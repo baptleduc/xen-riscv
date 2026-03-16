@@ -8,6 +8,7 @@
  *
  */
 #include "asm/current.h"
+#include "public/xen.h"
 #include <xen/sched.h>
 
 #include <asm/event.h>
@@ -154,6 +155,9 @@ void hypercall_handler(struct cpu_user_regs *regs)
         call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
         break;
     case __HYPERVISOR_vcpu_op:
+        call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
+        break;
+    case __HYPERVISOR_sysctl:
         call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
         break;
     default:

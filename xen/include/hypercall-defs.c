@@ -284,7 +284,7 @@ physdev_op                         compat   do       hvm      hvm      do_arm -
 hvm_op                             do       do       do       do       do     do
 #endif
 #ifndef CONFIG_PV_SHIM_EXCLUSIVE
-sysctl                             do       do       do       do       do     -
+sysctl                             do       do       do       do       do     do
 domctl                             do       do       do       do       do     -
 #endif
 #ifdef CONFIG_KEXEC

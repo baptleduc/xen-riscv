@@ -25,6 +25,13 @@ DOCKER := docker run --rm -it \
 	-v "$(LINUX_HOST)":$(LINUX_DIR) \
 	-e "KERNEL=$(KERNEL)" \
 
+INITRD ?= initrd
+
+VALID_INITRD := initrd initrd-tools
+ifneq ($(filter $(INITRD),$(VALID_INITRD)),$(INITRD))
+  $(error INITRD must be one of: $(VALID_INITRD) (got '$(INITRD)'))
+endif
+
 # ------------------------------------------------------------------------------
 # Targets
 # ------------------------------------------------------------------------------
@@ -35,7 +42,7 @@ DOCKER := docker run --rm -it \
 help:
 	@echo "Xen RISC-V Build Helper"
 	@echo ""
-	@echo "Usage: make <target>"
+	@echo "Usage: make <target> [INITRD=initrd|initrd-tools]"
 	@echo ""
 	@echo "  shell          Open an interactive shell in the build container"
 	@echo "  gdb            Attach GDB (TUI) to a running Xen instance"
@@ -44,6 +51,9 @@ help:
 	@echo "  run-rebuild    Rebuild Xen then boot"
 	@echo "  debug          Boot Xen + dom0 in QEMU and wait for GDB connection"
 	@echo "  debug-rebuild  Rebuild Xen then boot in GDB-wait mode"
+	@echo ""
+	@echo "  INITRD=initrd        Minimal initrd (default)"
+	@echo "  INITRD=initrd-tools  Initrd with Xen tools included"
 
 ## Open an interactive shell in the build container
 shell:
@@ -62,19 +72,19 @@ gdb-rebuild:
 ## Boot Xen + dom0 in QEMU
 run:
 	$(DOCKER) -p 1234:1234 $(IMAGE) \
-		/bin/bash -c "make initrd && make go"
+		/bin/bash -c "make $(INITRD) && make go"
 
 ## Rebuild Xen then boot
 run-rebuild:
 	$(DOCKER) -p 1234:1234 $(IMAGE) \
-		/bin/bash -c "make -C xen/xen -j$$(nproc) && make initrd && make go"
+		/bin/bash -c "make -C xen/xen -j$$(nproc) && make $(INITRD) && make go"
 
 ## Boot Xen + dom0 in QEMU and wait for GDB connection
 debug:
 	$(DOCKER) -p 1234:1234 $(IMAGE) \
-		/bin/bash -c "make initrd && make go-debug"
+		/bin/bash -c "make $(INITRD) && make go-debug"
 
 ## Rebuild Xen then boot in GDB-wait mode
 debug-rebuild:
 	$(DOCKER) -p 1234:1234 $(IMAGE) \
-		/bin/bash -c "make build-xen && make initrd && make go-debug"
+		/bin/bash -c "make build-xen && make $(INITRD) && make go-debug"
