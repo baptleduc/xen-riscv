@@ -51,6 +51,12 @@ static struct gstage_mode_desc __ro_after_init max_gstage_mode = {
     .name = "Bare",
 };
 
+/*
+ * Set to the maximum configured support for GPA bits, so the number of GPA
+ * bits can be restricted by external entity (e.g. IOMMU).
+ */
+unsigned int __ro_after_init p2m_gpa_bits;
+
 static void p2m_free_page(struct p2m_domain *p2m, struct page_info *pg);
 
 static inline void p2m_free_metadata_page(struct p2m_domain *p2m,
@@ -366,6 +372,12 @@ int p2m_init(struct domain *d)
     p2m->mode.mode = HGATP_MODE_SV39X4;
     p2m->mode.paging_levels = 2;
     safe_strcpy(p2m->mode.name, "Sv39x4");
+
+    /*
+     * Assume that IOMMU uses the same address width as the MMU.
+     */
+    p2m_gpa_bits = P2M_LEVEL_ORDER(p2m->mode.paging_levels + 1) + PAGE_SHIFT +
+                   2;
 
     return 0;
 }
