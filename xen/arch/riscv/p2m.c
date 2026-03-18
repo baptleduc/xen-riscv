@@ -366,8 +366,8 @@ int p2m_init(struct domain *d)
     /*
      * Assume that IOMMU uses the same address width as the MMU.
      */
-    // p2m_gpa_bits = P2M_LEVEL_ORDER(p2m->mode.paging_levels + 1) + PAGE_SHIFT +
-    //                2;
+    p2m_gpa_bits = P2M_LEVEL_ORDER(modes[2].paging_levels + 1) + PAGE_SHIFT +
+                   2;
 
     return 0;
 }
