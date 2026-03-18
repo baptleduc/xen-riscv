@@ -53,7 +53,7 @@ GDB_ARGS = \
 	-ex "b start_xen" \
 	-ex "c"
 
-.PHONY: all clean help initrd-tools dist-tools dist-xen dist build-tools build-xen build go go-debug gdb initrd
+.PHONY: all clean help initrd-tools dist-tools dist-xen dist build-tools build-xen build go go-debug gdb initrd create-common-dirs create-tools-dirs
 
 help:
 	@echo "Available targets:"
@@ -87,23 +87,34 @@ clean:
 $(INITRD_STAMP): 
 	touch $(INITRD_STAMP)
 
-initrd : $(INITRD_STAMP)
+create-tools-dirs: create-common-dirs
+	mkdir -p $(INITRD_DIR)/var/run/xenstored
+	mkdir -p $(INITRD_DIR)/var/lib/xen
+	cp $(CONFIGS_DIR)/xl.conf $(INITRD_DIR)/etc/xen/
+
+create-common-dirs:
+	mkdir -p $(INITRD_DIR)/dev
+	mkdir -p $(INITRD_DIR)/dist
+	mkdir -p $(INITRD_DIR)/proc
+	mkdir -p $(INITRD_DIR)/sys
+	mkdir -p $(INITRD_DIR)/etc/init.d
+	mkdir -p $(INITRD_DIR)/etc/xen
+
+initrd : $(INITRD_STAMP) create-common-dirs
 	echo "Building initrd image"
 	printf '%s\n' \
 	'#!/bin/sh' \
 	'echo "Hello RISC-V World!"' \
 	'mount -t proc proc /proc' \
+	'mount -t xenfs xenfs /proc/xen' \
 	'mount -t sysfs sysfs /sys' \
 	'exec /bin/sh' \
 	> $(RCS_FILE) && \
 	chmod +x $(RCS_FILE)
-	mkdir -p $(INITRD_DIR)/etc/init.d
 	cp $(RCS_FILE) $(INITRD_DIR)/etc/init.d/
-	mkdir -p $(INITRD_DIR)/proc
-	mkdir -p $(INITRD_DIR)/sys
 	genext2fs -b 6500 -N 1024 -U -d $(INITRD_DIR)/ $(INITRD)
 
-initrd-tools: dist-tools
+initrd-tools: dist-tools create-tools-dirs
 	echo "Building initrd with tools image"
 	cp -r $(XEN_ROOT)/dist/* $(INITRD_DIR)/dist/
 	mv $(INITRD_DIR)/dist/install/usr/local/lib/* $(INITRD_DIR)/lib/
@@ -111,16 +122,15 @@ initrd-tools: dist-tools
 	'#!/bin/sh' \
 	'echo "Hello RISC-V World!"' \
 	'mount -t proc proc /proc' \
+	'mount -t xenfs xenfs /proc/xen' \
 	'mount -t sysfs sysfs /sys' \
+	'./dist/install/usr/local/sbin/xenstored' \
+	'sleep 1' \
+	'./lib/xen/bin/xen-init-dom0' \
 	'exec /bin/sh' \
 	> $(RCS_FILE) && \
 	chmod +x $(RCS_FILE)
-	mkdir -p $(INITRD_DIR)/etc/init.d
 	cp $(RCS_FILE) $(INITRD_DIR)/etc/init.d/
-	mkdir -p $(INITRD_DIR)/etc/xen
-	cp $(CONFIGS_DIR)/xl.conf $(INITRD_DIR)/etc/xen/
-	mkdir -p $(INITRD_DIR)/proc
-	mkdir -p $(INITRD_DIR)/sys
 	genext2fs -b 200000 -N 1444 -U -d $(INITRD_DIR)/ $(INITRD)
 	
 # Build targets
@@ -136,15 +146,13 @@ build: build-tools build-xen
 
 
 go: $(INITRD) $(KERNEL) $(QEMU) $(OPENSBI) $(XEN_BIN) $(DTB_SCRIPT)
-	cd $(DTB_DIR)
+	cd $(DTB_DIR) && \
 	bash $(DTB_SCRIPT) dom0-test $(DTB_DIR) $(OPENSBI) $(QEMU) $(XEN_BIN) $(KERNEL) $(INITRD)
-	cd -
 	$(QEMU) $(QEMU_BASE_FLAGS)
 
 go-debug: $(INITRD) $(KERNEL) $(QEMU) $(OPENSBI) $(XEN_BIN) $(DTB_SCRIPT)
-	cd $(DTB_DIR)
+	cd $(DTB_DIR) && \
 	bash $(DTB_SCRIPT) dom0-test $(DTB_DIR) $(OPENSBI) $(QEMU) $(XEN_BIN) $(KERNEL) $(INITRD)
-	cd -
 	$(QEMU) $(QEMU_BASE_FLAGS) $(QEMU_DEBUG_FLAGS)
 
 gdb: $(GDB)

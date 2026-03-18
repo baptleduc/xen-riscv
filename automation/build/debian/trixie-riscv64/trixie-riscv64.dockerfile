@@ -76,7 +76,7 @@ EOF
 # Copy riscv64 runtime libs to initrd
 WORKDIR ${INITRD_DIR}
 COPY --from=busybox-builder /busybox-install .
-RUN mkdir -p lib dist dev var/run/xenstored && \
+RUN mkdir -p lib && \
     for lib in /usr/lib/ld-linux-riscv64-lp64d.so.1 \
                /usr/lib/riscv64-linux-gnu/libc.so.6 \
                /usr/lib/riscv64-linux-gnu/libuuid.so.1 \
