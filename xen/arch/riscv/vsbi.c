@@ -160,6 +160,9 @@ void hypercall_handler(struct cpu_user_regs *regs)
     case __HYPERVISOR_sysctl:
         call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
         break;
+    case __HYPERVISOR_domctl:
+        call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
+        break;
     case __HYPERVISOR_xsm_op:
         call_handlers_riscv(regs->a6, regs->a0, regs->a1, regs->a2, regs->a3, regs->a4, regs->a5);
         break;
