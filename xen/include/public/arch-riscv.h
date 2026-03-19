@@ -51,11 +51,57 @@ typedef uint64_t xen_ulong_t;
 #define PRI_xen_ulong PRIx64
 
 #if defined(__XEN__) || defined(__XEN_TOOLS__)
-
+#if defined(__GNUC__) && !defined(__STRICT_ANSI__)
+# define __DECL_REG(n64, n32) uint64_t n64
+#else
+# define __DECL_REG(n64, n32) uint64_t n64
+#endif
 struct vcpu_guest_core_regs {
+    __DECL_REG(zero, zero);
+    __DECL_REG(ra, ra);
+    __DECL_REG(sp, sp);
+    __DECL_REG(gp, gp);
+    __DECL_REG(tp, tp);
+    __DECL_REG(t0, t0);
+    __DECL_REG(t1, t1);
+    __DECL_REG(t2, t2);
+    __DECL_REG(s0, s0);
+    __DECL_REG(s1, s1);
+    __DECL_REG(a0, a0);
+    __DECL_REG(a1, a1);
+    __DECL_REG(a2, a2);
+    __DECL_REG(a3, a3);
+    __DECL_REG(a4, a4);
+    __DECL_REG(a5, a5);
+    __DECL_REG(a6, a6);
+    __DECL_REG(a7, a7);
+    __DECL_REG(s2, s2);
+    __DECL_REG(s3, s3);
+    __DECL_REG(s4, s4);
+    __DECL_REG(s5, s5);
+    __DECL_REG(s6, s6);
+    __DECL_REG(s7, s7);
+    __DECL_REG(s8, s8);
+    __DECL_REG(s9, s9);
+    __DECL_REG(s10, s10);
+    __DECL_REG(s11, s11);
+    __DECL_REG(t3, t3);
+    __DECL_REG(t4, t4);
+    __DECL_REG(t5, t5);
+    __DECL_REG(t6, t6);
+    __DECL_REG(sepc, sepc);
+    __DECL_REG(sstatus, sstatus);
+    __DECL_REG(hstatus, hstatus);
 }; typedef struct vcpu_guest_core_regs vcpu_guest_core_regs_t;
 
+#undef __DECL_REG
+
 struct vcpu_guest_context {
+#define _VGCF_online                   0
+#define VGCF_online                    (1<<_VGCF_online)
+    uint32_t flags;                         /* VGCF_* */
+
+    struct vcpu_guest_core_regs user_regs;  /* Core CPU registers */
 };
 typedef struct vcpu_guest_context vcpu_guest_context_t;
 DEFINE_XEN_GUEST_HANDLE(vcpu_guest_context_t);
@@ -63,7 +109,29 @@ DEFINE_XEN_GUEST_HANDLE(vcpu_guest_context_t);
 struct xen_arch_domainconfig {
 };
 
-#endif
+#define GUEST_MAGIC_BASE  xen_mk_ullong(0x39000000)
+#define GUEST_MAGIC_SIZE  xen_mk_ullong(0x01000000)
+
+/*
+ * The way to find the extended regions (to be exposed to the guest as unused
+ * address space) relies on the fact that the regions reserved for the RAM
+ * below are big enough to also accommodate such regions.
+ */
+#define GUEST_RAM0_BASE   xen_mk_ullong(0x80000000) /* 3GB of low RAM @ 1GB */
+#define GUEST_RAM0_SIZE   xen_mk_ullong(0x40000000)
+
+#define GUEST_RAM_BANKS   2
+#define GUEST_RAM1_BASE   xen_mk_ullong(0x0200000000) /* 1016GB of RAM @ 8GB */
+#define GUEST_RAM1_SIZE   xen_mk_ullong(0xfe00000000)
+/* Largest amount of actual RAM, not including holes */
+#define GUEST_RAM_MAX     (GUEST_RAM0_SIZE + GUEST_RAM1_SIZE)
+/* Suitable for e.g. const uint64_t ramfoo[] = GUEST_RAM_BANK_FOOS; */
+#define GUEST_RAM_BANK_BASES   { GUEST_RAM0_BASE, GUEST_RAM1_BASE }
+#define GUEST_RAM_BANK_SIZES   { GUEST_RAM0_SIZE, GUEST_RAM1_SIZE }
+
+#define GUEST_RAM_BASE    GUEST_RAM0_BASE /* Lowest RAM address */
+
+#endif /* __XEN__ || __XEN_TOOLS__ */
 
 struct arch_vcpu_info {
 };

@@ -28,6 +28,7 @@ inttypes["riscv64"] = [
 header["riscv64"] = """
 #define __riscv_RISCV 1
 #if defined(__GNUC__) && !defined(__STRICT_ANSI__)
+# define __DECL_REG(n64, n32) uint64_t n64
 # define __align8__ __attribute__((aligned (8)))
 #else
 # define __DECL_REG(n64, n32) uint64_t n64
@@ -35,6 +36,7 @@ header["riscv64"] = """
 #endif
 """
 footer["riscv64"] = """
+#undef __DECL_REG
 """
 
 #arm

@@ -160,7 +160,7 @@ struct xc_dom_image {
     xen_pfn_t rambase_pfn;
     xen_pfn_t total_pages;
     struct xc_dom_phys *phys_pages;
-#if defined (__arm__) || defined(__aarch64__)
+#if defined (__arm__) || defined(__aarch64__) || defined(__riscv)
     xen_pfn_t rambank_size[GUEST_RAM_BANKS];
 #endif
 
