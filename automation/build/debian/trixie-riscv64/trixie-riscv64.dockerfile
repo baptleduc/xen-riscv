@@ -41,6 +41,9 @@ ENV CONFIGS_DIR=/build/configs
 ENV RCS_FILE=/build/rcS
 ENV INITRD_DIR=/build/initrd
 ENV XEN_DIST_DIR=/build/xen/dist
+ARG DOMU_INITRD_DIR=/build/domu-initrd
+ENV DOMU_INITRD_IMG=${DOMU_INITRD_DIR}/domu-initrd.img
+ARG TMP_DOMU_INITRD_DIR=/tmp/domu-initrd
 
 # Cross-compilation settings
 ENV DEBIAN_FRONTEND=noninteractive
@@ -89,6 +92,24 @@ RUN mkdir -p lib && \
 
 WORKDIR ${BUILD_DIR}
 
+# Build minimal domU initrd from busybox
+RUN mkdir -p ${TMP_DOMU_INITRD_DIR}/bin ${TMP_DOMU_INITRD_DIR}/sbin \
+             ${TMP_DOMU_INITRD_DIR}/proc ${TMP_DOMU_INITRD_DIR}/sys \
+             ${TMP_DOMU_INITRD_DIR}/dev ${TMP_DOMU_INITRD_DIR}/etc/init.d && \
+    cp -a ${INITRD_DIR}/bin/busybox ${TMP_DOMU_INITRD_DIR}/bin/ && \
+    ${TMP_DOMU_INITRD_DIR}/bin/busybox --install -s ${TMP_DOMU_INITRD_DIR}/bin/ && \
+    printf '%s\n' \
+        '#!/bin/sh' \
+        'mount -t proc proc /proc' \
+        'mount -t sysfs sysfs /sys' \
+        'echo "domU booted!"' \
+        'exec /bin/sh' \
+    > ${TMP_DOMU_INITRD_DIR}/etc/init.d/rcS && \
+    chmod +x ${TMP_DOMU_INITRD_DIR}/etc/init.d/rcS && \
+    mkdir -p ${DOMU_INITRD_DIR} && \
+    genext2fs -b 4096 -N 512 -U -d ${TMP_DOMU_INITRD_DIR}/ ${DOMU_INITRD_IMG} && \
+    rm -rf ${TMP_DOMU_INITRD_DIR}
+
 # External binaries
 COPY --from=baptleduc/riscv64-linux-guest-support \
     /Image.gz ${BINARIES_DIR}/Image.gz
@@ -97,7 +118,7 @@ COPY --from=registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/qem
     /qemu-system-riscv64 /opensbi-riscv64-generic-fw_dynamic.bin ${BINARIES_DIR}/
 
 # Local files
-COPY config_tools.status config_xen.status xl.conf ${CONFIGS_DIR}/
+COPY config_tools.status config_xen.status xl.conf domu.cfg ${CONFIGS_DIR}/
 COPY Makefile .
 COPY generate_dtb.sh ${DTB_DIR}/
 

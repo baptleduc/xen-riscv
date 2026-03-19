@@ -3,7 +3,7 @@ nproc ?= $(shell nproc)
 LINUX_ROOT?=$(BUILD_DIR)/linux
 OPENSBI_ROOT?=$(BUILD_DIR)/opensbi
 KERNEL?=$(LINUX_ROOT)/arch/riscv/boot/Image.gz
-KERNEL_SYMBOL ?= $(LINUX_ROOT)/vmlinux
+KERNEL_SYMBOL?=$(LINUX_ROOT)/vmlinux
 
 QEMU?=$(BINARIES_DIR)/qemu-system-riscv64
 OPENSBI?=$(BINARIES_DIR)/opensbi-riscv64-generic-fw_dynamic.bin
@@ -89,8 +89,14 @@ $(INITRD_STAMP):
 
 create-tools-dirs: create-common-dirs
 	mkdir -p $(INITRD_DIR)/var/run/xenstored
+	mkdir -p $(INITRD_DIR)/var/run/xen
 	mkdir -p $(INITRD_DIR)/var/lib/xen
+	mkdir -p $(INITRD_DIR)/var/lock
+	mkdir -p $(INITRD_DIR)/domu
 	cp $(CONFIGS_DIR)/xl.conf $(INITRD_DIR)/etc/xen/
+	cp $(CONFIGS_DIR)/domu.cfg $(INITRD_DIR)/domu/
+	cp $(KERNEL) $(INITRD_DIR)/domu/
+	cp $(DOMU_INITRD_IMG) $(INITRD_DIR)/domu/initrd.img
 
 create-common-dirs:
 	mkdir -p $(INITRD_DIR)/dev
