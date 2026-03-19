@@ -201,7 +201,6 @@ void arch_domain_shutdown(struct domain *d)
 
 void arch_domain_pause(struct domain *d)
 {
-    assert_failed(__func__);
 }
 
 void arch_domain_unpause(struct domain *d)
