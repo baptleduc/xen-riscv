@@ -4,8 +4,11 @@
 
 #ifndef __ASSEMBLER__
 
+#include <xen/bug.h>
+#include <xen/nospec.h>
 #include <xen/types.h>
 
+#include <asm/gpr-num.h>
 #include <asm/processor.h>
 #include <asm/riscv_encoding.h>
 
@@ -14,6 +17,33 @@
 static inline bool guest_mode(const struct cpu_user_regs *r)
 {
     return r->hstatus & HSTATUS_SPV;
+}
+
+/*
+ * Resolve an architectural register number to where its value is saved in
+ * @regs. Relies on x0..x31 being laid out as an array anchored at ->zero; see
+ * the comment above struct cpu_user_regs.
+ */
+static inline unsigned long *regs_gpr_ptr(struct cpu_user_regs *regs,
+                                          unsigned int num)
+{
+#define CHECK_GPR_INDEX(num, name)                          \
+    BUILD_BUG_ON(offsetof(struct cpu_user_regs, name) !=    \
+                 offsetof(struct cpu_user_regs, zero) +     \
+                 (num) * sizeof(unsigned long))
+
+    /* Enforce the layout documented in struct cpu_user_regs. */
+    GPR_LIST(CHECK_GPR_INDEX, ;);
+
+#undef CHECK_GPR_INDEX
+
+    ASSERT(num < NR_GPRS);
+
+    /*
+     * Not a speculation concern, but a convenient way to keep the access in
+     * bounds in release builds, where the assertion above is compiled out.
+     */
+    return &(&regs->zero)[array_index_nospec(num, NR_GPRS)];
 }
 
 #endif /* __ASSEMBLER__ */
