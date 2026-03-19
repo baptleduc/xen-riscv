@@ -1,4 +1,3 @@
-#include "asm/event.h"
 #include <xen/errno.h>
 #include <xen/init.h>
 #include <xen/lib.h>
@@ -9,6 +8,7 @@
 #include <asm/asm-offsets.h>
 #include <asm/cpufeature.h>
 #include <asm/current.h>
+#include <asm/event.h>
 #include <asm/gic.h>
 #include <asm/guest_atomics.h>
 #include <asm/imsic.h>
@@ -119,12 +119,76 @@ void sync_vcpu_execstate(struct vcpu *v)
     assert_failed(__func__);
 }
 
+#define NEXT_ARG(fmt, args)                                                 \
+({                                                                          \
+    unsigned long __arg;                                                    \
+    switch ( *(fmt)++ )                                                     \
+    {                                                                       \
+    case 'i': __arg = (unsigned long)va_arg(args, unsigned int);  break;    \
+    case 'l': __arg = (unsigned long)va_arg(args, unsigned long); break;    \
+    case 'h': __arg = (unsigned long)va_arg(args, void *);        break;    \
+    default:  goto bad_fmt;                                                 \
+    }                                                                       \
+    __arg;                                                                  \
+})
+
 unsigned long hypercall_create_continuation(
     unsigned int op, const char *format, ...)
 {
-    assert_failed(__func__);
+    struct mc_state *mcs = &current->mc_state;
+    struct cpu_user_regs *regs;
+    const char *p = format;
+    unsigned long arg, rc = 0;
+    unsigned int i;
+    va_list args;
+
+    current->hcall_preempted = true;
+    va_start(args, format);
+
+    if ( mcs->flags & MCSF_in_multicall )
+    {
+        for (i = 0; *p != '\0'; i++ )
+            mcs->call.args[i] = NEXT_ARG(p, args);
+
+        /* Return value gets written back to mcs->call.result */
+        rc = mcs->call.result;
+    }
+    else
+    {
+        regs = guest_cpu_user_regs();
+        regs->a6 = op;
+
+        for ( i = 0; *p != '\0'; i++ )
+        {
+            arg = NEXT_ARG(p, args);
+
+            switch( i )
+            {
+                case 0: regs->a1 = arg; break;
+                case 1: regs->a2 = arg; break;
+                case 2: regs->a3 = arg; break;
+                case 3: regs->a4 = arg; break;
+                case 4: regs->a5 = arg; break;
+            }
+
+            /* Return value gets written back to a0 */
+            rc = regs->a0;
+        }
+    }
+
+    va_end(args);
+
+    return rc;
+
+ bad_fmt:
+    va_end(args);
+    gprintk(XENLOG_ERR, "Bad hypercall continuation format '%c'\n", *p);
+    ASSERT_UNREACHABLE();
+    domain_crash(current->domain);
     return 0;
 }
+
+#undef NEXT_ARG
 
 struct domain *alloc_domain_struct(void)
 {
