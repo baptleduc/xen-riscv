@@ -131,6 +131,10 @@ typedef uint64_t x86_pgentry_t;
 #define PAGE_SIZE_ARM           (1UL << PAGE_SHIFT_ARM)
 #define PAGE_MASK_ARM           (~(PAGE_SIZE_ARM-1))
 
+#define PAGE_SHIFT_RISCV        12
+#define PAGE_SIZE_RISCV         (1UL << PAGE_SHIFT_RISCV)
+#define PAGE_MASK_RISCV         (~(PAGE_SIZE_RISCV-1))
+
 #define PAGE_SHIFT_X86          12
 #define PAGE_SIZE_X86           (1UL << PAGE_SHIFT_X86)
 #define PAGE_MASK_X86           (~(PAGE_SIZE_X86-1))

@@ -47,6 +47,7 @@ OBJS-$(CONFIG_X86)     += xg_dom_bzimageloader.o
 OBJS-$(CONFIG_X86)     += xg_dom_decompress_lz4.o
 OBJS-$(CONFIG_X86)     += xg_dom_hvmloader.o
 OBJS-$(CONFIG_ARM)     += xg_dom_armzimageloader.o
+OBJS-$(CONFIG_RISCV)   += xg_dom_riscvzimageloader.o
 OBJS-y                 += xg_dom_binloader.o
 OBJS-y                 += xg_dom_compat_linux.o
 
