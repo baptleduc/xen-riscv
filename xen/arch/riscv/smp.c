@@ -10,7 +10,16 @@ struct pcpu_info pcpu_info[NR_CPUS];
 
 void arch_flush_tlb_mask(const cpumask_t *mask)
 {
-    assert_failed("need to be implemented");
+    struct cpumask tmask;
+    unsigned long *hart_mask;
+
+    /* Flush G-stage TLB on the local hart */
+    asm volatile ("hfence.gvma" ::: "memory");
+
+    /* Flush G-stage TLB on remote harts via SBI */
+    sbi_cpumask_to_hartmask(mask, &tmask);
+    hart_mask = cpumask_bits(&tmask);
+    sbi_remote_hfence_gvma(hart_mask, 0, 0);
 }
 
 /*
