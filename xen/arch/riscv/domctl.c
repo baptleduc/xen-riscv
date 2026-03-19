@@ -10,6 +10,13 @@
 #include <xsm/xsm.h>
 #include <public/domctl.h>
 
+static long set_address_size(struct domain *d, uint32_t address_size)
+{
+    if (address_size != 64)
+        return -EINVAL;
+    return 0;
+}
+
 void arch_get_domain_info(const struct domain *d,
                           struct xen_domctl_getdomaininfo *info)
 {
@@ -23,7 +30,13 @@ void arch_get_domain_info(const struct domain *d,
 long arch_do_domctl(struct xen_domctl *domctl, struct domain *d,
                     XEN_GUEST_HANDLE_PARAM(xen_domctl_t) u_domctl)
 {
-    assert_failed("need to be implemented");
+    switch( domctl->cmd )
+    {
+        case XEN_DOMCTL_set_address_size:
+            return set_address_size(d, domctl->u.address_size.size);
+        default:
+            return -ENOSYS;
+    }
 }
 
 void arch_get_info_guest(struct vcpu *v, vcpu_guest_context_u c)
