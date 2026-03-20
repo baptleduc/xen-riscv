@@ -366,6 +366,10 @@ static inline void __iomem *ioremap_cache(paddr_t start, size_t len)
 int pt_update(vaddr_t root, vaddr_t va, paddr_t pa,
               bool use_xenheap, struct domain *d, unsigned long flags);
 
+void unmap_domain_table(pte_t *table);
+
+void *map_domain_table(pte_t *pte);
+
 #endif /* _ASM_RISCV_MM_H */
 /*
  * Local variables:

@@ -8,6 +8,7 @@
 #include <asm/page-bits.h>
 
 #define paddr_bits PADDR_BITS
+#define P2M_ROOT_LEVEL (CONFIG_PAGING_LEVELS - 1)
 
 struct domain;
 
@@ -147,6 +148,11 @@ static inline void p2m_read_lock(struct p2m_domain *p2m)
 static inline void p2m_read_unlock(struct p2m_domain *p2m)
 {
     read_unlock(&p2m->lock);
+}
+
+static inline int p2m_is_locked(struct p2m_domain *p2m)
+{
+    return rw_is_locked(&p2m->lock);
 }
 
 /* get host p2m table */

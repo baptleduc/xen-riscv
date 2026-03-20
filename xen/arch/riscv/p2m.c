@@ -29,8 +29,6 @@ void memory_type_changed(struct domain *d)
 unsigned long p2m_pod_decrease_reservation(struct domain *d, gfn_t gfn,
                                            unsigned int order)
 {
-    assert_failed("need to be implemented\n");
-
     return 0;
 }
 
@@ -221,9 +219,14 @@ struct page_info *p2m_get_page_from_gfn(struct domain *d, gfn_t gfn,
     return get_page(page, d) ? page : NULL;
 }
 
-static paddr_t get_p2m_root_pt_mfn(struct domain *d)
+static paddr_t get_p2m_root_pt_mfn(struct p2m_domain *p2m)
 {
-    return (p2m_get_hostp2m(d)->hgatp & HGATP_PPN) << PAGE_SHIFT;
+    return (p2m->hgatp & HGATP_PPN) << PAGE_SHIFT;
+}
+
+static vaddr_t p2m_get_root_pointer(struct p2m_domain *p2m)
+{
+    return (vaddr_t)map_domain_page(maddr_to_mfn(get_p2m_root_pt_mfn(p2m)));
 }
 
 mfn_t p2m_lookup(struct domain *d, gfn_t gfn, p2m_type_t *t)
@@ -233,7 +236,7 @@ mfn_t p2m_lookup(struct domain *d, gfn_t gfn, p2m_type_t *t)
     struct p2m_domain *p2m = p2m_get_hostp2m(d);
 
     p2m_read_lock(p2m);
-    root = (vaddr_t)map_domain_page(maddr_to_mfn(get_p2m_root_pt_mfn(d)));
+    root = p2m_get_root_pointer(p2m);
     pa = pt_walk(root, gfn_to_gaddr(gfn), false);
     p2m_read_unlock(p2m);
 
@@ -254,7 +257,7 @@ int guest_physmap_add_entry(struct domain *d,
     printk("%s: map %lu pages from gfn 0x%02lx to mfn 0x%02lx\n", __func__,
             nr, gfn_to_gaddr(gfn), mfn_to_maddr(mfn));
 
-    root = (vaddr_t)map_domain_page(maddr_to_mfn(get_p2m_root_pt_mfn(d)));
+    root = p2m_get_root_pointer(p2m_get_hostp2m(d));
     guest_start = gfn_to_gaddr(gfn);
     guest_end = guest_start + (nr * PAGE_SIZE);
 
@@ -368,6 +371,7 @@ int p2m_teardown_allocation(struct domain *d)
 
     return ret;
 }
+
 static unsigned long p2m_type_to_flags(p2m_type_t t)
 {
     switch ( t )
@@ -391,7 +395,7 @@ static unsigned long p2m_access_to_flags(p2m_access_t a, unsigned long flags)
     switch ( a )
     {
     case p2m_access_rwx:
-        break; /* Pas de restriction */
+        break; /* No restriction */
     case p2m_access_rw:
         flags &= ~PTE_EXECUTABLE;
         break;
@@ -451,8 +455,7 @@ int p2m_set_entry(struct p2m_domain *p2m,
     if ( unlikely(p2m->domain->is_dying) )
         return -ENOMEM;
 
-    root = (vaddr_t)map_domain_page(maddr_to_mfn(
-                (p2m->hgatp & HGATP_PPN) << PAGE_SHIFT));
+    root = p2m_get_root_pointer(p2m);
 
     for ( i = 0; i < nr; i++ )
     {
