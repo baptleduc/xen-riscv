@@ -231,16 +231,18 @@ static vaddr_t p2m_get_root_pointer(struct p2m_domain *p2m)
 
 mfn_t p2m_lookup(struct domain *d, gfn_t gfn, p2m_type_t *t)
 {
-    vaddr_t root;
-    paddr_t pa;
     struct p2m_domain *p2m = p2m_get_hostp2m(d);
+    p2m_type_t _t;
+    mfn_t mfn;
 
     p2m_read_lock(p2m);
-    root = p2m_get_root_pointer(p2m);
-    pa = pt_walk(root, gfn_to_gaddr(gfn), false);
+    mfn = p2m_get_entry(p2m, gfn, &_t, NULL, NULL, NULL);
     p2m_read_unlock(p2m);
 
-    return maddr_to_mfn(pa);
+    if ( t )
+        *t = _t;
+
+    return mfn;
 }
 
 int guest_physmap_add_entry(struct domain *d,
@@ -254,8 +256,8 @@ int guest_physmap_add_entry(struct domain *d,
     vaddr_t root;
     unsigned long i = 0;
 
-    printk("%s: map %lu pages from gfn 0x%02lx to mfn 0x%02lx\n", __func__,
-            nr, gfn_to_gaddr(gfn), mfn_to_maddr(mfn));
+    // printk("%s: map %lu pages from gfn 0x%02lx to mfn 0x%02lx\n", __func__,
+    //         nr, gfn_to_gaddr(gfn), mfn_to_maddr(mfn));
 
     root = p2m_get_root_pointer(p2m_get_hostp2m(d));
     guest_start = gfn_to_gaddr(gfn);
@@ -390,6 +392,17 @@ static unsigned long p2m_type_to_flags(p2m_type_t t)
     }
 }
 
+static p2m_type_t pt_to_p2m_type(pt_t pt)
+{
+    if ( !pt.v || !pt.r )
+        return p2m_invalid;
+
+    if ( pt.w )
+        return p2m_ram_rw;
+
+    return p2m_ram_ro;
+}
+
 static unsigned long p2m_access_to_flags(p2m_access_t a, unsigned long flags)
 {
     switch ( a )
@@ -433,6 +446,77 @@ int p2m_insert_mapping(struct domain *d, gfn_t start_gfn, unsigned long nr,
     return rc;
 }
 
+mfn_t p2m_get_entry(struct p2m_domain *p2m, gfn_t gfn,
+                    p2m_type_t *t, p2m_access_t *a,
+                    unsigned int *page_order,
+                    bool *valid)
+{
+    paddr_t gaddr = gfn_to_gaddr(gfn);
+    pte_t *pte;
+    unsigned int index, level;
+    int j;
+    mfn_t mfn = INVALID_MFN;
+    p2m_type_t _t;
+    vaddr_t root;
+
+    ASSERT(p2m_is_locked(p2m));
+
+    /* Allow t to be NULL */
+    t = t ?: &_t;
+    *t = p2m_invalid;
+
+    if ( valid )
+        *valid = false;
+
+    root = p2m_get_root_pointer(p2m);
+    if ( !root )
+    {
+        ASSERT_UNREACHABLE();
+        level = P2M_ROOT_LEVEL;
+        goto out;
+    }
+
+    for ( level = P2M_ROOT_LEVEL, pte = (pte_t *)root; level > 0; level-- )
+    {
+        index = pt_index(level, gaddr);
+
+        if ( !pte_is_valid(pte[index]) || !pte_is_table(pte[index], level) )
+            goto out_unmap;
+
+        pte = map_domain_table(&pte[index]);
+    }
+
+    /* Level 0 — leaf 4K */
+    ASSERT(level == 0);
+    index = pt_index(level, gaddr);
+
+    if ( pte_is_valid(pte[index]) )
+    {
+        *t = pt_to_p2m_type(pte[index].bits);
+        mfn = maddr_to_mfn(pte_to_paddr(pte[index]));
+
+        if ( a )
+            *a = p2m->default_access;
+        if ( valid )
+            *valid = true;
+    }
+
+out_unmap:
+    j = P2M_ROOT_LEVEL;
+    for ( pte = (pte_t *)root; j >= (int)level; j-- )
+    {
+        unmap_domain_page(pte);
+        index = pt_index(j, gaddr);
+        pte = &pte[index];
+    }
+
+out:
+    if ( page_order )
+        *page_order = XEN_PT_LEVEL_ORDER(level);
+
+    return mfn;
+}
+
 /*
 * TODO: Support superpage mappings. Currently all mappings are done 4k by 4k,
 * which is functional but inefficient for large regions. ARM uses FIRST_ORDER
@@ -449,8 +533,8 @@ int p2m_set_entry(struct p2m_domain *p2m,
     vaddr_t root;
     int rc = 0;
 
-    printk("%s: map %lu pages from gfn 0x%02lx to mfn 0x%02lx\n", __func__,
-            nr, gfn_to_gaddr(sgfn), mfn_to_maddr(smfn));
+    // printk("%s: map %lu pages from gfn 0x%02lx to mfn 0x%02lx\n", __func__,
+    //         nr, gfn_to_gaddr(sgfn), mfn_to_maddr(smfn));
 
     if ( unlikely(p2m->domain->is_dying) )
         return -ENOMEM;
