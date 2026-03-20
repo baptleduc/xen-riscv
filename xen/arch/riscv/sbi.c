@@ -23,7 +23,106 @@
 #include <asm/processor.h>
 #include <asm/sbi.h>
 
+typedef int (*sbi_batch_fn_t)(unsigned long fid, unsigned long hmask,
+                              unsigned long hbase, unsigned long arg2,
+                              unsigned long arg3, unsigned long arg4);
+
 static unsigned long __ro_after_init sbi_spec_version = SBI_SPEC_VERSION_DEFAULT;
+
+static int sbi_batch_harts(unsigned long fid, const cpumask_t *mask,
+                           sbi_batch_fn_t fn, unsigned long arg2,
+                           unsigned long arg3, unsigned long arg4)
+{
+    unsigned long hartid, cpuid, hmask = 0, hbase = 0, htop = 0;
+    int result = -EINVAL;
+
+    /*
+     * hart_mask_base can be set to -1 to indicate that hart_mask can be
+     * ignored and all available harts must be considered.
+     */
+    if ( !mask )
+        return fn(fid, 0UL, -1UL, arg2, arg3, arg4);
+
+    for_each_cpu ( cpuid, mask )
+    {
+        /*
+         * Hart IDs might not necessarily be numbered contiguously in
+         * a multiprocessor system.
+         *
+         * This means that it is possible for the hart ID mapping to look like:
+         *  0, 1, 3, 65, 66, 69
+         * In such cases, more than one call to fn(hmask, hbase, ...) will be
+         * needed, as a single hmask can only cover sizeof(unsigned long) CPUs:
+         *  1. fn(hmask=0b1011, hbase=0)
+         *  2. fn(hmask=0b1011, hbase=65)
+         *
+         * The algorithm below tries to batch as many harts as possible before
+         * making an SBI call. However, batching may not always be possible.
+         * For example, consider the hart ID mapping:
+         *   0, 64, 1, 65, 2, 66 (1)
+         *
+         * Generally, batching is also possible for (1):
+         *    First (0,1,2), then (64,65,66).
+         * It just requires a different approach and updates to the current
+         * algorithm.
+         */
+        hartid = cpuid_to_hartid(cpuid);
+        if ( hmask )
+        {
+            if ( hartid + BITS_PER_LONG <= htop ||
+                 hbase + BITS_PER_LONG <= hartid )
+            {
+                result = fn(fid, hmask, hbase, arg2, arg3, arg4);
+                hmask = 0;
+                if ( result )
+                    break;
+            }
+            else if ( hartid < hbase )
+            {
+                /* shift the mask to fit lower hartid */
+                hmask <<= hbase - hartid;
+                hbase = hartid;
+            }
+        }
+
+        if ( !hmask )
+        {
+            hbase = hartid;
+            htop = hartid;
+        }
+        else if ( hartid > htop )
+            htop = hartid;
+
+        hmask |= BIT(hartid - hbase, UL);
+    }
+
+    if ( hmask )
+        result = fn(fid, hmask, hbase, arg2, arg3, arg4);
+
+    return result;
+}
+
+static void sbi_cpumask_to_hartmask(const cpumask_t *cmask, cpumask_t *hmask)
+{
+    unsigned int cpu;
+
+    BUG_ON(!cmask || !hmask);
+
+    cpumask_clear(hmask);
+
+    for_each_cpu(cpu, cmask)
+    {
+        unsigned long hart = cpuid_to_hartid(pcpu_info[cpu].processor_id);
+
+        if ( nr_cpu_ids <= hart )
+        {
+            dprintk(XENLOG_ERR, "Invalid hart=%lu for cpu=%d\n", hart, cpu);
+            continue;
+        }
+
+        cpumask_set_cpu(hart, hmask);
+    }
+}
 
 struct sbiret sbi_ecall(unsigned long ext, unsigned long fid,
                         unsigned long arg0, unsigned long arg1,
@@ -166,88 +265,28 @@ static int sbi_rfence_v02_real(unsigned long fid,
     return result;
 }
 
+static int sbi_rfence_v02_batch_fn(unsigned long fid, unsigned long hmask,
+                                   unsigned long hbase, unsigned long start,
+                                   unsigned long size, unsigned long arg4)
+{
+    return sbi_rfence_v02_real(fid, hmask, hbase, start, size, arg4);
+}
+
 static int cf_check sbi_rfence_v02(unsigned long fid,
                                    const cpumask_t *cpu_mask,
                                    vaddr_t start, size_t size,
-                                   unsigned long arg4, unsigned long arg5)
+                                   unsigned long arg4)
 {
-    unsigned long hartid, cpuid, hmask = 0, hbase = 0, htop = 0;
-    int result = -EINVAL;
-
-    /*
-     * hart_mask_base can be set to -1 to indicate that hart_mask can be
-     * ignored and all available harts must be considered.
-     */
-    if ( !cpu_mask )
-        return sbi_rfence_v02_real(fid, 0UL, -1UL, start, size, arg4);
-
-    for_each_cpu ( cpuid, cpu_mask )
-    {
-        /*
-         * Hart IDs might not necessarily be numbered contiguously in
-         * a multiprocessor system.
-         *
-         * This means that it is possible for the hart ID mapping to look like:
-         *  0, 1, 3, 65, 66, 69
-         * In such cases, more than one call to sbi_rfence_v02_real() will be
-         * needed, as a single hmask can only cover sizeof(unsigned long) CPUs:
-         *  1. sbi_rfence_v02_real(hmask=0b1011, hbase=0)
-         *  2. sbi_rfence_v02_real(hmask=0b1011, hbase=65)
-         *
-         * The algorithm below tries to batch as many harts as possible before
-         * making an SBI call. However, batching may not always be possible.
-         * For example, consider the hart ID mapping:
-         *   0, 64, 1, 65, 2, 66 (1)
-         *
-         * Generally, batching is also possible for (1):
-         *    First (0,1,2), then (64,65,66).
-         * It just requires a different approach and updates to the current
-         * algorithm.
-         */
-        hartid = cpuid_to_hartid(cpuid);
-        if ( hmask )
-        {
-            if ( hartid + BITS_PER_LONG <= htop ||
-                 hbase + BITS_PER_LONG <= hartid )
-            {
-                result = sbi_rfence_v02_real(fid, hmask, hbase,
-                                             start, size, arg4);
-                hmask = 0;
-                if ( result )
-                    break;
-            }
-            else if ( hartid < hbase )
-            {
-                /* shift the mask to fit lower hartid */
-                hmask <<= hbase - hartid;
-                hbase = hartid;
-            }
-        }
-
-        if ( !hmask )
-        {
-            hbase = hartid;
-            htop = hartid;
-        }
-        else if ( hartid > htop )
-            htop = hartid;
-
-        hmask |= BIT(hartid - hbase, UL);
-    }
-
-    if ( hmask )
-        result = sbi_rfence_v02_real(fid, hmask, hbase,
-                                     start, size, arg4);
-
-    return result;
+    return sbi_batch_harts(fid, cpu_mask,
+                           sbi_rfence_v02_batch_fn,
+                           start, size, arg4);
 }
 
 static int (* __ro_after_init sbi_rfence)(unsigned long fid,
                                           const cpumask_t *cpu_mask,
                                           vaddr_t start,
                                           size_t size,
-                                          unsigned long arg4,
-                                          unsigned long arg5);
+                                          unsigned long arg4);
 
 static int cf_check sbi_set_timer_v02(uint64_t stime_value)
 {
@@ -287,21 +326,32 @@ int sbi_remote_sfence_vma(const cpumask_t *cpu_mask, vaddr_t start,
     ASSERT(sbi_rfence);
 
     return sbi_rfence(SBI_EXT_RFENCE_REMOTE_SFENCE_VMA,
-                      cpu_mask, start, size, 0, 0);
+                      cpu_mask, start, size, 0);
 }
 
 int sbi_remote_hfence_gvma(const cpumask_t *cpu_mask, vaddr_t start,
                            size_t size)
 {
     return sbi_rfence(SBI_EXT_RFENCE_REMOTE_HFENCE_GVMA,
-                      cpu_mask, start, size, 0, 0);
+                      cpu_mask, start, size, 0);
 }
 
 int sbi_remote_hfence_gvma_vmid(const cpumask_t *cpu_mask, vaddr_t start,
                                 size_t size, unsigned long vmid)
 {
     return sbi_rfence(SBI_EXT_RFENCE_REMOTE_HFENCE_GVMA_VMID,
-                      cpu_mask, start, size, vmid, 0);
+                      cpu_mask, start, size, vmid);
+}
+
+int sbi_hsm_hart_start(unsigned long hartid, unsigned long saddr,
+                       unsigned long priv)
+{
+    struct sbiret ret;
+
+    ret = sbi_ecall(SBI_EXT_HSM, SBI_EXT_HSM_HART_START, hartid, saddr, priv,
+                    0, 0, 0);
+
+    return sbi_err_map_xen_errno(ret.error);
 }
 
 int sbi_hsm_hart_stop(void)
@@ -317,6 +367,56 @@ int sbi_hsm_hart_stop(void)
     else
         return 0;
 }
+
+static int sbi_send_ipi_v02_real(unsigned long hmask, unsigned long hbase)
+{
+    struct sbiret ret;
+    int result;
+
+    ret = sbi_ecall(SBI_EXT_IPI, SBI_EXT_IPI_SEND_IPI, hmask, hbase, 0, 0, 0,
+                    0);
+
+    result = sbi_err_map_xen_errno(ret.error);
+
+    if ( result )
+    {
+        dprintk(XENLOG_ERR, "hmask=%#lx hbase=%lu failed: err(%d)\n", hmask,
+                hbase, result);
+    }
+
+    return result;
+}
+
+int sbi_send_ipi_v02_batch_fn(unsigned long fid, unsigned long hmask,
+                              unsigned long hbase, unsigned long arg0,
+                              unsigned long arg1, unsigned long arg2)
+{
+    return sbi_send_ipi_v02_real(hmask, hbase);
+}
+
+static int cf_check sbi_send_ipi_v02(const cpumask_t *mask)
+{
+    /*
+     * The FID argument may be any value, as it is ignored for the IPI
+     * SBI call. sbi_send_ipi_v02_real() does not use the FID parameter.
+     */
+    return sbi_batch_harts(0, mask, sbi_send_ipi_v02_batch_fn, 0, 0, 0);
+}
+
+static int cf_check sbi_send_ipi_v01(const cpumask_t *mask)
+{
+    cpumask_t tmask;
+    struct sbiret ret;
+
+    sbi_cpumask_to_hartmask(mask, &tmask);
+
+    ret = sbi_ecall(SBI_EXT_0_1_SEND_IPI, 0,
+                    (unsigned long)cpumask_bits(&tmask), 0, 0, 0, 0, 0);
+
+    return sbi_err_map_xen_errno(ret.error);
+}
+
+int (* __ro_after_init sbi_send_ipi)(const cpumask_t *mask) = sbi_send_ipi_v01;
 
 /* This function must always succeed. */
 #define sbi_get_spec_version()  \
@@ -377,6 +477,15 @@ int __init sbi_init(void)
         {
             sbi_set_timer = sbi_set_timer_v02;
             dprintk(XENLOG_INFO, "SBI v0.2 TIME extension detected\n");
+        }
+
+        if ( sbi_probe_extension(SBI_EXT_HSM) > 0 )
+            dprintk(XENLOG_INFO, "SBI v0.2 HSM extenstion detected\n");
+
+        if (sbi_probe_extension(SBI_EXT_IPI) > 0)
+        {
+            sbi_send_ipi = sbi_send_ipi_v02;
+            dprintk(XENLOG_INFO, "SBI IPI extension detected\n");
         }
     }
     else

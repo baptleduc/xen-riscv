@@ -32,6 +32,7 @@
 #define SBI_EXT_RFENCE                  0x52464E43
 #define SBI_EXT_TIME                    0x54494D45
 #define SBI_EXT_HSM                     0x48534D
+#define SBI_EXT_IPI                     0x735049
 
 /* SBI function IDs for BASE extension */
 #define SBI_EXT_BASE_GET_SPEC_VERSION   0x0
@@ -53,6 +54,9 @@
 
 /* SBI function IDs for TIME extension */
 #define SBI_EXT_TIME_SET_TIMER          0x0
+
+/* SBI function IDs for IPI extension */
+#define SBI_EXT_IPI_SEND_IPI            0x0
 
 #define SBI_SPEC_VERSION_MAJOR_MASK     0x7f000000
 #define SBI_SPEC_VERSION_MINOR_MASK     0x00ffffff
@@ -174,6 +178,49 @@ extern int (* __ro_after_init sbi_set_timer)(uint64_t stime_value);
  * SBI_ERR_FAILED -> Failed to stop execution of the current hart
  */
 int sbi_hsm_hart_stop(void);
+
+/*
+ * Request the SBI implementation to start executing the target hart in
+ * supervisor-mode, at the address specified by start_addr, with the specific
+ * register values described in Table "HSM Hart Start Register State":
+ *   Register Name  Register Value
+ *     satp            0
+ *     sstatus.SIE     0
+ *     a0              hartid
+ *     a1              opaque parameter
+ *     All other registers remain in an undefined state.
+ * A single unsigned long parameter is sufficient as start_addr, because the
+ * hart will start execution in supervisor-mode with the MMU off, hence
+ * start_addr must be less than XLEN bits wide.
+ *
+ * This call is asynchronous — more specifically, the sbi_hart_start() may
+ * return before the target hart starts executing as long as the SBI
+ * implementation is capable of ensuring the return code is accurate. If the
+ * SBI implementation is a platform runtime firmware executing in machine-mode
+ * (M-mode), then it MUST configure any physical memory protection it supports,
+ * such as that defined by PMP, and other M-mode state, before transferring
+ * control to supervisor-mode software.
+ *
+ * @hartid parameter specifies the target hart which is to be started.
+ * @tart_addr parameter points to a runtime-specified physical address, where
+ *            the hart can start executing in supervisor-mode.
+ * @opaque parameter is an XLEN-bit value which will be set in the a1 register
+ *         when the hart starts executing at start_addr.
+ */
+int sbi_hsm_hart_start(unsigned long hartid, unsigned long saddr,
+                       unsigned long opaque);
+
+/*
+ * Send an inter-processor interrupt to all the harts defined in hart mask.
+ * Interprocessor interrupts manifest at the receiving harts as Supervisor
+ * Software Interrupts.
+ *
+ * This SBI call returns 0 upon success or an implementation specific negative
+ * error code.
+ *
+ * @mask represents a set of Xen's CPU_IDs
+ */
+extern int (* __ro_after_init sbi_send_ipi)(const cpumask_t *mask);
 
 /*
  * Initialize SBI library

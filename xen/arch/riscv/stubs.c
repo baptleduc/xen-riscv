@@ -11,12 +11,6 @@
 
 /* smpboot.c */
 
-/* XXX these seem awfully x86ish... */
-/* representing HT siblings of each logical CPU */
-DEFINE_PER_CPU_READ_MOSTLY(cpumask_var_t, cpu_sibling_mask);
-/* representing HT and core siblings of each logical CPU */
-DEFINE_PER_CPU_READ_MOSTLY(cpumask_var_t, cpu_core_mask);
-
 nodemask_t __read_mostly node_online_map = { { [0] = 1UL } };
 
 /* time.c */
@@ -245,11 +239,6 @@ static inline unsigned int raw_clear_guest(void *to, unsigned int len)
 }
 
 /* smpboot.c */
-
-int __cpu_up(unsigned int cpu)
-{
-    BUG_ON("unimplemented");
-}
 
 void __cpu_disable(void)
 {
