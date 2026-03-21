@@ -149,7 +149,7 @@ static inline struct vcpu_guest_context *alloc_vcpu_guest_context(void)
 
 static inline void free_vcpu_guest_context(struct vcpu_guest_context *vgc)
 {
-    BUG();
+    xfree(vgc);
 }
 
 static inline void arch_vcpu_block(struct vcpu *v) {}
