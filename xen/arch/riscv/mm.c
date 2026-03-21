@@ -15,6 +15,8 @@
 #include <xen/sched.h>
 #include <asm/early_printk.h>
 
+#include <xsm/xsm.h>
+
 #include <asm/early_printk.h>
 #include <asm/csr.h>
 #include <asm/current.h>
@@ -522,6 +524,7 @@ int xenmem_add_to_physmap_one(struct domain *d, unsigned int space,
     mfn_t mfn = INVALID_MFN;
     p2m_type_t t;
     int rc;
+    struct page_info *page = NULL;
 
     switch ( space )
     {
@@ -532,6 +535,51 @@ int xenmem_add_to_physmap_one(struct domain *d, unsigned int space,
             t = p2m_ram_rw;
 
             break;
+        case XENMAPSPACE_gmfn_foreign:
+        {
+            struct domain *od;
+            p2m_type_t p2mt;
+
+            od = get_pg_owner(extra.foreign_domid);
+            if ( od == NULL )
+                return -ESRCH;
+
+            if ( od == d )
+            {
+                put_pg_owner(od);
+                return -EINVAL;
+            }
+
+            rc = xsm_map_gmfn_foreign(XSM_TARGET, d, od);
+            if ( rc )
+            {
+                put_pg_owner(od);
+                return rc;
+            }
+
+            /* Take reference to the foreign domain page.
+            * Reference will be released in XENMEM_remove_from_physmap */
+            page = get_page_from_gfn(od, idx, &p2mt, P2M_ALLOC);
+            if ( !page )
+            {
+                put_pg_owner(od);
+                return -EINVAL;
+            }
+
+            if ( p2m_is_ram(p2mt) )
+                t = (p2mt == p2m_ram_rw) ? p2m_map_foreign_rw : p2m_map_foreign_ro;
+            else
+            {
+                put_page(page);
+                put_pg_owner(od);
+                return -EINVAL;
+            }
+
+            mfn = page_to_mfn(page);
+
+            put_pg_owner(od);
+            break;
+        }
         default:
             return -ENOSYS;
     }
