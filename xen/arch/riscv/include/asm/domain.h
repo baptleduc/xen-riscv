@@ -144,7 +144,7 @@ struct arch_vcpu_io {
 
 static inline struct vcpu_guest_context *alloc_vcpu_guest_context(void)
 {
-    BUG();
+    return xmalloc(struct vcpu_guest_context);
 }
 
 static inline void free_vcpu_guest_context(struct vcpu_guest_context *vgc)
