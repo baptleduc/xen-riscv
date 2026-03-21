@@ -317,32 +317,7 @@ int guest_physmap_add_entry(struct domain *d,
                             unsigned long page_order,
                             p2m_type_t t)
 {
-    const unsigned long nr = 1 << page_order;
-    paddr_t guest_start, guest_end;
-    vaddr_t root;
-    unsigned long i = 0;
-
-    // printk("%s: map %lu pages from gfn 0x%02lx to mfn 0x%02lx\n", __func__,
-    //         nr, gfn_to_gaddr(gfn), mfn_to_maddr(mfn));
-
-    root = p2m_get_root_pointer(p2m_get_hostp2m(d));
-    guest_start = gfn_to_gaddr(gfn);
-    guest_end = guest_start + (nr * PAGE_SIZE);
-
-    for (i = 0; i < nr; i++ )
-    {
-        paddr_t guest_addr = guest_start + (i * PAGE_SIZE);
-        paddr_t supervisor_addr = mfn_to_maddr(mfn) + (i * PAGE_SIZE);
-        pt_update(root, guest_addr, supervisor_addr, false,
-                  d, PTE_READABLE | PTE_WRITABLE | PTE_EXECUTABLE | PTE_USER | PTE_DIRTY | PTE_ACCESSED);
-
-        /* Remove this after pt_update/pt_walk stand the test of time */
-        BUG_ON(pt_walk(root, guest_addr, false) != supervisor_addr);
-
-    }
-    unmap_domain_page(root);
-
-    return 0;
+    return p2m_insert_mapping(d, gfn, (1 << page_order), mfn, t);
 }
 
 void p2m_save_state(struct vcpu *p)
@@ -445,10 +420,12 @@ static unsigned long p2m_type_to_flags(p2m_type_t t)
     switch ( t )
     {
     case p2m_ram_rw:
+    case p2m_map_foreign_rw:
         return PTE_READABLE | PTE_WRITABLE | PTE_EXECUTABLE |
                PTE_USER | PTE_DIRTY | PTE_ACCESSED;
 
     case p2m_ram_ro:
+    case p2m_map_foreign_ro:
         return PTE_READABLE | PTE_EXECUTABLE |
                PTE_USER | PTE_ACCESSED;
 
@@ -499,6 +476,7 @@ static unsigned long p2m_access_to_flags(p2m_access_t a, unsigned long flags)
 
     return flags;
 }
+
 int p2m_insert_mapping(struct domain *d, gfn_t start_gfn, unsigned long nr,
                        mfn_t mfn, p2m_type_t t)
 {
