@@ -21,6 +21,35 @@
 #include <public/domctl.h>
 #include <public/xen.h>
 
+/* C(hyp,user) — hyp is Xen internal name, user is user API name.
+* On RISC-V both sides use the same register names. */
+#define ALLREGS \
+    C(zero,zero); C(ra,ra);   C(sp,sp);   C(gp,gp);   \
+    C(tp,tp);     C(t0,t0);   C(t1,t1);   C(t2,t2);   \
+    C(s0,s0);     C(s1,s1);   C(a0,a0);   C(a1,a1);   \
+    C(a2,a2);     C(a3,a3);   C(a4,a4);   C(a5,a5);   \
+    C(a6,a6);     C(a7,a7);   C(s2,s2);   C(s3,s3);   \
+    C(s4,s4);     C(s5,s5);   C(s6,s6);   C(s7,s7);   \
+    C(s8,s8);     C(s9,s9);   C(s10,s10); C(s11,s11); \
+    C(t3,t3);     C(t4,t4);   C(t5,t5);   C(t6,t6);   \
+    C(sepc,sepc); C(sstatus,sstatus)
+
+void vcpu_regs_hyp_to_user(const struct vcpu *vcpu,
+                            struct vcpu_guest_core_regs *regs)
+{
+#define C(hyp,user) regs->user = vcpu->arch.cpu_info->guest_cpu_user_regs.hyp
+    ALLREGS;
+#undef C
+}
+
+void vcpu_regs_user_to_hyp(struct vcpu *vcpu,
+                            const struct vcpu_guest_core_regs *regs)
+{
+#define C(hyp,user) vcpu->arch.cpu_info->guest_cpu_user_regs.hyp = regs->user
+    ALLREGS;
+#undef C
+}
+
 DEFINE_PER_CPU(struct vcpu *, curr_vcpu);
 
 static void ctxt_switch_from(struct vcpu *p)
@@ -344,8 +373,19 @@ void vcpu_update_evtchn_irq(struct vcpu *v)
 int arch_set_info_guest(
     struct vcpu *v, vcpu_guest_context_u c)
 {
-    assert_failed(__func__);
-    return -ENOSYS;
+    struct vcpu_guest_context *ctxt = c.nat;
+    struct vcpu_guest_core_regs *regs = &c.nat->user_regs;
+    
+    vcpu_regs_user_to_hyp(v, regs);
+
+    v->is_initialised = 1;
+
+    if ( ctxt->flags & VGCF_online )
+        clear_bit(_VPF_down, &v->pause_flags);
+    else
+        set_bit(_VPF_down, &v->pause_flags);
+
+    return 0;
 }
 
 #define MAX_PAGES_PER_VCPU  1
