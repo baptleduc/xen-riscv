@@ -138,7 +138,6 @@ static inline int get_page_and_type(struct page_info *page,
 
 static inline bool arch_acquire_resource_check(struct domain *d)
 {
-    assert_failed(__func__); /* unimplemented */
     return true;
 }
 
