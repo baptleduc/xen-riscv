@@ -41,9 +41,12 @@ struct irq_desc *irq_to_desc(unsigned int irq);
 struct cpu_user_regs;
 struct dt_device_node;
 
+/*
+ * Nothing to do: the vINTC state of a vCPU moved to another pCPU is updated
+ * by the vCPU itself on its way back to the guest, see vintc_enter_guest().
+ */
 static inline void arch_move_irqs(struct vcpu *v)
 {
-    BUG_ON("unimplemented");
 }
 
 int platform_get_irq(const struct dt_device_node *device, int index);

@@ -145,6 +145,6 @@ int imsic_map_guest_file(struct vcpu *v, unsigned int vsfile_id);
 
 void imsic_vsfile_attach(struct vcpu *v);
 
-void imsic_migrate_vcpu(struct vcpu *curr);
+void cf_check imsic_migrate_vcpu(struct vcpu *curr);
 
 #endif /* RISCV_IMSIC_H */
