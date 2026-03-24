@@ -204,3 +204,14 @@ void vintc_ctxt_switch_to(struct vcpu *n)
 
     ops->ctxt_switch_to(n);
 }
+
+/* Update vINTC state of @curr, the vCPU about to enter the guest. */
+void vintc_enter_guest(struct vcpu *curr)
+{
+    const struct vintc_ops *ops = curr->domain->arch.vintc->ops;
+
+    ASSERT(curr == current);
+
+    if ( ops->enter_guest )
+        ops->enter_guest(curr);
+}
