@@ -64,6 +64,43 @@ do {                            \
     csr_clear(CSR_SIREG, v);    \
 } while (0)
 
+#define imsic_vs_csr_write(c, v)    \
+do {                                \
+    csr_write(CSR_VSISELECT, c);    \
+    csr_write(CSR_VSIREG, v);       \
+} while ( 0 )
+
+#define imsic_write_switchcase(ireg, v) \
+    case ireg:                          \
+        imsic_vs_csr_write(ireg, v);    \
+        break;
+#define imsic_write_switchcase_2(ireg, v)   \
+    imsic_write_switchcase(ireg + 0, v)     \
+    imsic_write_switchcase(ireg + 1, v)
+#define imsic_write_switchcase_4(ireg, v)   \
+    imsic_write_switchcase_2(ireg + 0, v)   \
+    imsic_write_switchcase_2(ireg + 2, v)
+#define imsic_write_switchcase_8(ireg, v)   \
+    imsic_write_switchcase_4(ireg + 0, v)   \
+    imsic_write_switchcase_4(ireg + 4, v)
+#define imsic_write_switchcase_16(ireg, v)  \
+    imsic_write_switchcase_8(ireg + 0, v)   \
+    imsic_write_switchcase_8(ireg + 8, v)
+#define imsic_write_switchcase_32(ireg, v)  \
+    imsic_write_switchcase_16(ireg + 0, v)  \
+    imsic_write_switchcase_16(ireg + 16, v)
+#define imsic_write_switchcase_64(ireg, v)  \
+    imsic_write_switchcase_32(ireg + 0, v)  \
+    imsic_write_switchcase_32(ireg + 32, v)
+
+static void imsic_eix_write(int ireg, unsigned long val)
+{
+    switch ( ireg ) {
+    imsic_write_switchcase_64(IMSIC_EIP0, val)
+    imsic_write_switchcase_64(IMSIC_EIE0, val)
+    }
+}
+
 bool imsic_has_interrupt(const struct vcpu *vcpu)
 {
 	struct imsic_state *imsic_state = vcpu->arch.imsic_state;
@@ -760,7 +797,55 @@ int __init imsic_make_dt_node(const struct kernel_info *kinfo)
     return fdt_end_node(fdt);
 }
 
+static void imsic_vsfile_local_clear(int vsfile_hgei, unsigned int nr_eix)
+{
+    unsigned  int i;
+    unsigned long new_hstatus, old_hstatus, old_vsiselect;
+
+    /* We can only zero-out if we have a IMSIC VS-file */
+    if ( vsfile_hgei <= 0 )
+        return;
+
+    /* TODO: local_irq_disable? irqsafe version of local_irq_disable? */
+
+    old_vsiselect = csr_read(CSR_VSISELECT);
+    old_hstatus = csr_read(CSR_HSTATUS);
+    new_hstatus = old_hstatus & ~HSTATUS_VGEIN;
+    new_hstatus |= ((unsigned long)vsfile_hgei) << HSTATUS_VGEIN_SHIFT;
+    csr_write(CSR_HSTATUS, new_hstatus);
+
+    imsic_vs_csr_write(IMSIC_EIDELIVERY, 0);
+    imsic_vs_csr_write(IMSIC_EITHRESHOLD, 0);
+
+    for ( i = 0; i < nr_eix; i++ )
+    {
+        imsic_eix_write(IMSIC_EIP0 + i * 2, 0);
+        imsic_eix_write(IMSIC_EIE0 + i * 2, 0);
+#ifdef CONFIG_RISCV_32
+        imsic_eix_write(IMSIC_EIP0 + i * 2 + 1, 0);
+        imsic_eix_write(IMSIC_EIE0 + i * 2 + 1, 0);
+#endif
+    }
+
+    csr_write(CSR_HSTATUS, old_hstatus);
+    csr_write(CSR_VSISELECT, old_vsiselect);
+}
+
 void imsic_migrate_vcpu(struct vcpu *v)
 {
-    printk(">>> TODO\n");
+    unsigned int new_vsfile_hgei = vgein_assign(v);
+    unsigned int nr_hw_eix = BITS_TO_LONGS(imsic_cfg.nr_ids);
+
+    /*
+     * At this point, all interrupt producers are still using
+     * to the old IMSIC VS-file so we first move all interrupt
+     * producers to the new IMSIC VS-file.
+     */
+
+    /* Zero-out new IMSIC VS-file */
+    imsic_vsfile_local_clear(new_vsfile_hgei, nr_hw_eix);
+
+    printk("nr_hw_eix(%d) ? %d; nr_ids(%d)\n", nr_hw_eix, DIV_ROUND_UP(imsic_cfg.nr_ids, 64), imsic_cfg.nr_ids);
+
+    BUG();
 }
