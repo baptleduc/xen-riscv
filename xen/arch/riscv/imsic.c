@@ -1344,7 +1344,7 @@ static void imsic_vsfile_move(struct vcpu *v)
  * it can neither run elsewhere nor be moved, which makes it the right
  * moment to move its file.
  */
-void imsic_migrate_vcpu(struct vcpu *v)
+void cf_check imsic_migrate_vcpu(struct vcpu *v)
 {
     ASSERT(v == current);
     ASSERT(!local_irq_is_enabled());
