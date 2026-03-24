@@ -3,8 +3,12 @@
 #ifndef RISCV_AIA_H
 #define RISCV_AIA_H
 
+struct vcpu;
+
 bool aia_usable(void);
 
 void aia_init(void);
+
+unsigned int vgein_assign(struct vcpu *v);
 
 #endif /* RISCV_AIA_H */
