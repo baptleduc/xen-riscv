@@ -32,6 +32,14 @@
 
 #define regindx_to_irqn(reg_val) ((reg_val) / sizeof(uint32_t))
 
+static void cf_check vaplic_move_irqs(struct vcpu *v)
+{
+    /* At the moment, we support only the case with MSI support */
+    BUG_ON(!has_msi_support());
+
+    imsic_migrate_vcpu(v);
+}
+
 static inline uint32_t generate_auth_mask(const struct domain *d,
                                           unsigned int irqsn)
 {
@@ -385,6 +393,7 @@ static const struct vintc_ops vintc_ops = {
     .emulate_load = vaplic_emulate_load,
     .store_state = vaplic_state_save,
     .restore_state = vaplic_state_restore,
+    .move_irqs = vaplic_move_irqs,
 };
 
 int domain_vaplic_init(struct domain *d)
