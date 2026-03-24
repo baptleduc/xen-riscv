@@ -10,6 +10,7 @@
 
 #include <xen/errno.h>
 #include <xen/iocap.h>
+#include <xen/lib.h>
 #include <xen/sched.h>
 #include <xen/xvmalloc.h>
 
@@ -34,6 +35,14 @@ struct vaplic_priv {
     /* Contains a legal interrupts for a domain */
     uint32_t auth_irq_bmp[APLIC_NUM_REGS];
 };
+
+static void cf_check vaplic_move_irqs(struct vcpu *v)
+{
+    /* At the moment, we support only the case with MSI support */
+    BUG_ON(!has_msi_support());
+
+    imsic_migrate_vcpu(v);
+}
 
 static bool is_irq_shared_among_domains(const struct domain *d,
                                         const unsigned int irq_num)
@@ -396,6 +405,7 @@ static const struct vintc_ops vaplic_ops = {
     .is_access = vaplic_is_access,
     .emulate_store = vaplic_emulate_store,
     .emulate_load = vaplic_emulate_load,
+    .move_irqs = vaplic_move_irqs,
 };
 
 static struct vintc * __init vaplic_alloc(void)

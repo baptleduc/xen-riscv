@@ -76,6 +76,8 @@ struct vintc_ops {
                                      struct dt_device_node *dev,
                                      bool need_mapping,
                                      struct rangeset *irq_ranges);
+
+    void (*move_irqs)(struct vcpu *v);
 };
 
 struct vintc {

@@ -159,3 +159,21 @@ void intc_state_restore(struct vcpu *vcpu)
                hw_version);
     }
 }
+
+/**
+ * arch_move_irqs() - migrate the physical affinity of hardware mapped vIRQs
+ * @v:  the vCPU, already assigned to the new pCPU
+ *
+ * arch_move_irqs() updates the physical affinity of all virtual IRQs
+ * targetting this given vCPU. This only affects hardware mapped IRQs. The
+ * new pCPU to target is already set in v->processor.
+ * This is called by the core code after a vCPU has been migrated to a new
+ * physical CPU.
+ */
+void arch_move_irqs(struct vcpu *v)
+{
+    struct vintc *vintc = v->domain->arch.vintc;
+
+    if ( vintc->ops && vintc->ops->move_irqs )
+        vintc->ops->move_irqs(v);
+}

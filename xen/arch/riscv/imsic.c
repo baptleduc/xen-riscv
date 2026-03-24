@@ -433,6 +433,7 @@ void imsic_state_restore(struct vcpu *v)
     {
         write_lock_irqsave(&imsic_state->vsfile_lock, flags);
         imsic_state->vsfile_pcpu = cpuid_to_hartid(current->processor);
+        vsfile_pcpu = imsic_state->vsfile_pcpu;
         write_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
 
         return;
@@ -757,4 +758,9 @@ int __init imsic_make_dt_node(const struct kernel_info *kinfo)
         return res;
 
     return fdt_end_node(fdt);
+}
+
+void imsic_migrate_vcpu(struct vcpu *v)
+{
+    printk(">>> TODO\n");
 }
