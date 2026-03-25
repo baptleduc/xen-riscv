@@ -42,6 +42,28 @@ static struct imsic_config imsic_cfg = {
     .lock = SPIN_LOCK_UNLOCKED,
 };
 
+#define BITS_PER_TYPE(type)	(sizeof(type) * BITS_PER_BYTE)
+
+#define IMSIC_MAX_EIX	(IMSIC_MAX_ID / BITS_PER_TYPE(uint64_t))
+
+struct imsic_mrif_eix {
+    unsigned long eip[BITS_PER_TYPE(uint64_t) / BITS_PER_LONG];
+    unsigned long eie[BITS_PER_TYPE(uint64_t) / BITS_PER_LONG];
+};
+
+struct imsic_mrif {
+    struct imsic_mrif_eix eix[IMSIC_MAX_EIX];
+    unsigned long eithreshold;
+    unsigned long eidelivery;
+};
+
+struct imsic_vsfile_read_data {
+    int hgei;
+    unsigned int nr_eix;
+    bool clear; /* TODO: is always true, should be dropped? */
+    struct imsic_mrif *mrif;
+};
+
 #define IMSIC_DISABLE_EIDELIVERY    0
 #define IMSIC_ENABLE_EIDELIVERY     1
 #define IMSIC_DISABLE_EITHRESHOLD   1
@@ -93,6 +115,46 @@ do {                                \
 #define imsic_write_switchcase_64(ireg, v)  \
     imsic_write_switchcase_32(ireg + 0, v)  \
     imsic_write_switchcase_32(ireg + 32, v)
+
+#define imsic_vs_csr_swap(c, v)     \
+({                                  \
+    unsigned long r;                \
+    csr_write(CSR_VSISELECT, c);    \
+    r = csr_swap(CSR_VSIREG, v);    \
+    r;                              \
+})
+
+#define imsic_swap_switchcase(ireq, v)      \
+    case ireq:                              \
+        return imsic_vs_csr_swap(ireq, v);
+#define imsic_swap_switchcase_2(ireq, v)    \
+    imsic_swap_switchcase(ireq + 0, v)      \
+    imsic_swap_switchcase(ireq + 1, v)
+#define imsic_swap_switchcase_4(ireq, v)    \
+    imsic_swap_switchcase_2(ireq + 0, v)    \
+    imsic_swap_switchcase_2(ireq + 2, v)
+#define imsic_swap_switchcase_8(ireq, v)    \
+    imsic_swap_switchcase_4(ireq + 0, v)    \
+    imsic_swap_switchcase_4(ireq + 4, v)
+#define imsic_swap_switchcase_16(ireq, v)   \
+    imsic_swap_switchcase_8(ireq + 0, v)    \
+    imsic_swap_switchcase_8(ireq + 8, v)
+#define imsic_swap_switchcase_32(ireq, v)   \
+    imsic_swap_switchcase_16(ireq + 0, v)   \
+    imsic_swap_switchcase_16(ireq + 16, v)
+#define imsic_swap_switchcase_64(ireq, v)   \
+    imsic_swap_switchcase_32(ireq + 0, v)   \
+    imsic_swap_switchcase_32(ireq + 32, v)
+
+static unsigned long imsic_eix_swap(int ireg, unsigned long val)
+{
+    switch ( ireg ) {
+    imsic_swap_switchcase_64(IMSIC_EIP0, val)
+    imsic_swap_switchcase_64(IMSIC_EIE0, val)
+    }
+
+    return 0;
+}
 
 static void imsic_eix_write(int ireg, unsigned long val)
 {
@@ -832,6 +894,64 @@ static void imsic_vsfile_local_clear(int vsfile_hgei, unsigned int nr_eix)
     csr_write(CSR_VSISELECT, old_vsiselect);
 }
 
+static void imsic_vsfile_local_read(void *data)
+{
+    unsigned int i;
+    struct imsic_mrif_eix *eix;
+    struct imsic_vsfile_read_data *idata = data;
+    struct imsic_mrif *mrif = idata->mrif;
+    unsigned long new_hstatus, old_hstatus, old_vsiselect;
+
+    old_vsiselect = csr_read(CSR_VSISELECT);
+    old_hstatus = csr_read(CSR_HSTATUS);
+    new_hstatus = old_hstatus & ~HSTATUS_VGEIN;
+    new_hstatus |= ((unsigned long)idata->hgei) << HSTATUS_VGEIN_SHIFT;
+    csr_write(CSR_HSTATUS, new_hstatus);
+
+    /*
+     * We don't use imsic_mrif_atomic_xyz() functions to store
+     * values in MRIF because imsic_vsfile_read() is always called
+     * with pointer to temporary MRIF on stack.
+     */
+
+    mrif->eidelivery = imsic_vs_csr_swap(IMSIC_EIDELIVERY, 0);
+    mrif->eithreshold = imsic_vs_csr_swap(IMSIC_EITHRESHOLD, 0);
+    for ( i = 0; i < idata->nr_eix; i++ )
+    {
+        eix = &mrif->eix[i];
+        eix->eip[0] = imsic_eix_swap(IMSIC_EIP0 + i * 2, 0);
+        eix->eie[0] = imsic_eix_swap(IMSIC_EIE0 + i * 2, 0);
+#ifdef CONFIG_RISCV_32
+        eix->eip[1] = imsic_eix_swap(IMSIC_EIP0 + i * 2 + 1, 0);
+        eix->eie[1] = imsic_eix_swap(IMSIC_EIE0 + i * 2 + 1, 0);
+#endif
+
+        // if (( eix->eie[0] ) || ( eix->eip[0] ))
+        //     printk("%s: eie(%lx) eip(%lx)\n",__func__, eix->eie[0], eix->eip[0]);
+    }
+
+    csr_write(CSR_HSTATUS, old_hstatus);
+    csr_write(CSR_VSISELECT, old_vsiselect);
+}
+
+static void imsic_vsfile_read(int vsfile_hgei, int vsfile_cpu,
+                              unsigned int nr_eix, bool clear,
+                              struct imsic_mrif *mrif)
+{
+    struct imsic_vsfile_read_data idata;
+
+    /* We can only read clear if we have a IMSIC VS-file */
+    if ( vsfile_cpu < 0 || vsfile_hgei <= 0 )
+        return;
+
+    /* We can only read clear on local CPU */
+    idata.hgei = vsfile_hgei;
+    idata.nr_eix = nr_eix;
+    idata.clear = clear;
+    idata.mrif = mrif;
+    imsic_vsfile_local_read(&idata);
+}
+
 void imsic_migrate_vcpu(struct vcpu *v)
 {
     unsigned int new_vsfile_hgei = vgein_assign(v);
@@ -840,6 +960,7 @@ void imsic_migrate_vcpu(struct vcpu *v)
     unsigned long flags;
     unsigned int old_vsfile_id;
     unsigned long old_vsfile_pcpu;
+    struct imsic_mrif tmrif;
 
     read_lock_irqsave(&imsic_state->vsfile_lock, flags);
     old_vsfile_id = imsic_state->guest_file_id;
@@ -859,14 +980,37 @@ void imsic_migrate_vcpu(struct vcpu *v)
 
     dprintk(XENLOG_INFO, "nr_hw_eix(%d) ? %d; nr_ids(%d)\n", nr_hw_eix, DIV_ROUND_UP(imsic_cfg.nr_ids, 64), imsic_cfg.nr_ids);
 
-    vgein_release(v, old_vsfile_id, hartid_to_cpuid(old_vsfile_pcpu));
-
     imsic_set_guest_file_id(v, new_vsfile_hgei);
 
     BUG_ON(imsic_map_if(v));
 
     vaplic_reconfigure_target(v, old_vsfile_id, old_vsfile_pcpu);
     /* TODO: 4.9.3 Synchronizing interactions between a hart and the APLIC */
+
+    write_lock_irqsave(&imsic_state->vsfile_lock, flags);
+    imsic_state->guest_file_id = new_vsfile_hgei;
+    imsic_state->vsfile_pcpu = cpuid_to_hartid(v->processor);
+    write_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
+
+    /*
+     * At this point, all interrupt producers have been moved
+     * to the new IMSIC VS-file so we move register state from
+     * the old IMSIC VS/SW-file to the new IMSIC VS-file.
+     */
+
+    memset(&tmrif, 0, sizeof(tmrif));
+    if ( old_vsfile_pcpu >= 0 ) {
+          /* Read and clear register state from old IMSIC VS-file */
+        imsic_vsfile_read(old_vsfile_id, old_vsfile_pcpu,
+                          nr_hw_eix, true, &tmrif);
+
+        /* Free-up old IMSIC VS-file */
+        vgein_release(v, old_vsfile_id, hartid_to_cpuid(old_vsfile_pcpu));
+    } else {
+        BUG_ON("IMSIC SW-file isn't supported");
+    }
+
+    /* TODO: one more step before BUG() will be dropped. */
 
     /* Set VCPU HSTATUS.VGEIN to new IMSIC VS-file */
     vcpu_guest_cpu_user_regs(v)->hstatus &= ~HSTATUS_VGEIN;
