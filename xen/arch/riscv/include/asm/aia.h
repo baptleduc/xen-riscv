@@ -23,7 +23,7 @@ int aia_init(void);
 
 int vgein_init(unsigned int cpu);
 unsigned int vgein_assign(struct vcpu *v);
-void vgein_release(struct vcpu *v, unsigned int vgen_id);
+void vgein_release(struct vcpu *v, unsigned int vgen_id, unsigned long cpu);
 
 void hgei_interrupt(void);
 

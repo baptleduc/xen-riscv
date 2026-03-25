@@ -29,6 +29,7 @@
 #include <asm/aia.h>
 #include <asm/imsic.h>
 #include <asm/p2m.h>
+#include <asm/vaplic.h>
 
 #define IMSIC_HART_SIZE(guest_bits) (BIT(guest_bits, U) * IMSIC_MMIO_PAGE_SZ)
 
@@ -835,6 +836,17 @@ void imsic_migrate_vcpu(struct vcpu *v)
 {
     unsigned int new_vsfile_hgei = vgein_assign(v);
     unsigned int nr_hw_eix = BITS_TO_LONGS(imsic_cfg.nr_ids);
+    struct imsic_state *imsic_state = v->arch.imsic_state;
+    unsigned long flags;
+    unsigned int old_vsfile_id;
+    unsigned long old_vsfile_pcpu;
+
+    read_lock_irqsave(&imsic_state->vsfile_lock, flags);
+    old_vsfile_id = imsic_state->guest_file_id;
+    old_vsfile_pcpu = imsic_state->vsfile_pcpu;
+    read_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
+
+    dprintk(XENLOG_INFO, "vCPU(%d) -> XenCPU(%d) -> pCPU(%ld)\n", v->vcpu_id, v->processor, cpuid_to_hartid(v->processor));
 
     /*
      * At this point, all interrupt producers are still using
@@ -845,7 +857,21 @@ void imsic_migrate_vcpu(struct vcpu *v)
     /* Zero-out new IMSIC VS-file */
     imsic_vsfile_local_clear(new_vsfile_hgei, nr_hw_eix);
 
-    printk("nr_hw_eix(%d) ? %d; nr_ids(%d)\n", nr_hw_eix, DIV_ROUND_UP(imsic_cfg.nr_ids, 64), imsic_cfg.nr_ids);
+    dprintk(XENLOG_INFO, "nr_hw_eix(%d) ? %d; nr_ids(%d)\n", nr_hw_eix, DIV_ROUND_UP(imsic_cfg.nr_ids, 64), imsic_cfg.nr_ids);
+
+    vgein_release(v, old_vsfile_id, hartid_to_cpuid(old_vsfile_pcpu));
+
+    imsic_set_guest_file_id(v, new_vsfile_hgei);
+
+    BUG_ON(imsic_map_if(v));
+
+    vaplic_reconfigure_target(v, old_vsfile_id, old_vsfile_pcpu);
+    /* TODO: 4.9.3 Synchronizing interactions between a hart and the APLIC */
+
+    /* Set VCPU HSTATUS.VGEIN to new IMSIC VS-file */
+    vcpu_guest_cpu_user_regs(v)->hstatus &= ~HSTATUS_VGEIN;
+    vcpu_guest_cpu_user_regs(v)->hstatus |=
+            MASK_INSR(new_vsfile_hgei, HSTATUS_VGEIN);
 
     BUG();
 }

@@ -136,11 +136,11 @@ unsigned int vgein_assign(struct vcpu *v)
     return vgein_id;
 }
 
-void vgein_release(struct vcpu *v, unsigned int vgen_id)
+void vgein_release(struct vcpu *v, unsigned int vgen_id, unsigned long cpu)
 {
     unsigned long flags;
 
-    struct vgein_bmp *vgein_bmp = &per_cpu(vgein_bmp, v->processor);
+    struct vgein_bmp *vgein_bmp = &per_cpu(vgein_bmp, cpu);
 
     spin_lock_irqsave(&vgein_bmp->lock, flags);
     bitmap_clear(vgein_bmp->bmp, vgen_id - 1, 1);
@@ -149,7 +149,7 @@ void vgein_release(struct vcpu *v, unsigned int vgen_id)
 
 #ifdef VGEIN_DEBUG
     printk("%s: vgein_id(%u), xen_cpu%d_bmp=%#lx\n",
-           __func__, vgen_id, v->processor, *vgein_bmp->bmp);
+           __func__, vgen_id, cpu, *vgein_bmp->bmp);
 #endif
 
     vcpu_guest_cpu_user_regs(v)->hstatus &= ~HSTATUS_VGEIN;

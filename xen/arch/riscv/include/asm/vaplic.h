@@ -36,4 +36,6 @@ void domain_vaplic_deinit(struct domain *d);
 void vaplic_state_save(struct vcpu *v);
 void vaplic_state_restore(struct vcpu *v);
 
+void vaplic_reconfigure_target(struct vcpu *v, unsigned int guest_file_id, unsigned long old_pcpu);
+
 #endif /* ASM__RISCV__VAPLIC_H */

@@ -8,6 +8,7 @@
  * Copyright (c) Vates
  */
 
+#include <xen/bitops.h>
 #include <xen/errno.h>
 #include <xen/iocap.h>
 #include <xen/lib.h>
@@ -35,14 +36,6 @@ struct vaplic_priv {
     /* Contains a legal interrupts for a domain */
     uint32_t auth_irq_bmp[APLIC_NUM_REGS];
 };
-
-static void cf_check vaplic_move_irqs(struct vcpu *v)
-{
-    /* At the moment, we support only the case with MSI support */
-    BUG_ON(!has_msi_support());
-
-    imsic_migrate_vcpu(v);
-}
 
 static bool is_irq_shared_among_domains(const struct domain *d,
                                         const unsigned int irq_num)
@@ -154,6 +147,9 @@ static int vaplic_emulate_load(const struct vcpu *vcpu,
     const unsigned long offset = addr & APLIC_REG_OFFSET_MASK;
     const uint32_t *auth_irq_bmp = vcpu->domain->arch.vintc->private;
     bool auth_bit;
+    unsigned long flags;
+
+    spin_lock_irqsave(&priv->lock, flags);
 
     switch ( offset )
     {
@@ -208,8 +204,12 @@ static int vaplic_emulate_load(const struct vcpu *vcpu,
         break;
 
     default:
+        spin_unlock_irqrestore(&priv->lock, flags);
+
         panic("%s: unsupported register offset: %#lx", __func__, offset);
     }
+
+    spin_unlock_irqrestore(&priv->lock, flags);
 
     return 0;
 }
@@ -256,6 +256,9 @@ static int cf_check vaplic_emulate_store(const struct vcpu *vcpu,
     uint32_t offset = addr & APLIC_REG_OFFSET_MASK;
     unsigned long aplic_addr = addr - priv->paddr_start;
     const uint32_t *auth_irq_bmp = vcpu->domain->arch.vintc->private;
+    unsigned long flags;
+
+    spin_lock_irqsave(&priv->lock, flags);
 
     switch ( offset )
     {
@@ -276,7 +279,7 @@ static int cf_check vaplic_emulate_store(const struct vcpu *vcpu,
         break;
 
     case APLIC_SOURCECFG_BASE ... APLIC_SOURCECFG_LAST:
-        /* We don't suppert delagation, so bit10 if sourcecfg should be 0 */
+        /* We don't support delagation, so bit10 if sourcecfg should be 0 */
         ASSERT(!(value & BIT(10, U)));
 
         /*
@@ -291,7 +294,7 @@ static int cf_check vaplic_emulate_store(const struct vcpu *vcpu,
          */
         if ( !AUTH_IRQ_BIT(regval_to_irqn(offset - APLIC_DOMAINCFG)) )
             /* interrupt not enabled, ignore it */
-            return 0;
+            goto exit;
 
         break;
 
@@ -300,11 +303,11 @@ static int cf_check vaplic_emulate_store(const struct vcpu *vcpu,
 
         /*
          * Look at vaplic_emulate_load() for explanation why
-         * APLIC_GENMSI is substracted.
+         * APLIC_GENMSI is subtracted.
          */
         if ( !AUTH_IRQ_BIT(regval_to_irqn(offset - APLIC_GENMSI)) )
             /* interrupt not enabled, ignore it */
-            return 0;
+            goto exit;
 
         for ( int i = 0; i < vcpu->domain->max_vcpus; i++ )
         {
@@ -340,7 +343,7 @@ static int cf_check vaplic_emulate_store(const struct vcpu *vcpu,
         if ( AUTH_IRQ_BIT(value) )
             break;
 
-        return 0;
+        goto exit;
 
     case APLIC_DOMAINCFG:
         /*
@@ -361,13 +364,18 @@ static int cf_check vaplic_emulate_store(const struct vcpu *vcpu,
         printk_once("%s: Nothing to do, domaincfg is set by aplic during "
                     "initialization in Xen\n", __func__);
 
-        return 0;
+        goto exit;
 
     default:
+        spin_unlock_irqrestore(&priv->lock, flags);
+
         panic("%s: unsupported register offset: %#x\n", __func__, offset);
     }
 
     APLIC_REG_SET(priv->regs, aplic_addr, value);
+
+ exit:
+    spin_unlock_irqrestore(&priv->lock, flags);
 
     return 0;
 }
@@ -397,6 +405,69 @@ static int __init cf_check vcpu_vaplic_init(struct vcpu *v)
     imsic_set_guest_file_id(v, vgein_assign(v));
 
     return rc;
+}
+
+void vaplic_reconfigure_target(struct vcpu *v, unsigned int guest_file_id, unsigned long old_pcpu)
+{
+    struct vintc *vintc = v->domain->arch.vintc;
+    uint32_t *auth_irq_bmp = vintc->private;
+    struct aplic_priv *priv = to_vaplic(vintc)->base.info->private;
+    unsigned long flags;
+
+    /* Support only MSI mode at the moment */
+    BUG_ON(!has_msi_support());
+
+    spin_lock_irqsave(&priv->lock, flags);
+
+    for ( unsigned int reg = 0; reg < APLIC_NUM_REGS; reg++ )
+    {
+        if ( !hweight32(auth_irq_bmp[reg]) )
+            continue;
+
+        dprintk(XENLOG_INFO, "hweight(%d)\n", hweight32(auth_irq_bmp[reg]));
+
+        for_each_set_bit ( irqn, auth_irq_bmp[reg] )
+        {
+            unsigned int full_irqn = reg * APLIC_NUM_REGS + irqn;
+            unsigned long target_offset =
+                APLIC_TARGET_BASE + (full_irqn - 1) * sizeof(uint32_t);
+            uint32_t target_val;
+            unsigned int guest_index, hart_index;
+
+            target_val =  APLIC_REG_GET(priv->regs, target_offset);
+
+            guest_index = MASK_EXTR(target_val, APLIC_TARGET_GUEST_IDX_MASK);
+            hart_index = MASK_EXTR(target_val, APLIC_TARGET_HART_IDX_MASK);
+
+            dprintk(XENLOG_INFO, ">>> irqn(%d) guest_file_id(%d) == target.guest_index(%d) "
+                    " old_pcpu(%ld) == target.hart_index(%d)\n", full_irqn,
+                    guest_file_id, guest_index, old_pcpu, hart_index);
+
+            if ( (guest_index != guest_file_id) || (hart_index != old_pcpu) )
+                continue;
+
+            vaplic_update_target(priv->imsic_cfg,
+                                 vcpu_guest_file_id(v),
+                                 cpuid_to_hartid(v->processor),
+                                 &target_val);
+            
+            dprintk(XENLOG_INFO, "%pv migrates to pCPU%d and uses guest_file_id%d\n", v,
+                    MASK_EXTR(target_val, APLIC_TARGET_HART_IDX_MASK),
+                    MASK_EXTR(target_val, APLIC_TARGET_GUEST_IDX_MASK));
+
+            APLIC_REG_SET(priv->regs, target_offset, target_val);
+        }
+    }
+
+    spin_unlock_irqrestore(&priv->lock, flags);
+}
+
+static void cf_check vaplic_move_irqs(struct vcpu *v)
+{
+    /* At the moment, we support only the case with MSI support */
+    BUG_ON(!has_msi_support());
+
+    imsic_migrate_vcpu(v);
 }
 
 static const struct vintc_ops vaplic_ops = {
