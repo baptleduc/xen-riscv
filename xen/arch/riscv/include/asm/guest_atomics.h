@@ -38,7 +38,22 @@ guest_testop(test_and_clear_bit)
 #undef guest_testop
 
 
+static inline void guest_clear_mask16(struct domain *d, uint16_t mask,
+                                      volatile uint16_t *p)
+{
+    uint16_t old, new;
+    (void) d;
+
+    do {
+        old = read_atomic(p);
+        new = old & ~mask;
+    } while (cmpxchg(p, old, new) != old);
+}
+
 #define guest_test_bit(d, nr, p) ((void)(d), test_bit(nr, p))
+
+#define guest_cmpxchg(d, ptr, o, n) ((void)(d), cmpxchg(ptr, o, n))
+#define guest_cmpxchg64 guest_cmpxchg
 
 #endif /* _RISCV_GUEST_ATOMICS_H */
 /*
