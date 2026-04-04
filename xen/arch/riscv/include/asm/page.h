@@ -103,12 +103,29 @@ static inline void invalidate_icache(void)
     asm volatile ("fence.i" ::: "memory");
 }
 
+static inline int invalidate_dcache_va_range(const void *p, unsigned long size)
+{
+    /*
+     * RISC-V base ISA provides no dcache management instructions.
+     */
+    return 0;
+}
+
+static inline int clean_dcache_va_range
+    (const void *p, unsigned long size)
+{
+    /*
+     * RISC-V base ISA provides no dcache management instructions.
+     */
+    return 0;
+}
+
 static inline int clean_and_invalidate_dcache_va_range
     (const void *p, unsigned long size)
 {
-    /* TODO: does RISC-V support clean and invlalidate of dcache */
-    asm volatile("sfence.vma");
-
+    /*
+     * RISC-V base ISA provides no dcache management instructions.
+     */
     return 0;
 }
 
