@@ -4,7 +4,7 @@
 # CONFIG_SCHED_ARINC653 is not set
 # CONFIG_TRACEBUFFER is not set
 # CONFIG_HYPFS is not set
-# CONFIG_GRANT_TABLE is not set
+CONFIG_GRANT_TABLE=y
 # CONFIG_SPECULATIVE_HARDEN_ARRAY is not set
 # CONFIG_ARGO is not set
 # CONFIG_HYPFS_CONFIG is not set
@@ -12,7 +12,6 @@
 # CONFIG_DEBUG_TRACE is not set
 # CONFIG_IOREQ_SERVER is not set
 # CONFIG_CRASH_DEBUG is not set
-# CONFIG_GRANT_TABLE is not set
 # CONFIG_HYPFS is not set
 # CONFIG_KEXEC is not set
 # CONFIG_LIVEPATCH is not set

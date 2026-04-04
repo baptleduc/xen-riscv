@@ -31,6 +31,17 @@ config GEILEN
 config HVM
         def_bool y
 
+choice
+	prompt "Memory management system"
+	default MMU
+	help
+	  User can choose between the different forms of memory management system.
+
+config MMU
+	bool "MMU"
+	select HAS_PASSTHROUGH
+endchoice
+
 endmenu
 
 menu "ISA Selection"
