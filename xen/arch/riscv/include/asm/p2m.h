@@ -83,6 +83,7 @@ typedef enum {
 
 /* Useful predicates */
 #define p2m_is_ram(t) (p2m_to_mask(t) & P2M_RAM_TYPES)
+#define p2m_is_foreign(_t) (p2m_to_mask(_t) & P2M_FOREIGN_TYPES)
 #define p2m_is_any_ram(_t) (p2m_to_mask(_t) &                   \
                             (P2M_RAM_TYPES | P2M_GRANT_TYPES |  \
                              P2M_FOREIGN_TYPES))
@@ -126,7 +127,8 @@ struct page_info *get_page_from_gfn(struct domain *d, unsigned long gfn,
 
 int get_page_type(struct page_info *page, unsigned long type);
 
-// bool is_iomem_page(mfn_t mfn);
+bool is_iomem_page(mfn_t mfn);
+
 static inline int get_page_and_type(struct page_info *page,
                                     struct domain *domain,
                                     unsigned long type)
