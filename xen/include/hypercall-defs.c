@@ -259,7 +259,7 @@ xen_version                        do       do       do       do       do     do
 console_io                         do       do       do       do       do     do
 physdev_op_compat                  compat   do       -        -        dep    -
 #if defined(CONFIG_GRANT_TABLE)
-grant_table_op                     compat   do       hvm      hvm      do     -
+grant_table_op                     compat   do       hvm      hvm      do     do
 #elif defined(CONFIG_PV_SHIM)
 grant_table_op                     compat   do       -        -        -      -
 #endif
