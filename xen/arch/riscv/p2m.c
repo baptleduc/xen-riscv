@@ -424,9 +424,17 @@ static unsigned long p2m_type_to_flags(p2m_type_t t)
         return PTE_READABLE | PTE_WRITABLE | PTE_EXECUTABLE |
                PTE_USER | PTE_DIRTY | PTE_ACCESSED;
 
+    case p2m_grant_map_rw:
+        return PTE_READABLE | PTE_WRITABLE |
+               PTE_USER | PTE_DIRTY | PTE_ACCESSED;
+
     case p2m_ram_ro:
     case p2m_map_foreign_ro:
         return PTE_READABLE | PTE_EXECUTABLE |
+               PTE_USER | PTE_ACCESSED;
+
+    case p2m_grant_map_ro:
+        return PTE_READABLE |
                PTE_USER | PTE_ACCESSED;
 
     case p2m_invalid:
