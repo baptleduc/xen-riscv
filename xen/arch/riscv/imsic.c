@@ -218,8 +218,15 @@ const struct imsic_config *imsic_get_config(void)
     return (const struct imsic_config*) &imsic_cfg;
 }
 
-void imsic_inject_irq(const struct vcpu *vcpu, unsigned int irq)
+void imsic_inject_irq(struct vcpu *vcpu, unsigned int irq)
 {
+    if ( !vcpu->arch.imsic_data.vsfile_va )
+    {
+        printk("DEBUG imsic_inject_irq: d%dv%d vsfile_va not ready, saving irq=%u\n",
+               vcpu->domain->domain_id, vcpu->vcpu_id, irq);
+        vcpu->arch.imsic_data.pending_irq = irq;
+        return;
+    }
     writel(irq, vcpu->arch.imsic_data.vsfile_va + IMSIC_MMIO_SETIPNUM_LE);
 }
 
@@ -294,6 +301,15 @@ void imsic_state_restore(struct vcpu *v)
         imsic_vsfile_init(v);
         printk("d%dv%d IMSIC has been initialized\n",
             v->domain->domain_id, v->vcpu_id);
+
+        if ( v->arch.imsic_data.pending_irq )
+        {
+            printk("DEBUG imsic_state_restore: d%dv%d replaying pending irq=%u\n",
+                   v->domain->domain_id, v->vcpu_id,
+                   v->arch.imsic_data.pending_irq);
+            imsic_inject_irq(v, v->arch.imsic_data.pending_irq);
+            v->arch.imsic_data.pending_irq = 0;
+        }
     }
 
     BUG_ON(curr_pcpu != old_vsfile_pcpu);

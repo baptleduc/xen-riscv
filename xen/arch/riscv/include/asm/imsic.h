@@ -85,6 +85,8 @@ struct imsic_data
 {
     unsigned int vsfile_pcpu;
     volatile void *vsfile_va;
+    /* IRQ pending injection skipped because vsfile_va was not yet initialized */
+    unsigned int pending_irq;
 };
 
 struct dt_device_node;
@@ -99,7 +101,7 @@ int imsic_iomem_deny_access(struct domain *d);
 int imsic_iomem_allow_access(struct domain *d);
 void imsic_state_save(struct vcpu *v);
 void imsic_state_restore(struct vcpu *v);
-void imsic_inject_irq(const struct vcpu *v, unsigned int irq);
+void imsic_inject_irq(struct vcpu *vcpu, unsigned int irq);
 
 const struct imsic_config *imsic_get_config(void);
 
