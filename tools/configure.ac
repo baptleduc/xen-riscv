@@ -425,9 +425,9 @@ AC_CHECK_LIB([argp], [argp_usage], [argp_ldflags="-largp"])
 ], [AC_MSG_ERROR([Could not find argp])])
 AC_SUBST(argp_ldflags)
 
-# FDT is needed only on ARM
+# FDT is needed on ARM and RISC-V
 case "$host_cpu" in
-arm*|aarch64)
+arm*|aarch64|riscv*)
 AC_CHECK_LIB([fdt], [fdt_create], [], [AC_MSG_ERROR([Could not find libfdt])])
 
 # Check for libfdt >= 1.4.0. If present enable passthrough

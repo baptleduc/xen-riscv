@@ -59,6 +59,7 @@ OBJS-$(CONFIG_ARM) += libxl_arm_no_acpi.o
 endif
 OBJS-$(CONFIG_RISCV) += libxl_riscv.o
 OBJS-$(CONFIG_RISCV) += libxl_nocpuid.o
+OBJS-$(CONFIG_RISCV) += libxl_libfdt_compat.o
 
 OBJS-OS-$(CONFIG_NetBSD) = libxl_netbsd.o
 OBJS-OS-$(CONFIG_Linux) = libxl_linux.o libxl_setresuid.o
@@ -165,6 +166,7 @@ LDLIBS-$(CONFIG_LIBNL) += $(LIBNL3_LIBS)
 LDLIBS-$(CONFIG_Linux) += -luuid
 LDLIBS-$(CONFIG_Linux) += -lrt
 LDLIBS-$(CONFIG_ARM) += -lfdt
+LDLIBS-$(CONFIG_RISCV) += -lfdt
 LDLIBS-y += $(PTHREAD_LIBS)
 LDLIBS-y += -lyajl
 LDLIBS += $(LDLIBS-y)

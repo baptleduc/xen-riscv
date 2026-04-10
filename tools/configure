@@ -9173,9 +9173,9 @@ fi
 
 
 
-# FDT is needed only on ARM
+# FDT is needed only on ARM and RISC-V
 case "$host_cpu" in
-arm*|aarch64)
+arm*|aarch64|riscv*)
 { $as_echo "$as_me:${as_lineno-$LINENO}: checking for fdt_create in -lfdt" >&5
 $as_echo_n "checking for fdt_create in -lfdt... " >&6; }
 if ${ac_cv_lib_fdt_fdt_create+:} false; then :
