@@ -357,7 +357,7 @@ void vcpu_mark_events_pending(struct vcpu *v)
      * Identity 2 is hardcoded here as a temporary workaround.
      */
     /* Inject event channel interrupt into guest's IMSIC interrupt file */
-    imsic_inject_irq(v, 2);
+    imsic_inject_irq(v, GUEST_EVTCHN_IRQ_ID); /* TODO should be irq instead of GUEST_EVTCHN_IRQ_ID */
 
     vcpu_kick(v);
 }

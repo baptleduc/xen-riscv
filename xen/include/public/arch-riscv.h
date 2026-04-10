@@ -131,6 +131,9 @@ struct xen_arch_domainconfig {
 
 #define GUEST_RAM_BASE    GUEST_RAM0_BASE /* Lowest RAM address */
 
+/* Interrupt */
+#define GUEST_EVTCHN_IRQ_ID  2  /* IMSIC interrupt identity used to notify the guest of pending event channels */
+
 #endif /* __XEN__ || __XEN_TOOLS__ */
 
 struct arch_vcpu_info {
