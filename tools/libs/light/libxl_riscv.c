@@ -1,17 +1,208 @@
 #include "libxl_internal.h"
 #include "libxl_arch.h"
+#include "libxl_libfdt_compat.h"
 
+#include <stdbool.h>
+#include <libfdt.h>
+#include <assert.h>
+#include <xen/device_tree_defs.h>
+
+static struct arch_info {
+    const char *guest_type;
+    const char *timer_compat;
+    const char *cpu_compat;
+} arch_info[] = {
+    {"xen-3.0-riscv64", "riscv,timer", "riscv"},
+};
+
+static int check_partial_fdt(libxl__gc *gc, void *fdt, size_t size)
+{
+    LOG(ERROR, "partial device tree not supported");
+
+    return ERROR_FAIL;
+}
+
+static const struct arch_info *get_arch_info(libxl__gc *gc,
+                                             const struct xc_dom_image *dom)
+{
+    int i;
+
+    for (i=0; i < ARRAY_SIZE(arch_info); i++) {
+        const struct arch_info *info = &arch_info[i];
+        if (!strcmp(dom->guest_type, info->guest_type))
+            return info;
+    }
+    LOG(ERROR, "Unable to find arch FDT info for %s", dom->guest_type);
+    return NULL;
+}
+
+static int fdt_property_compat(libxl__gc *gc, void *fdt, unsigned nr_compat, ...)
+{
+    const char *compats[nr_compat];
+    int i;
+    size_t sz;
+    va_list ap;
+    char *compat, *p;
+
+    va_start(ap, nr_compat);
+    sz = 0;
+    for (i = 0; i < nr_compat; i++) {
+        const char *c = va_arg(ap, const char *);
+        compats[i] = c;
+        sz += strlen(compats[i]) + 1;
+    }
+    va_end(ap);
+
+    p = compat = libxl__zalloc(gc, sz);
+    for (i = 0; i < nr_compat; i++) {
+        strcpy(p, compats[i]);
+        p += strlen(compats[i]) + 1;
+    }
+
+    return fdt_property(fdt, "compatible", compat, sz);
+}
+
+static int make_root_properties(libxl__gc *gc,
+                                const libxl_version_info *vers,
+                                void *fdt)
+{
+    int res;
+
+    res = fdt_property_string(fdt, "model", GCSPRINTF("XENVM-%d.%d",
+                                                      vers->xen_version_major,
+                                                      vers->xen_version_minor));
+    if (res) return res;
+
+    res = fdt_property_compat(gc, fdt, 2,
+                              GCSPRINTF("xen,xenvm-%d.%d",
+                                        vers->xen_version_major,
+                                        vers->xen_version_minor),
+                              "xen,xenvm");
+    if (res) return res;
+
+    res = fdt_property_cell(fdt, "#address-cells", GUEST_ROOT_ADDRESS_CELLS);
+    if (res) return res;
+
+    res = fdt_property_cell(fdt, "#size-cells", GUEST_ROOT_SIZE_CELLS);
+    if (res) return res;
+
+    return 0;
+}
+
+#define FDT_MAX_SIZE (1<<20)
+
+static int libxl__prepare_dtb(libxl__gc *gc, libxl_domain_config *d_config,
+                              libxl__domain_build_state *state,
+                              struct xc_dom_image *dom)
+{
+    void *fdt = NULL;
+    void *pfdt = NULL;
+    int rc, res;
+    size_t fdt_size = 0;
+    int pfdt_size = 0;
+    libxl_domain_build_info *const info = &d_config->b_info;
+    bool iommu_needed = false;
+    unsigned int i;
+
+    const libxl_version_info *vers;
+    const struct arch_info *ainfo;
+
+    /* Unused variables */
+    (void) res;
+    (void) iommu_needed;
+    (void) i;
+    (void) fdt_size;
+    (void) fdt;
+
+    vers = libxl_get_version_info(CTX);
+    if (vers == NULL) return ERROR_FAIL;
+
+    ainfo = get_arch_info(gc, dom);
+    if (ainfo == NULL) return ERROR_FAIL;
+
+    LOG(DEBUG, "constructing DTB for Xen version %d.%d guest",
+        vers->xen_version_major, vers->xen_version_minor);
+
+    if (info->device_tree) {
+        LOG(DEBUG, " - Partial device tree provided: %s", info->device_tree);
+
+        rc = libxl_read_file_contents(CTX, info->device_tree,
+                                      &pfdt, &pfdt_size);
+        if (rc) {
+            LOGEV(ERROR, rc, "failed to read the partial device file %s",
+                  info->device_tree);
+            return ERROR_FAIL;
+        }
+        libxl__ptr_add(gc, pfdt);
+
+        if (check_partial_fdt(gc, pfdt, pfdt_size))
+            return ERROR_FAIL;
+    }
+
+/*
+ * Call "call" handling FDT_ERR_*. Will either:
+ * - loop back to retry_resize
+ * - set rc and goto out
+ * - fall through successfully
+ *
+ * On FDT_ERR_NOSPACE we start again from scratch rather than
+ * realloc+libfdt_open_into because "call" may have failed half way
+ * through a series of steps leaving the partial tree in an
+ * inconsistent state, e.g. leaving a node open.
+ */
+#define FDT( call ) do {                                        \
+    int fdt_res = (call);                                       \
+    if (fdt_res == -FDT_ERR_NOSPACE && fdt_size < FDT_MAX_SIZE) \
+        goto next_resize;                                       \
+    else if (fdt_res < 0) {                                     \
+        LOG(ERROR, "FDT: %s failed: %d = %s",                   \
+            #call, fdt_res, fdt_strerror(fdt_res));             \
+        rc = ERROR_FAIL;                                        \
+        goto out;                                               \
+    }                                                           \
+} while(0)
+
+    for (;;) {
+next_resize:
+        if (fdt_size) {
+            fdt_size <<= 1;
+            LOG(DEBUG, "Increasing FDT size to %zd and retrying", fdt_size);
+        } else {
+            fdt_size = 4096;
+        }
+
+        fdt = libxl__realloc(gc, fdt, fdt_size);
+
+        FDT( fdt_create(fdt, fdt_size) );
+
+        FDT( fdt_finish_reservemap(fdt) );
+
+        FDT( fdt_begin_node(fdt, "") );
+
+        FDT( make_root_properties(gc, vers, fdt) );
+        // FDT( make_chosen_node(gc, fdt, !!dom->modules[0].blob, state, info) );
+        // FDT( make_cpus_node(gc, fdt, info->max_vcpus, ainfo) );
+        // FDT( make_memory_nodes(gc, fdt, dom) );
+        // FDT( make_timer_node(gc, fdt));
+    }
+#undef FDT
+    rc = 0;
+out:
+    return rc;
+}
 
 /* TODO: Extend the function with appropriate code if necessary */
 void libxl__arch_domain_create_info_setdefault(libxl__gc *gc,
                                                libxl_domain_create_info *c_info)
 {
+    LOG(DEBUG, "libxl__arch_domain_create_info_setdefault not implemented");
 }
 
 int libxl__arch_domain_build_info_setdefault(libxl__gc *gc,
                                              libxl_domain_build_info *b_info,
                                              const libxl_physinfo *physinfo)
 {
+    LOG(DEBUG, "libxl__arch_domain_build_info_setdefault not implemented");
     return 0;
 }
 
@@ -20,6 +211,7 @@ int libxl__arch_vnuma_build_vmemrange(libxl__gc *gc,
                                       libxl_domain_build_info *info,
                                       libxl__domain_build_state *state)
 {
+    LOGD(DEBUG, domid, "libxl__arch_vnuma_build_vmemrange not implemented");
     return 0;
 }
 
@@ -27,6 +219,7 @@ int libxl__arch_domain_prepare_config(libxl__gc *gc,
                                       libxl_domain_config *d_config,
                                       struct xen_domctl_createdomain *config)
 {
+    LOG(DEBUG, "libxl__arch_domain_prepare_config not implemented");
     return 0;
 }
 
@@ -35,10 +228,13 @@ int libxl__arch_domain_save_config(libxl__gc *gc,
                                    libxl__domain_build_state *state,
                                    const struct xen_domctl_createdomain *config)
 {
+    LOG(DEBUG, "libxl__arch_domain_save_config not implemented");
     return 0;
 }
+
 int libxl__arch_domain_map_irq(libxl__gc *gc, uint32_t domid, int irq)
 {
+    LOGD(DEBUG, domid, "libxl__arch_domain_map_irq not implemented");
     return 0;
 }
 
@@ -47,6 +243,7 @@ int libxl__arch_passthrough_mode_setdefault(libxl__gc *gc,
                                             libxl_domain_config *d_config,
                                             const libxl_physinfo *physinfo)
 {
+    LOGD(DEBUG, domid, "libxl__arch_passthrough_mode_setdefault not implemented");
     return 0;
 }
 
@@ -55,7 +252,29 @@ int libxl__arch_domain_init_hw_description(libxl__gc *gc,
                                            libxl__domain_build_state *state,
                                            struct xc_dom_image *dom)
 {
-    return 0;
+    int rc;
+    uint64_t val;
+    const libxl_domain_build_info *info = &d_config->b_info;
+
+    if (info->type != LIBXL_DOMAIN_TYPE_PVH) {
+        LOG(ERROR, "Unsupported RISC-V guest type %s",
+            libxl_domain_type_to_string(info->type));
+        return ERROR_INVAL;
+    }
+
+    val = MASK_INSR(HVM_PARAM_CALLBACK_IRQ,
+                    HVM_PARAM_CALLBACK_IRQ_TYPE_MASK);
+
+    LOG(DEBUG, "EVTCHN PPI : %d", GUEST_EVTCHN_IRQ_ID);
+    val |= GUEST_EVTCHN_IRQ_ID;
+    rc = xc_hvm_param_set(dom->xch, dom->guest_domid, HVM_PARAM_CALLBACK_IRQ,
+                          val);
+    if (rc)
+        return rc;
+
+    rc = libxl__prepare_dtb(gc, d_config, state, dom);
+
+    return rc;
 }
 
 int libxl__arch_domain_finalise_hw_description(libxl__gc *gc,
@@ -63,6 +282,7 @@ int libxl__arch_domain_finalise_hw_description(libxl__gc *gc,
                                                libxl_domain_config *d_config,
                                                struct xc_dom_image *dom)
 {
+    LOGD(WARN, domid, "libxl__arch_domain_finalise_hw_description not implemented");
     return 0;
 }
 
@@ -70,6 +290,7 @@ int libxl__arch_extra_memory(libxl__gc *gc,
                              const libxl_domain_build_info *info,
                              uint64_t *out)
 {
+    LOG(DEBUG, "libxl__arch_extra_memory not implemented");
     return 0;
 }
 
@@ -77,6 +298,7 @@ void libxl__arch_update_domain_config(libxl__gc *gc,
                                       libxl_domain_config *dst,
                                       const libxl_domain_config *src)
 {
+    LOG(DEBUG, "libxl__arch_update_domain_config not implemented");
 }
 
 int libxl__arch_build_dom_finish(libxl__gc *gc,
@@ -84,6 +306,7 @@ int libxl__arch_build_dom_finish(libxl__gc *gc,
                                  struct xc_dom_image *dom,
                                  libxl__domain_build_state *state)
 {
+    LOG(DEBUG, "libxl__arch_build_dom_finish not implemented");
     return 0;
 }
 
@@ -92,5 +315,6 @@ int libxl__arch_domain_create(libxl__gc *gc,
                               libxl__domain_build_state *state,
                               uint32_t domid)
 {
+    LOGD(WARN, domid, "libxl__arch_domain_create not implemented");
     return 0;
 }
