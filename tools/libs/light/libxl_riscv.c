@@ -11,8 +11,10 @@ static struct arch_info {
     const char *guest_type;
     const char *timer_compat;
     const char *cpu_compat;
+    const char *cpu_isa;
+    const char *mmu_type;
 } arch_info[] = {
-    {"xen-3.0-riscv64", "riscv,timer", "riscv"},
+    {"xen-3.0-riscv64", "riscv,timer", "riscv", "rv64imafdc_sstc", "riscv,sv48"},
 };
 
 typedef uint32_t be32;
@@ -39,6 +41,47 @@ static const struct arch_info *get_arch_info(libxl__gc *gc,
     }
     LOG(ERROR, "Unable to find arch FDT info for %s", dom->guest_type);
     return NULL;
+}
+static void set_cell(be32 **cellp, int size, uint64_t val)
+{
+    int cells = size;
+
+    while (size--) {
+        (*cellp)[size] = cpu_to_fdt32(val);
+        val >>= 32;
+    }
+
+    (*cellp) += cells;
+}
+
+static void set_range(be32 **cellp,
+                      int address_cells, int size_cells,
+                      uint64_t address, uint64_t size)
+{
+    set_cell(cellp, address_cells, address);
+    set_cell(cellp, size_cells, size);
+}
+
+static int fdt_property_regs(libxl__gc *gc, void *fdt,
+                             unsigned addr_cells,
+                             unsigned size_cells,
+                             unsigned num_regs, ...)
+{
+    uint32_t regs[num_regs*(addr_cells+size_cells)];
+    be32 *cells = &regs[0];
+    int i;
+    va_list ap;
+    uint64_t base, size;
+
+    va_start(ap, num_regs);
+    for (i = 0 ; i < num_regs; i++) {
+        base = addr_cells ? va_arg(ap, uint64_t) : 0;
+        size = size_cells ? va_arg(ap, uint64_t) : 0;
+        set_range(&cells, addr_cells, size_cells, base, size);
+    }
+    va_end(ap);
+
+    return fdt_property(fdt, "reg", regs, sizeof(regs));
 }
 
 static int fdt_property_compat(libxl__gc *gc, void *fdt, unsigned nr_compat, ...)
@@ -126,6 +169,90 @@ static int make_chosen_node(libxl__gc *gc, void *fdt, bool ramdisk,
     if (res) return res;
     res = fdt_property(fdt, "rng-seed", seed, sizeof(seed));
     if (res) return res;
+
+    res = fdt_end_node(fdt);
+    if (res) return res;
+
+    return 0;
+}
+
+static int make_cpus_node(libxl__gc *gc, void *fdt, const int nr_cpus,
+                          const struct arch_info *ainfo)
+{
+    int res;
+    uint64_t cpu;
+
+    res = fdt_begin_node(fdt, "cpus");
+    if (res) return res;
+
+    res = fdt_property_cell(fdt, "#address-cells", 1);
+    if (res) return res;
+
+    res = fdt_property_cell(fdt, "#size-cells", 0);
+    if (res) return res;
+
+    for (cpu = 0; cpu < nr_cpus; cpu++) {
+        const char *name;
+        uint32_t phandle = 0;
+
+        name = GCSPRINTF("cpu@%"PRIx64, cpu);
+
+        res = fdt_begin_node(fdt, name);
+        if (res) return res;
+
+        res = fdt_property_string(fdt, "device_type", "cpu");
+        if (res) return res;
+
+        res = fdt_property_compat(gc, fdt, 1, ainfo->cpu_compat);
+        if (res) return res;
+
+        res = fdt_property_regs(gc, fdt, 1, 0, 1, cpu);
+        if (res) return res;
+
+        res = fdt_property_string(fdt, "status", "okay");
+        if ( res )
+            return res;
+
+        res = fdt_property_string(fdt, "mmu-type", ainfo->mmu_type);
+        if ( res )
+            return res;
+
+        res = fdt_property_string(fdt, "riscv,isa", ainfo->cpu_isa);
+        if ( res )
+            return res;
+
+        res = fdt_begin_node(fdt, "interrupt-controller");
+        if ( res )
+            return res;
+
+        res = fdt_property_string(fdt, "compatible", "riscv,cpu-intc");
+        if ( res )
+            return res;
+
+        res = fdt_property_cell(fdt, "#interrupt-cells", 1);
+        if ( res )
+            return res;
+
+        res = fdt_property(fdt, "interrupt-controller", NULL, 0);
+        if ( res )
+            return res;
+
+        res = fdt_generate_phandle(fdt, &phandle);
+        if ( res )
+            return res;
+
+        res = fdt_property_u32(fdt, "phandle", phandle);
+        if ( res )
+            return res;
+
+        /* end of interrupt-controller */
+        res = fdt_end_node(fdt);
+        if ( res )
+            return res;
+
+        res = fdt_end_node(fdt);
+        if (res) return res;
+    }
 
     res = fdt_end_node(fdt);
     if (res) return res;
@@ -224,8 +351,8 @@ next_resize:
         FDT( fdt_begin_node(fdt, "") );
 
         FDT( make_root_properties(gc, vers, fdt) );
-        // FDT( make_cpus_node(gc, fdt, info->max_vcpus, ainfo) );
         FDT( make_chosen_node(gc, fdt, !!dom->modules[0].blob, state, info) );
+        FDT( make_cpus_node(gc, fdt, info->max_vcpus, ainfo) );
         // FDT( make_memory_nodes(gc, fdt, dom) );
         // FDT( make_timer_node(gc, fdt));
     }
