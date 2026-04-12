@@ -15,6 +15,11 @@ static struct arch_info {
     {"xen-3.0-riscv64", "riscv,timer", "riscv"},
 };
 
+typedef uint32_t be32;
+
+#define PROP_INITRD_START "linux,initrd-start"
+#define PROP_INITRD_END "linux,initrd-end"
+
 static int check_partial_fdt(libxl__gc *gc, void *fdt, size_t size)
 {
     LOG(ERROR, "partial device tree not supported");
@@ -84,6 +89,45 @@ static int make_root_properties(libxl__gc *gc,
     if (res) return res;
 
     res = fdt_property_cell(fdt, "#size-cells", GUEST_ROOT_SIZE_CELLS);
+    if (res) return res;
+
+    return 0;
+}
+
+static int make_chosen_node(libxl__gc *gc, void *fdt, bool ramdisk,
+                            libxl__domain_build_state *state,
+                            const libxl_domain_build_info *info)
+{
+    int res;
+
+    /* 1024 bit enough to mix Linux CRNG state several times */
+    uint8_t seed[128];
+
+    /* See linux Documentation/devicetree/... */
+    res = fdt_begin_node(fdt, "chosen");
+    if (res) return res;
+
+    if (state->pv_cmdline) {
+        LOG(DEBUG, "/chosen/bootargs = %s", state->pv_cmdline);
+        res = fdt_property_string(fdt, "bootargs", state->pv_cmdline);
+        if (res) return res;
+    }
+
+    if (ramdisk) {
+        uint64_t dummy = 0;
+        LOG(DEBUG, "/chosen adding placeholder linux,initrd properties");
+        res = fdt_property(fdt, PROP_INITRD_START, &dummy, sizeof(dummy));
+        if (res) return res;
+        res = fdt_property(fdt, PROP_INITRD_END, &dummy, sizeof(dummy));
+        if (res) return res;
+    }
+
+    res = libxl__random_bytes(gc, seed, sizeof(seed));
+    if (res) return res;
+    res = fdt_property(fdt, "rng-seed", seed, sizeof(seed));
+    if (res) return res;
+
+    res = fdt_end_node(fdt);
     if (res) return res;
 
     return 0;
@@ -180,8 +224,8 @@ next_resize:
         FDT( fdt_begin_node(fdt, "") );
 
         FDT( make_root_properties(gc, vers, fdt) );
-        // FDT( make_chosen_node(gc, fdt, !!dom->modules[0].blob, state, info) );
         // FDT( make_cpus_node(gc, fdt, info->max_vcpus, ainfo) );
+        FDT( make_chosen_node(gc, fdt, !!dom->modules[0].blob, state, info) );
         // FDT( make_memory_nodes(gc, fdt, dom) );
         // FDT( make_timer_node(gc, fdt));
     }
