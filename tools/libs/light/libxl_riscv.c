@@ -260,6 +260,35 @@ static int make_cpus_node(libxl__gc *gc, void *fdt, const int nr_cpus,
     return 0;
 }
 
+static int make_memory_nodes(libxl__gc *gc, void *fdt,
+                             const struct xc_dom_image *dom)
+{
+    int res, i;
+    const char *name;
+    const uint64_t bankbase[] = GUEST_RAM_BANK_BASES;
+
+    for (i = 0; i < GUEST_RAM_BANKS; i++) {
+        name = GCSPRINTF("memory@%"PRIx64, bankbase[i]);
+
+        LOG(DEBUG, "Creating placeholder node /%s", name);
+
+        res = fdt_begin_node(fdt, name);
+        if (res) return res;
+
+        res = fdt_property_string(fdt, "device_type", "memory");
+        if (res) return res;
+
+        res = fdt_property_regs(gc, fdt, GUEST_ROOT_ADDRESS_CELLS, GUEST_ROOT_SIZE_CELLS,
+                                1, 0, 0);
+        if (res) return res;
+
+        res = fdt_end_node(fdt);
+        if (res) return res;
+    }
+
+    return 0;
+}
+
 #define FDT_MAX_SIZE (1<<20)
 
 static int libxl__prepare_dtb(libxl__gc *gc, libxl_domain_config *d_config,
@@ -353,8 +382,13 @@ next_resize:
         FDT( make_root_properties(gc, vers, fdt) );
         FDT( make_chosen_node(gc, fdt, !!dom->modules[0].blob, state, info) );
         FDT( make_cpus_node(gc, fdt, info->max_vcpus, ainfo) );
-        // FDT( make_memory_nodes(gc, fdt, dom) );
+        FDT( make_memory_nodes(gc, fdt, dom) );
+        FDT( make_hypervisor_node(gc, fdt, vers) );
         // FDT( make_timer_node(gc, fdt));
+    
+        FDT( fdt_end_node(fdt) );
+
+        FDT( fdt_finish(fdt) );
     }
 #undef FDT
     rc = 0;
