@@ -7,6 +7,12 @@
 #include <assert.h>
 #include <xen/device_tree_defs.h>
 
+#define IRQ_S_EXT 9  /* Supervisor external interrupt, RISC-V spec */
+#define PROP_INITRD_START "linux,initrd-start"
+#define PROP_INITRD_END "linux,initrd-end"
+#define FDT_MAX_SIZE (1 << 20)
+#define DEFAULT_IMSIC_NUM_IDS 255
+
 static struct arch_info {
     const char *guest_type;
     const char *timer_compat;
@@ -18,9 +24,6 @@ static struct arch_info {
 };
 
 typedef uint32_t be32;
-
-#define PROP_INITRD_START "linux,initrd-start"
-#define PROP_INITRD_END "linux,initrd-end"
 
 static int check_partial_fdt(libxl__gc *gc, void *fdt, size_t size)
 {
@@ -80,6 +83,21 @@ static int fdt_property_regs(libxl__gc *gc, void *fdt,
         set_range(&cells, addr_cells, size_cells, base, size);
     }
     va_end(ap);
+
+    return fdt_property(fdt, "reg", regs, sizeof(regs));
+}
+
+static int fdt_property_reg_placeholder(libxl__gc *gc, void *fdt,
+                                        unsigned int addr_cells,
+                                        unsigned int size_cells,
+                                        unsigned int num_regs)
+{
+    uint32_t regs[num_regs * (addr_cells + size_cells)];
+    be32 *cells = &regs[0];
+    unsigned int i;
+
+    for (i = 0; i < num_regs; i++)
+        set_range(&cells, addr_cells, size_cells, 0, 0);
 
     return fdt_property(fdt, "reg", regs, sizeof(regs));
 }
@@ -289,7 +307,71 @@ static int make_memory_nodes(libxl__gc *gc, void *fdt,
     return 0;
 }
 
-#define FDT_MAX_SIZE (1<<20)
+static int make_imsic_node(libxl__gc *gc, void *fdt, const int nr_cpus, uint32_t *imsic_phandle_out)
+{
+    int res, cpu;
+    uint32_t phandle;
+    char buf[64];
+
+    uint32_t *intr = libxl__zalloc(gc, sizeof(uint32_t) * 2 * nr_cpus);
+    if (!intr) return ERROR_NOMEM;
+
+    res = fdt_begin_node(fdt, "imsics");
+    if (res) return res;
+
+    res = fdt_property_string(fdt, "compatible", "riscv,imsics");
+    if (res) return res;
+
+    /* placeholder: 1 reg entry (addr=0, size=0), patched in finalise_hw_description */
+    res = fdt_property_reg_placeholder(gc, fdt, GUEST_ROOT_ADDRESS_CELLS, GUEST_ROOT_SIZE_CELLS, 1);
+    if (res) return res;
+
+    /* <cpu_intc_phandle IRQ_S_EXT> for each vCPU */
+    for (cpu = 0; cpu < nr_cpus; cpu++){
+        uint32_t cpu_phandle = 0;
+        snprintf(buf, sizeof(buf), "/cpus/cpu@%d/interrupt-controller", cpu);
+        cpu_phandle = fdt_get_phandle(fdt, fdt_path_offset(fdt, buf));
+        if (!cpu_phandle)
+            return -FDT_ERR_NOTFOUND;
+        intr[2 * cpu] = cpu_to_fdt32(cpu_phandle);
+        intr[2 * cpu + 1] = cpu_to_fdt32(IRQ_S_EXT);
+    }
+    res = fdt_property(fdt, "interrupts-extended", intr, sizeof(uint32_t) * 2 * nr_cpus);
+    if (res) return res;
+
+    /*
+    * TODO: Retrieve riscv,num-ids from the host IMSIC configuration.
+    * Two approaches are possible:
+    *   1. Read from dom0's device tree (/proc/device-tree/soc/imsics/riscv,num-ids)
+    *   2. Expose it via xen_arch_domainconfig, as ARM does for clock_frequency.
+    * For now, use a hardcoded default matching QEMU's aia=aplic+imsic configuration.
+    */
+    res = fdt_property_cell(fdt, "riscv,num-ids", DEFAULT_IMSIC_NUM_IDS);
+    if (res) return res;
+
+    res = fdt_property(fdt, "msi-controller", NULL, 0);
+    if (res) return res;
+
+    res = fdt_property_u32(fdt, "#msi-cells", 0);
+    if (res) return res;
+
+    res = fdt_property(fdt, "interrupt-controller", NULL, 0);
+    if (res) return res;
+
+    res = fdt_property_cell(fdt, "#interrupt-cells", 1);
+    if (res) return res;
+
+    res = fdt_generate_phandle(fdt, &phandle);
+    if (res) return res;
+
+    res = fdt_property_u32(fdt, "phandle", phandle);
+    if (res) return res;
+
+    *imsic_phandle_out = phandle;
+
+    return fdt_end_node(fdt);
+
+}
 
 static int libxl__prepare_dtb(libxl__gc *gc, libxl_domain_config *d_config,
                               libxl__domain_build_state *state,
@@ -303,6 +385,7 @@ static int libxl__prepare_dtb(libxl__gc *gc, libxl_domain_config *d_config,
     libxl_domain_build_info *const info = &d_config->b_info;
     bool iommu_needed = false;
     unsigned int i;
+    uint32_t imsic_phandle;
 
     const libxl_version_info *vers;
     const struct arch_info *ainfo;
@@ -383,7 +466,8 @@ next_resize:
         FDT( make_chosen_node(gc, fdt, !!dom->modules[0].blob, state, info) );
         FDT( make_cpus_node(gc, fdt, info->max_vcpus, ainfo) );
         FDT( make_memory_nodes(gc, fdt, dom) );
-        FDT( make_hypervisor_node(gc, fdt, vers) );
+        FDT( make_imsic_node(gc, fdt, info->max_vcpus, &imsic_phandle) );
+        // FDT( make_hypervisor_node(gc, fdt, vers, imsic_phandle) );
         // FDT( make_timer_node(gc, fdt));
     
         FDT( fdt_end_node(fdt) );
