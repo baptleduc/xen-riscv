@@ -1405,6 +1405,9 @@ typedef struct {
     /* ARM only to deal with broken firmware */
     uint32_t clock_frequency;
 
+    /* RISC-V only: guest-visible IMSIC base address, from xen_arch_domainconfig */
+    uint64_t imsic_base_addr;
+
     /* Whether this domain is being migrated/restored, or booting fresh.  Only
      * applicable to the primary domain, not support domains (e.g. stub QEMU). */
     bool restore;

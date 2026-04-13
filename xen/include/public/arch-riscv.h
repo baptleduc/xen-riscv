@@ -107,10 +107,20 @@ typedef struct vcpu_guest_context vcpu_guest_context_t;
 DEFINE_XEN_GUEST_HANDLE(vcpu_guest_context_t);
 
 struct xen_arch_domainconfig {
+    uint64_t imsic_base_addr;  /* Guest-visible IMSIC base address */
 };
+
+/*
+ * 16MB == 4096 pages reserved for guest to use as a region to map its
+ * grant table in.
+ */
+#define GUEST_GNTTAB_BASE xen_mk_ullong(0x38000000)
+#define GUEST_GNTTAB_SIZE xen_mk_ullong(0x01000000)
 
 #define GUEST_MAGIC_BASE  xen_mk_ullong(0x39000000)
 #define GUEST_MAGIC_SIZE  xen_mk_ullong(0x01000000)
+
+#define GUEST_RAM_BANKS   2
 
 /*
  * The way to find the extended regions (to be exposed to the guest as unused
@@ -120,7 +130,6 @@ struct xen_arch_domainconfig {
 #define GUEST_RAM0_BASE   xen_mk_ullong(0x80000000) /* 3GB of low RAM @ 1GB */
 #define GUEST_RAM0_SIZE   xen_mk_ullong(0x40000000)
 
-#define GUEST_RAM_BANKS   2
 #define GUEST_RAM1_BASE   xen_mk_ullong(0x0200000000) /* 1016GB of RAM @ 8GB */
 #define GUEST_RAM1_SIZE   xen_mk_ullong(0xfe00000000)
 /* Largest amount of actual RAM, not including holes */
@@ -130,6 +139,13 @@ struct xen_arch_domainconfig {
 #define GUEST_RAM_BANK_SIZES   { GUEST_RAM0_SIZE, GUEST_RAM1_SIZE }
 
 #define GUEST_RAM_BASE    GUEST_RAM0_BASE /* Lowest RAM address */
+
+/*
+ * Each vCPU gets one 4KB MMIO interrupt file in the guest IMSIC.
+ * This matches IMSIC_MMIO_PAGE_SZ in xen/arch/riscv/include/asm/imsic.h,
+ * duplicated here so it is accessible from the toolstack (tools/).
+ */
+#define GUEST_IMSIC_MMIO_PAGE_SZ  xen_mk_ullong(0x1000)
 
 /* Interrupt */
 #define GUEST_EVTCHN_IRQ_ID  2  /* IMSIC interrupt identity used to notify the guest of pending event channels */

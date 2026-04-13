@@ -333,7 +333,7 @@ static int make_memory_nodes(libxl__gc *gc, void *fdt,
     return 0;
 }
 
-static int make_imsic_node(libxl__gc *gc, void *fdt, const int nr_cpus, uint32_t *imsic_phandle_out)
+static int make_imsic_node(libxl__gc *gc, void *fdt, const int nr_cpus, const uint64_t imsic_base_addr, uint32_t *imsic_phandle_out)
 {
     int res, cpu;
     uint32_t phandle;
@@ -348,8 +348,15 @@ static int make_imsic_node(libxl__gc *gc, void *fdt, const int nr_cpus, uint32_t
     res = fdt_property_string(fdt, "compatible", "riscv,imsics");
     if (res) return res;
 
-    /* placeholder: 1 reg entry (addr=0, size=0), patched in finalise_hw_description */
-    res = fdt_property_reg_placeholder(gc, fdt, GUEST_ROOT_ADDRESS_CELLS, GUEST_ROOT_SIZE_CELLS, 1);
+    /*
+     * Each vCPU gets one 4KB MMIO interrupt file in the IMSIC.
+     * The region starts at imsic_base_addr and spans one page per vCPU:
+     *   vCPU 0 -> imsic_base_addr + 0x0000
+     *   vCPU 1 -> imsic_base_addr + 0x1000
+     *   ...
+     */
+    res = fdt_property_regs(gc, fdt, GUEST_ROOT_ADDRESS_CELLS, GUEST_ROOT_SIZE_CELLS,
+                            1, imsic_base_addr, (uint64_t)GUEST_IMSIC_MMIO_PAGE_SZ * nr_cpus);
     if (res) return res;
 
     /* <cpu_intc_phandle IRQ_S_EXT> for each vCPU */
@@ -612,7 +619,7 @@ next_resize:
         FDT( make_cpus_node(gc, fdt, info->max_vcpus, ainfo) );
         FDT( make_memory_nodes(gc, fdt, dom) );
         // FDT( make_timer_node(gc, fdt));
-        FDT( make_imsic_node(gc, fdt, info->max_vcpus, &imsic_phandle) );
+        FDT( make_imsic_node(gc, fdt, info->max_vcpus, state->imsic_base_addr, &imsic_phandle) );
         FDT( make_hypervisor_node(gc, fdt, vers, imsic_phandle) );
     
         FDT( fdt_end_node(fdt) );
@@ -675,6 +682,7 @@ int libxl__arch_domain_save_config(libxl__gc *gc,
                                    const struct xen_domctl_createdomain *config)
 {
     LOG(DEBUG, "libxl__arch_domain_save_config not implemented");
+    state->imsic_base_addr = config->arch.imsic_base_addr;
     return 0;
 }
 

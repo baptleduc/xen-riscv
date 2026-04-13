@@ -291,6 +291,9 @@ int arch_domain_create(struct domain *d,
     if ( (rc = gic_register_domain(d)) != 0 )
         goto fail;
 
+    /* Expose IMSIC base address to the toolstack via arch config */
+    config->arch.imsic_base_addr = imsic_get_config()->base_addr;
+
     return 0;
 
 fail:
