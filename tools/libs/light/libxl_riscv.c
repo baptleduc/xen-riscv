@@ -373,6 +373,40 @@ static int make_imsic_node(libxl__gc *gc, void *fdt, const int nr_cpus, uint32_t
 
 }
 
+static int make_hypervisor_node(libxl__gc *gc, void *fdt,
+                                const libxl_version_info *vers, const uint32_t imsic_phandle)
+{
+    int res;
+    be32 intr[2] = {cpu_to_fdt32(imsic_phandle),cpu_to_fdt32(GUEST_EVTCHN_IRQ_ID)};
+
+    res = fdt_begin_node(fdt, "hypervisor");
+    if (res) return res;
+
+    res = fdt_property_compat(gc, fdt, 2,
+                              GCSPRINTF("xen,xen-%d.%d",
+                                        vers->xen_version_major,
+                                        vers->xen_version_minor),
+                              "xen,xen");
+    if (res) return res;
+
+    /*
+     * reg 0 is a placeholder for grant table space, reg 1...N are
+     * the placeholders for extended regions.
+     */
+    res = fdt_property_reg_placeholder(gc, fdt, GUEST_ROOT_ADDRESS_CELLS,
+                                       GUEST_ROOT_SIZE_CELLS,
+                                       GUEST_RAM_BANKS + 1);
+    if (res) return res;
+
+    res = fdt_property(fdt, "interrupts-extended", intr, sizeof(intr));
+    if ( res )
+        return res;
+
+    res = fdt_end_node(fdt);
+
+    return res;
+}
+
 static int libxl__prepare_dtb(libxl__gc *gc, libxl_domain_config *d_config,
                               libxl__domain_build_state *state,
                               struct xc_dom_image *dom)
@@ -467,7 +501,7 @@ next_resize:
         FDT( make_cpus_node(gc, fdt, info->max_vcpus, ainfo) );
         FDT( make_memory_nodes(gc, fdt, dom) );
         FDT( make_imsic_node(gc, fdt, info->max_vcpus, &imsic_phandle) );
-        // FDT( make_hypervisor_node(gc, fdt, vers, imsic_phandle) );
+        FDT( make_hypervisor_node(gc, fdt, vers, imsic_phandle) );
         // FDT( make_timer_node(gc, fdt));
     
         FDT( fdt_end_node(fdt) );
