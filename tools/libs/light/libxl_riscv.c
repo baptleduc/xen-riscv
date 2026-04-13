@@ -417,19 +417,10 @@ static int libxl__prepare_dtb(libxl__gc *gc, libxl_domain_config *d_config,
     size_t fdt_size = 0;
     int pfdt_size = 0;
     libxl_domain_build_info *const info = &d_config->b_info;
-    bool iommu_needed = false;
-    unsigned int i;
     uint32_t imsic_phandle;
 
     const libxl_version_info *vers;
     const struct arch_info *ainfo;
-
-    /* Unused variables */
-    (void) res;
-    (void) iommu_needed;
-    (void) i;
-    (void) fdt_size;
-    (void) fdt;
 
     vers = libxl_get_version_info(CTX);
     if (vers == NULL) return ERROR_FAIL;
@@ -500,16 +491,28 @@ next_resize:
         FDT( make_chosen_node(gc, fdt, !!dom->modules[0].blob, state, info) );
         FDT( make_cpus_node(gc, fdt, info->max_vcpus, ainfo) );
         FDT( make_memory_nodes(gc, fdt, dom) );
+        // FDT( make_timer_node(gc, fdt));
         FDT( make_imsic_node(gc, fdt, info->max_vcpus, &imsic_phandle) );
         FDT( make_hypervisor_node(gc, fdt, vers, imsic_phandle) );
-        // FDT( make_timer_node(gc, fdt));
     
         FDT( fdt_end_node(fdt) );
 
         FDT( fdt_finish(fdt) );
+        break;
     }
 #undef FDT
+
+    LOG(DEBUG, "fdt total size %d", fdt_totalsize(fdt));
+
+    res = xc_dom_devicetree_mem(dom, fdt, fdt_totalsize(fdt));
+    if (res) {
+        LOGE(ERROR, "xc_dom_devicetree_mem failed");
+        rc = ERROR_FAIL;
+        goto out;
+    }
+
     rc = 0;
+
 out:
     return rc;
 }
