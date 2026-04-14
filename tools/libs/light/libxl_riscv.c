@@ -802,7 +802,7 @@ int libxl__arch_extra_memory(libxl__gc *gc,
                              const libxl_domain_build_info *info,
                              uint64_t *out)
 {
-    LOG(DEBUG, "libxl__arch_extra_memory not implemented");
+    *out = LIBXL_MAXMEM_CONSTANT;
     return 0;
 }
 
@@ -818,7 +818,6 @@ int libxl__arch_build_dom_finish(libxl__gc *gc,
                                  struct xc_dom_image *dom,
                                  libxl__domain_build_state *state)
 {
-    LOG(DEBUG, "libxl__arch_build_dom_finish not implemented");
     return 0;
 }
 
