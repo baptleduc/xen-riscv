@@ -648,14 +648,26 @@ out:
 void libxl__arch_domain_create_info_setdefault(libxl__gc *gc,
                                                libxl_domain_create_info *c_info)
 {
-    LOG(DEBUG, "libxl__arch_domain_create_info_setdefault not implemented");
+    assert(c_info->type != LIBXL_DOMAIN_TYPE_PV);
 }
 
 int libxl__arch_domain_build_info_setdefault(libxl__gc *gc,
                                              libxl_domain_build_info *b_info,
                                              const libxl_physinfo *physinfo)
 {
-    LOG(DEBUG, "libxl__arch_domain_build_info_setdefault not implemented");
+    /* ACPI isn't supported on RISC-V yet */
+    libxl_defbool_setdefault(&b_info->acpi, false);
+
+    if (b_info->type != LIBXL_DOMAIN_TYPE_PV)
+        return 0;
+
+    LOG(DEBUG, "Converting build_info to PVH");
+
+    /* Re-initialize type to PVH and all associated fields to defaults. */
+    memset(&b_info->u, '\0', sizeof(b_info->u));
+    b_info->type = LIBXL_DOMAIN_TYPE_INVALID;
+    libxl_domain_build_info_init_type(b_info, LIBXL_DOMAIN_TYPE_PVH);
+
     return 0;
 }
 
