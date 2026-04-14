@@ -693,7 +693,6 @@ int libxl__arch_domain_save_config(libxl__gc *gc,
                                    libxl__domain_build_state *state,
                                    const struct xen_domctl_createdomain *config)
 {
-    LOG(DEBUG, "libxl__arch_domain_save_config not implemented");
     state->imsic_base_addr = config->arch.imsic_base_addr;
     return 0;
 }
@@ -810,7 +809,6 @@ void libxl__arch_update_domain_config(libxl__gc *gc,
                                       libxl_domain_config *dst,
                                       const libxl_domain_config *src)
 {
-    LOG(DEBUG, "libxl__arch_update_domain_config not implemented");
 }
 
 int libxl__arch_build_dom_finish(libxl__gc *gc,
@@ -826,6 +824,5 @@ int libxl__arch_domain_create(libxl__gc *gc,
                               libxl__domain_build_state *state,
                               uint32_t domid)
 {
-    LOGD(WARN, domid, "libxl__arch_domain_create not implemented");
     return 0;
 }
