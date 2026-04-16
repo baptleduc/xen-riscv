@@ -235,6 +235,10 @@ static int make_cpus_node(libxl__gc *gc, void *fdt, const int nr_cpus,
     res = fdt_property_cell(fdt, "#size-cells", 0);
     if (res) return res;
 
+    /* QEMU RISC-V default timer frequency */
+    res = fdt_property_cell(fdt, "timebase-frequency", 10000000);
+    if (res) return res;
+
     for (cpu = 0; cpu < nr_cpus; cpu++) {
         const char *name;
         uint32_t phandle = 0;
