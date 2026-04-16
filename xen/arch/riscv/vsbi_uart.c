@@ -82,7 +82,7 @@ void vsbi_uart_putchar(struct cpu_user_regs *regs)
     if ( !intf )
     {
         sbi_console_putchar(data);
-        return;
+        goto out;
     }
 
     VSBI_UART_LOCK(d, flags);
@@ -118,6 +118,8 @@ void vsbi_uart_putchar(struct cpu_user_regs *regs)
     } 
 
     VSBI_UART_UNLOCK(d, flags);
+
+out:
     if ( input != NULL )
         rcu_unlock_domain(input);
 }
