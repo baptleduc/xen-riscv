@@ -22,7 +22,7 @@ static struct arch_info {
     const char *cpu_isa;
     const char *mmu_type;
 } arch_info[] = {
-    {"xen-3.0-riscv64", "riscv,timer", "riscv", "rv64imafdc_sstc", "riscv,sv57"},
+    {"xen-3.0-riscv64", "riscv,timer", "riscv", "rv64imafdc_ssaia", "riscv,sv57"},
 };
 
 typedef uint32_t be32;
