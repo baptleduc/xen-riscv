@@ -371,10 +371,7 @@ void vcpu_mark_events_pending(struct vcpu *v)
 
 void vcpu_update_evtchn_irq(struct vcpu *v)
 {
-    if ( vcpu_info(v, evtchn_upcall_pending) )
-        v->arch.hvip |= MIP_VSEIP;
-    else
-        v->arch.hvip &= ~MIP_VSEIP;
+    /* No-op on AIA: IMSIC guest file + VGEIN handle VSEIP delivery. */
 }
 
 int arch_set_info_guest(
