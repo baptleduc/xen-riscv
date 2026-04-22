@@ -130,16 +130,12 @@ static void imsic_vs_local_eix_update(unsigned long base_id,
 void imsic_vsfile_init(struct vcpu *v)
 {
     int guest_file = imsic_get_guest_interrupt_file(v->domain);
-    unsigned long old_hstatus, new_hstatus;
 
     if ( guest_file < 0 )
         return;
 
     /* Select the guest interrupt file via hstatus.VGEIN */
-    old_hstatus = csr_read(CSR_HSTATUS);
-    new_hstatus = old_hstatus & ~HSTATUS_VGEIN;
-    new_hstatus |= (unsigned long)guest_file << HSTATUS_VGEIN_SHIFT;
-    csr_write(CSR_HSTATUS, new_hstatus);
+    csr_write(CSR_HSTATUS, v->arch.hstatus);
 
     /* Enable all interrupt identities */
     imsic_vs_local_eix_update(1, imsic_cfg.nr_ids, false, true);
@@ -152,9 +148,6 @@ void imsic_vsfile_init(struct vcpu *v)
 
     /* Enable this guest file in hgeie */
     csr_set(CSR_HGEIE, 1UL << guest_file);
-
-    /* Restore hstatus */
-    csr_write(CSR_HSTATUS, old_hstatus);
 }
 
 int imsic_register_domain(const struct domain *d)
@@ -234,11 +227,22 @@ int imsic_map_iomem(struct vcpu *vcpu)
 {
     struct domain *d = vcpu->domain;
     unsigned long hart_id = cpu_physical_id(vcpu->processor);
-    unsigned int guest_offset = imsic_get_guest_interrupt_file(d) * IMSIC_MMIO_PAGE_SZ;
-    paddr_t paddr = imsic_cfg.msi[hart_id].base_addr +
-                    imsic_cfg.msi[hart_id].offset + guest_offset;
+    int guest_file = imsic_get_guest_interrupt_file(d);
+    unsigned int guest_offset;
+    paddr_t paddr;
     vaddr_t gaddr = imsic_cfg.base_addr + (IMSIC_MMIO_PAGE_SZ * vcpu->vcpu_id);
     int res;
+
+    if ( guest_file < 0 )
+    {
+        printk(XENLOG_ERR "%s: no guest interrupt file for d%d\n",
+               __func__, d->domain_id);
+        return -ENODEV;
+    }
+
+    guest_offset = guest_file * IMSIC_MMIO_PAGE_SZ;
+    paddr = imsic_cfg.msi[hart_id].base_addr +
+            imsic_cfg.msi[hart_id].offset + guest_offset;
 
     res = guest_physmap_add_entry(d, gaddr_to_gfn(gaddr), maddr_to_mfn(paddr),
                                   get_order_from_bytes(IMSIC_MMIO_PAGE_SZ),
@@ -252,6 +256,14 @@ int imsic_map_iomem(struct vcpu *vcpu)
         return -EFAULT;
     }
     vcpu->arch.imsic_data.vsfile_va = ioremap(paddr, IMSIC_MMIO_PAGE_SZ);
+
+    /*
+     * Persist VGEIN in the vCPU's saved hstatus so context_restore_csrs()
+     * loads it on every guest entry. Without this, HVIP.VSEIP is never
+     * asserted for IMSIC-only domains and event-channel IRQs are lost.
+     */
+    vcpu->arch.hstatus &= ~HSTATUS_VGEIN;
+    vcpu->arch.hstatus |= (unsigned long)guest_file << HSTATUS_VGEIN_SHIFT;
 
     return res;
 }
