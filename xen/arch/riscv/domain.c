@@ -68,8 +68,6 @@ static void ctxt_switch_from(struct vcpu *p)
     vtimer_save(p);
 
     gic_state_save(p);
-
-    imsic_state_save(p);
 }
 
 static void ctxt_switch_to(struct vcpu *n)
@@ -109,8 +107,6 @@ static void schedule_tail(struct vcpu *prev)
      * ASSERT_ALLOC_CONTEXT() if local irq will be disabled.
      */
     gic_state_restore(current);
-
-    imsic_state_restore(current);
 
     sched_context_switched(prev, current);
 
