@@ -11,7 +11,7 @@
 #define PROP_INITRD_START "linux,initrd-start"
 #define PROP_INITRD_END "linux,initrd-end"
 #define FDT_MAX_SIZE (1 << 20)
-#define DEFAULT_IMSIC_NUM_IDS 255
+#define DEFAULT_IMSIC_NUM_IDS 63
 #define ALIGN_UP_TO_2MB(x)   (((x) + MB(2) - 1) & (~(MB(2) - 1)))
 #define EXT_REGION_MIN_SIZE   xen_mk_ullong(0x0004000000) /* 64MB */
 
