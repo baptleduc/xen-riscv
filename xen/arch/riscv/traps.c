@@ -350,6 +350,7 @@ static void dump_csrs(const char *ctx)
     X(stval, CSR_STVAL, "%s\n", gva ? " (guest virtual address)" : "");
     X(scause, CSR_SCAUSE, " %s[%s]\n", ctx ? ctx : "", decode_cause(v));
     X(status, CSR_SSTATUS, "\n");
+    X(sie, CSR_SIE, "\n");
 
     printk("\nVirtual Supervisor CSRs\n");
     X(vstvec, CSR_VSTVEC, "\n");
