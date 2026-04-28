@@ -32,6 +32,8 @@ boolean_param("ext_regions", opt_ext_regions);
 static u64 __initdata dom0_mem;
 static bool __initdata dom0_mem_set;
 
+static uint32_t intc_phandles[MAX_VIRT_CPUS];
+
 int __init parse_arch_dom0_param(const char *s, const char *e)
 {
     printk("%s: nothing to parse for now?\n", __func__);
@@ -759,9 +761,8 @@ static int __init make_hypervisor_node(struct domain *d,
         "xen,xen-" XEN_VERSION_STRING "\0"
         "xen,xen";
     __be32 *reg, *cells;
-    __be32 intr[2];
+    __be32 *intr;
     int res;
-    const struct imsic_config *imsic_cfg = imsic_get_config();
     void *fdt = kinfo->fdt;
     struct meminfo *ext_regions = NULL;
     unsigned int i, nr_ext_regions;
@@ -856,22 +857,29 @@ static int __init make_hypervisor_node(struct domain *d,
         return res;
 
     BUG_ON(d->arch.evtchn_irq == 0);
-    //
-    // /*
-    //  * Interrupt event channel upcall:
-    //  *  - Active-low level-sensitive
-    //  *  - All CPUs
-    //  *  TODO: Handle properly the cpumask;
-    //  */
-    intr[0] = cpu_to_fdt32(imsic_cfg->phandle);
-    intr[1] = cpu_to_fdt32(d->arch.evtchn_irq);
 
-    res = fdt_property(fdt, "interrupts-extended", intr, sizeof(intr));
+    /*
+     * interrupts-extended: one <phandle irq> pair per vCPU, referencing
+     * each vCPU's local interrupt controller with the event channel IRQ.
+     * Xen delivers event channel upcalls to vCPUs, not pCPUs.
+     */
+    intr = xzalloc_array(__be32, 2 * d->max_vcpus);
+    if ( !intr )
+        return -ENOMEM;
+
+    for ( i = 0; i < d->max_vcpus; i++ )
+    {
+        intr[2 * i]     = cpu_to_fdt32(intc_phandles[i]);
+        intr[2 * i + 1] = cpu_to_fdt32(d->arch.evtchn_irq);
+    }
+
+    res = fdt_property(fdt, "interrupts-extended", intr,
+                       2 * d->max_vcpus * sizeof(*intr));
+    xfree(intr);
     if ( res )
         return res;
 
     res = fdt_end_node(fdt);
-
 
     return res;
 }
@@ -997,6 +1005,8 @@ static int __init make_cpus_node(const struct domain *d, void *fdt)
         res = fdt_generate_phandle(fdt, &phandle);
         if ( res )
             return res;
+
+        intc_phandles[cpu] = phandle;
 
         res = fdt_property_u32(fdt, "phandle", phandle);
         if ( res )
@@ -1236,7 +1246,6 @@ static int __init handle_node(struct domain *d, struct kernel_info *kinfo,
         res = make_hypervisor_node(d, kinfo, addrcells, sizecells);
         if ( res )
             return res;
-
 
         res = make_memory_node(d, kinfo->fdt, addrcells, sizecells, &kinfo->mem);
         if ( res )

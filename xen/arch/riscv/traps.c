@@ -377,7 +377,11 @@ void context_restore_csrs(struct vcpu *vcpu)
     csr_write(CSR_HEDELEG, vcpu->arch.hedeleg);
     csr_write(CSR_HIDELEG, vcpu->arch.hideleg);
     csr_write(CSR_HVIP, vcpu->arch.hvip);
-    csr_write(CSR_HIP, vcpu->arch.hip);
+    /*
+     * HIP is not restored: its writable bits (VSSIP, VSTIP) are aliases of
+     * HVIP, already written above. Writing HIP with a stale saved value would
+     * clear HVIP.VSSIP and suppress pending virtual interrupts.
+     */
     csr_write(CSR_HIE, vcpu->arch.hie);
     csr_write(CSR_HGEIE, vcpu->arch.hgeie);
     csr_write(CSR_HENVCFG, vcpu->arch.henvcfg);
@@ -394,7 +398,12 @@ void context_restore_csrs(struct vcpu *vcpu)
 #endif
 
     csr_write(CSR_VSSTATUS, vcpu->arch.vsstatus);
-    csr_write(CSR_VSIP, vcpu->arch.vsip);
+    /*
+     * VSIP is not restored: it is a read-only derived view of HVIP and HIP.
+     * Writing VSIP.SSIP from HS-mode writes through to HVIP.VSSIP, so
+     * restoring a stale saved value would clear the virtual interrupt we just
+     * injected via HVIP.
+     */
     csr_write(CSR_VSIE, vcpu->arch.vsie);
     csr_write(CSR_VSTVEC, vcpu->arch.vstvec);
     csr_write(CSR_VSSCRATCH, vcpu->arch.vsscratch);

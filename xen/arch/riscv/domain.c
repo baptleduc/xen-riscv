@@ -18,6 +18,7 @@
 #include <asm/traps.h>
 #include <asm/vplic.h>
 #include <asm/vtimer.h>
+#include <public/arch-riscv.h>
 #include <public/domctl.h>
 #include <public/xen.h>
 
@@ -351,23 +352,18 @@ void vcpu_mark_events_pending(struct vcpu *v)
     if ( already_pending )
         return;
 
-
-    /*
-     * TODO: The Linux IMSIC driver ignores the DT-specified interrupt
-     * identity because its irq_domain_ops lacks a .translate callback.
-     * The guest-side code must be patched to use the actual
-     * event channel id we passed in the DT.
-     * Identity 2 is hardcoded here as a temporary workaround.
-     */
-    /* Inject event channel interrupt into guest's IMSIC interrupt file */
-    imsic_inject_irq(v, GUEST_EVTCHN_IRQ_ID); /* TODO should be irq instead of GUEST_EVTCHN_IRQ_ID */
-
+    v->arch.hvip |= MIP_VSSIP;
     vcpu_kick(v);
 }
 
 void vcpu_update_evtchn_irq(struct vcpu *v)
 {
-    /* No-op on AIA: IMSIC guest file + VGEIN handle VSEIP delivery. */
+    bool pending = vcpu_info(v, evtchn_upcall_pending);
+
+    if ( pending )
+        v->arch.hvip |= MIP_VSSIP;
+    else
+        v->arch.hvip &= ~MIP_VSSIP;
 }
 
 int arch_set_info_guest(
@@ -490,6 +486,13 @@ static void continue_new_vcpu(struct vcpu *prev)
 static void vcpu_csr_init(struct vcpu *v)
 {
     unsigned long hedeleg, hideleg, hstatus;
+
+    /*
+     * The guest sees its evtchn interrupt as IRQ_S_SOFT (supervisor software
+     * interrupt). GUEST_EVTCHN_IRQ_ID is the public ABI constant exposed to
+     * the guest. They must stay in sync.
+     */
+    BUILD_BUG_ON(GUEST_EVTCHN_IRQ_ID != IRQ_S_SOFT);
 
     hedeleg = 0;
     hedeleg |= (1U << CAUSE_MISALIGNED_FETCH);
