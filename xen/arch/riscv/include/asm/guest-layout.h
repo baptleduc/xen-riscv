@@ -3,6 +3,8 @@
 
 #include <public/xen.h>
 
+#define GUEST_APLIC_S_BASE _UL(0xd000000)
+
 #define GUEST_IMSIC_S_BASE _UL(0x28000000)
 
 #define GUEST_RAM_BANKS   2
