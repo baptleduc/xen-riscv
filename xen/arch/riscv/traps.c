@@ -339,6 +339,7 @@ static void dump_csrs(const char *ctx)
 
     X(hgatp, CSR_HGATP, "\n");
     X(henvcfg, CSR_HENVCFG, "\n");
+    X(hvip, CSR_HVIP, "\n");
     if (riscv_isa_extension_available(NULL, SMSTATEEN)){
         X(hstateen0, CSR_HSTATEEN0, "\n");
     }
@@ -359,6 +360,7 @@ static void dump_csrs(const char *ctx)
     X(vstval, CSR_VSTVAL, "\n");
     X(vscause, CSR_VSCAUSE, " [%s]\n", decode_cause(v));
     X(vsstatus, CSR_VSSTATUS, "\n");
+    X(vssie, CSR_VSIE, "\n");
 
 #undef X
 }
