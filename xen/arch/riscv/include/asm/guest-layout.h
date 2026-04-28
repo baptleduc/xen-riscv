@@ -3,6 +3,8 @@
 
 #include <public/xen.h>
 
+#define GUEST_IMSIC_S_BASE xen_mk_ulong(0x28000000)
+
 #define GUEST_RAM_BANKS   2
 
 /*
