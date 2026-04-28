@@ -78,6 +78,7 @@ struct vimsic_state {
 };
 
 struct dt_device_node;
+struct kernel_info;
 struct vcpu;
 
 int imsic_init(const struct dt_device_node *node);
@@ -93,5 +94,7 @@ int vcpu_imsic_init(struct vcpu *v);
 void vcpu_imsic_deinit(const struct vcpu *v);
 unsigned int vcpu_guest_file_id(const struct vcpu *v);
 void imsic_set_guest_file_id(const struct vcpu *v, unsigned int guest_file_id);
+
+int vimsic_make_domu_dt_node(struct kernel_info *kinfo, unsigned int *phandle);
 
 #endif /* ASM_RISCV_IMSIC_H */
