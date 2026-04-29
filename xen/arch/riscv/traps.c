@@ -377,8 +377,8 @@ void context_restore_csrs(struct vcpu *vcpu)
 {
     csr_write(CSR_HSTATUS, vcpu->arch.hstatus);
     csr_write(CSR_HEDELEG, vcpu->arch.hedeleg);
-    csr_write(CSR_HIDELEG, vcpu->arch.hideleg);
-    csr_write(CSR_HVIP, vcpu->arch.hvip);
+    csr_write(CSR_HIDELEG, vcpu->arch.hideleg); 
+    csr_write(CSR_HVIP, read_atomic(&vcpu->arch.hvip));
     /*
      * HIP is not restored: its writable bits (VSSIP, VSTIP) are aliases of
      * HVIP, already written above. Writing HIP with a stale saved value would
