@@ -24,7 +24,7 @@ s_time_t get_s_time(void)
 /* VCPU PV timers. */
 void send_timer_event(struct vcpu *v)
 {
-    v->arch.hvip |= MIP_VSTIP;
+    set_bit(IRQ_VS_TIMER, &v->arch.hvip);
 }
 
 /* VCPU PV clock. */

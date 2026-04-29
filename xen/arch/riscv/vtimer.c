@@ -11,6 +11,8 @@
  * Copyright (c) 2011 Citrix Systems
  */
 
+#include "asm/riscv_encoding.h"
+#include "xen/bitops.h"
 #include <xen/timer.h>
 #include <xen/sched.h>
 #include <asm/domain.h>
@@ -71,13 +73,12 @@ void vtimer_set_timer(struct vtimer *t, uint64_t ticks)
     if ( ticks == ((uint64_t)~0ULL) )
     {
         stop_timer(&t->timer);
-        t->v->arch.hvip &= ~MIP_VSTIP;
+        clear_bit(IRQ_VS_TIMER, &t->v->arch.hvip);
 
         return;
     }
 
     /* clear pending timer interrupt */
-    t->v->arch.hvip &= ~MIP_VSTIP;
-
+    clear_bit(IRQ_VS_TIMER, &t->v->arch.hvip);
     set_timer(&t->timer, expires);
 }

@@ -351,8 +351,7 @@ void vcpu_mark_events_pending(struct vcpu *v)
 
     if ( already_pending )
         return;
-
-    v->arch.hvip |= MIP_VSSIP;
+    set_bit(IRQ_VS_EVTCHN, &v->arch.hvip);
     vcpu_kick(v);
 }
 
@@ -361,9 +360,9 @@ void vcpu_update_evtchn_irq(struct vcpu *v)
     bool pending = vcpu_info(v, evtchn_upcall_pending);
 
     if ( pending )
-        v->arch.hvip |= MIP_VSSIP;
+        set_bit(IRQ_VS_EVTCHN, &v->arch.hvip);
     else
-        v->arch.hvip &= ~MIP_VSSIP;
+        clear_bit(IRQ_VS_EVTCHN, &v->arch.hvip);
 }
 
 int arch_set_info_guest(
