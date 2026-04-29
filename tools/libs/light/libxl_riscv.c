@@ -505,10 +505,10 @@ static void finalise_one_node(libxl__gc *gc, void *fdt, const char *uname,
 }
 
 static int make_hypervisor_node(libxl__gc *gc, void *fdt,
-                                const libxl_version_info *vers, const uint32_t imsic_phandle)
+                                const libxl_version_info *vers, const int nr_cpus)
 {
     int res;
-    be32 intr[2] = {cpu_to_fdt32(imsic_phandle),cpu_to_fdt32(GUEST_EVTCHN_IRQ_ID)};
+    be32 *intr;
 
     res = fdt_begin_node(fdt, "hypervisor");
     if (res) return res;
@@ -529,7 +529,29 @@ static int make_hypervisor_node(libxl__gc *gc, void *fdt,
                                        GUEST_RAM_BANKS + 1);
     if (res) return res;
 
-    res = fdt_property(fdt, "interrupts-extended", intr, sizeof(intr));
+    /*
+     * interrupts-extended: one <phandle irq> pair per vCPU, referencing
+     * each vCPU's local interrupt controller with the event channel IRQ.
+     * Xen delivers event channel upcalls to vCPUs, not pCPUs.
+     */
+    intr = libxl__zalloc(gc, sizeof(*intr) * 2 * nr_cpus);
+    if ( !intr )
+        return -ENOMEM;
+
+    for (int i = 0; i < nr_cpus; i++) {
+        char buf[64];
+        uint32_t cpu_phandle;
+
+        snprintf(buf, sizeof(buf), "/cpus/cpu@%d/interrupt-controller", i);
+        cpu_phandle = fdt_get_phandle(fdt, fdt_path_offset(fdt, buf));
+        if (!cpu_phandle)
+            return -FDT_ERR_NOTFOUND;
+
+        intr[2 * i]     = cpu_to_fdt32(cpu_phandle);
+        intr[2 * i + 1] = cpu_to_fdt32(GUEST_EVTCHN_IRQ_ID);
+    }
+
+    res = fdt_property(fdt, "interrupts-extended", intr, 2 * nr_cpus * sizeof(*intr));
     if ( res )
         return res;
 
@@ -624,7 +646,7 @@ next_resize:
         FDT( make_memory_nodes(gc, fdt, dom) );
         // FDT( make_timer_node(gc, fdt));
         FDT( make_imsic_node(gc, fdt, info->max_vcpus, state->imsic_base_addr, &imsic_phandle) );
-        FDT( make_hypervisor_node(gc, fdt, vers, imsic_phandle) );
+        FDT( make_hypervisor_node(gc, fdt, vers, info->max_vcpus) );
     
         FDT( fdt_end_node(fdt) );
 
