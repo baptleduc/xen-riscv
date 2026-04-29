@@ -15,7 +15,7 @@ static inline void tlbflush_filter(cpumask_t *mask, uint32_t page_timestamp) {}
 
 static inline void page_set_tlbflush_timestamp(struct page_info *page)
 {
-    BUG();
+    page->tlbflush_timestamp = tlbflush_current_time();
 }
 
 /* Flush specified CPUs' TLBs */
