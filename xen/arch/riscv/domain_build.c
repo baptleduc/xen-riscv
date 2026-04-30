@@ -618,7 +618,7 @@ void __init evtchn_allocate(struct domain *d)
 {
     u64 val;
 
-    d->arch.evtchn_irq = GUEST_EVTCHN_IRQ_ID;
+    d->arch.evtchn_irq = IRQ_VS_EVTCHN;
 
     printk("Allocating IRQ %u for event channel interrupt\n",
            d->arch.evtchn_irq);

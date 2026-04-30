@@ -96,6 +96,9 @@
 #define IRQ_S_GEXT			12
 #define IRQ_PMU_OVF			13
 
+/* Local interrupt hvip[16:64] */
+#define IRQ_VS_EVTCHN       16
+
 #define MIP_SSIP			(_UL(1) << IRQ_S_SOFT)
 #define MIP_VSSIP			(_UL(1) << IRQ_VS_SOFT)
 #define MIP_MSIP			(_UL(1) << IRQ_M_SOFT)
@@ -107,10 +110,10 @@
 #define MIP_MEIP			(_UL(1) << IRQ_M_EXT)
 #define MIP_SGEIP			(_UL(1) << IRQ_S_GEXT)
 #define MIP_LCOFIP			(_UL(1) << IRQ_PMU_OVF)
+#define MIP_VSEVTCHNIP      (_UL(1) << IRQ_VS_EVTCHN)
 
 #define SIP_SSIP			MIP_SSIP
 #define SIP_STIP			MIP_STIP
-
 #define PRV_U				_UL(0)
 #define PRV_S				_UL(1)
 #define PRV_M				_UL(3)

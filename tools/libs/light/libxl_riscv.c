@@ -337,79 +337,6 @@ static int make_memory_nodes(libxl__gc *gc, void *fdt,
     return 0;
 }
 
-static int make_imsic_node(libxl__gc *gc, void *fdt, const int nr_cpus, const uint64_t imsic_base_addr, uint32_t *imsic_phandle_out)
-{
-    int res, cpu;
-    uint32_t phandle;
-    char buf[64];
-
-    uint32_t *intr = libxl__zalloc(gc, sizeof(uint32_t) * 2 * nr_cpus);
-    if (!intr) return ERROR_NOMEM;
-
-    res = fdt_begin_node(fdt, "imsics");
-    if (res) return res;
-
-    res = fdt_property_string(fdt, "compatible", "riscv,imsics");
-    if (res) return res;
-
-    /*
-     * Each vCPU gets one 4KB MMIO interrupt file in the IMSIC.
-     * The region starts at imsic_base_addr and spans one page per vCPU:
-     *   vCPU 0 -> imsic_base_addr + 0x0000
-     *   vCPU 1 -> imsic_base_addr + 0x1000
-     *   ...
-     */
-    res = fdt_property_regs(gc, fdt, GUEST_ROOT_ADDRESS_CELLS, GUEST_ROOT_SIZE_CELLS,
-                            1, imsic_base_addr, (uint64_t)GUEST_IMSIC_MMIO_PAGE_SZ * nr_cpus);
-    if (res) return res;
-
-    /* <cpu_intc_phandle IRQ_S_EXT> for each vCPU */
-    for (cpu = 0; cpu < nr_cpus; cpu++){
-        uint32_t cpu_phandle = 0;
-        snprintf(buf, sizeof(buf), "/cpus/cpu@%d/interrupt-controller", cpu);
-        cpu_phandle = fdt_get_phandle(fdt, fdt_path_offset(fdt, buf));
-        if (!cpu_phandle)
-            return -FDT_ERR_NOTFOUND;
-        intr[2 * cpu] = cpu_to_fdt32(cpu_phandle);
-        intr[2 * cpu + 1] = cpu_to_fdt32(IRQ_S_EXT);
-    }
-    res = fdt_property(fdt, "interrupts-extended", intr, sizeof(uint32_t) * 2 * nr_cpus);
-    if (res) return res;
-
-    /*
-    * TODO: Retrieve riscv,num-ids from the host IMSIC configuration.
-    * Two approaches are possible:
-    *   1. Read from dom0's device tree (/proc/device-tree/soc/imsics/riscv,num-ids)
-    *   2. Expose it via xen_arch_domainconfig, as ARM does for clock_frequency.
-    * For now, use a hardcoded default matching QEMU's aia=aplic+imsic configuration.
-    */
-    res = fdt_property_cell(fdt, "riscv,num-ids", DEFAULT_IMSIC_NUM_IDS);
-    if (res) return res;
-
-    res = fdt_property(fdt, "msi-controller", NULL, 0);
-    if (res) return res;
-
-    res = fdt_property_u32(fdt, "#msi-cells", 0);
-    if (res) return res;
-
-    res = fdt_property(fdt, "interrupt-controller", NULL, 0);
-    if (res) return res;
-
-    res = fdt_property_cell(fdt, "#interrupt-cells", 1);
-    if (res) return res;
-
-    res = fdt_generate_phandle(fdt, &phandle);
-    if (res) return res;
-
-    res = fdt_property_u32(fdt, "phandle", phandle);
-    if (res) return res;
-
-    *imsic_phandle_out = phandle;
-
-    return fdt_end_node(fdt);
-
-}
-
 static int finalize_hypervisor_node(libxl__gc *gc, struct xc_dom_image *dom)
 {
     void *fdt = dom->devicetree_blob;
@@ -548,7 +475,7 @@ static int make_hypervisor_node(libxl__gc *gc, void *fdt,
             return -FDT_ERR_NOTFOUND;
 
         intr[2 * i]     = cpu_to_fdt32(cpu_phandle);
-        intr[2 * i + 1] = cpu_to_fdt32(GUEST_EVTCHN_IRQ_ID);
+        intr[2 * i + 1] = cpu_to_fdt32(IRQ_VS_EVTCHN);
     }
 
     res = fdt_property(fdt, "interrupts-extended", intr, 2 * nr_cpus * sizeof(*intr));
@@ -570,7 +497,6 @@ static int libxl__prepare_dtb(libxl__gc *gc, libxl_domain_config *d_config,
     size_t fdt_size = 0;
     int pfdt_size = 0;
     libxl_domain_build_info *const info = &d_config->b_info;
-    uint32_t imsic_phandle;
 
     const libxl_version_info *vers;
     const struct arch_info *ainfo;
@@ -645,7 +571,6 @@ next_resize:
         FDT( make_cpus_node(gc, fdt, info->max_vcpus, ainfo) );
         FDT( make_memory_nodes(gc, fdt, dom) );
         // FDT( make_timer_node(gc, fdt));
-        FDT( make_imsic_node(gc, fdt, info->max_vcpus, state->imsic_base_addr, &imsic_phandle) );
         FDT( make_hypervisor_node(gc, fdt, vers, info->max_vcpus) );
     
         FDT( fdt_end_node(fdt) );
@@ -756,8 +681,8 @@ int libxl__arch_domain_init_hw_description(libxl__gc *gc,
     val = MASK_INSR(HVM_PARAM_CALLBACK_IRQ,
                     HVM_PARAM_CALLBACK_IRQ_TYPE_MASK);
 
-    LOG(DEBUG, "EVTCHN PPI : %d", GUEST_EVTCHN_IRQ_ID);
-    val |= GUEST_EVTCHN_IRQ_ID;
+    LOG(DEBUG, "EVTCHN PPI : %d", IRQ_VS_EVTCHN);
+    val |= IRQ_VS_EVTCHN;
     rc = xc_hvm_param_set(dom->xch, dom->guest_domid, HVM_PARAM_CALLBACK_IRQ,
                           val);
     if (rc)
