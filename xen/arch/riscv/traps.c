@@ -253,6 +253,7 @@ void context_save_csrs(struct vcpu *vcpu)
     vcpu->arch.htval = csr_read(CSR_HTVAL);
     vcpu->arch.htinst = csr_read(CSR_HTINST);
     vcpu->arch.hgatp = csr_read(CSR_HGATP);
+    vcpu->arch.hvien = csr_read(CSR_HVIEN);
     if ( riscv_isa_extension_available(NULL, SMSTATEEN) )
         vcpu->arch.hstateen0 = csr_read(CSR_HSTATEEN0);
 #ifdef CONFIG_32BIT
@@ -378,6 +379,7 @@ void context_restore_csrs(struct vcpu *vcpu)
     csr_write(CSR_HSTATUS, vcpu->arch.hstatus);
     csr_write(CSR_HEDELEG, vcpu->arch.hedeleg);
     csr_write(CSR_HIDELEG, vcpu->arch.hideleg); 
+    csr_write(CSR_HVIEN, vcpu->arch.hvien);
     csr_write(CSR_HVIP, read_atomic(&vcpu->arch.hvip));
     /*
      * HIP is not restored: its writable bits (VSSIP, VSTIP) are aliases of

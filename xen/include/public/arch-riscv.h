@@ -148,7 +148,7 @@ struct xen_arch_domainconfig {
 #define GUEST_IMSIC_MMIO_PAGE_SZ  xen_mk_ullong(0x1000)
 
 /* Interrupt */
-#define GUEST_EVTCHN_IRQ_ID  1  /* Supervisor software interrupt (IRQ_S_SOFT). Must match IRQ_S_SOFT in asm/riscv_encoding.h */
+#define IRQ_VS_EVTCHN       16
 
 #endif /* __XEN__ || __XEN_TOOLS__ */
 

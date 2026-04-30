@@ -122,6 +122,7 @@ struct arch_vcpu
     register_t htinst;
     register_t hgatp;
     register_t hstateen0;
+    register_t hvien;
 #ifdef CONFIG_32BIT
     register_t henvcfgh;
     register_t htimedeltah;

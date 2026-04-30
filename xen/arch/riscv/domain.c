@@ -491,7 +491,6 @@ static void vcpu_csr_init(struct vcpu *v)
      * interrupt). GUEST_EVTCHN_IRQ_ID is the public ABI constant exposed to
      * the guest. They must stay in sync.
      */
-    BUILD_BUG_ON(GUEST_EVTCHN_IRQ_ID != IRQ_S_SOFT);
 
     hedeleg = 0;
     hedeleg |= (1U << CAUSE_MISALIGNED_FETCH);
@@ -515,6 +514,8 @@ static void vcpu_csr_init(struct vcpu *v)
     v->arch.hideleg = hideleg;
 
     v->arch.hie = hideleg;
+
+    v->arch.hvien = MIP_VSEVTCHNIP;
 
     /* Enable all timers for guest */
     v->arch.hcounteren = -1UL;
