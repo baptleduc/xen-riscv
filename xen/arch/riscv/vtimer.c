@@ -73,13 +73,12 @@ void vtimer_set_timer(struct vtimer *t, uint64_t ticks)
     if ( ticks == ((uint64_t)~0ULL) )
     {
         stop_timer(&t->timer);
-        clear_bit(ilog2(MIP_VSTIP), &t->v->arch.hvip);
+        clear_bit(IRQ_VS_TIMER, &t->v->arch.hvip);
 
         return;
     }
 
     /* clear pending timer interrupt */
-    t->v->arch.hvip &= ~MIP_VSTIP;
-
+    clear_bit(IRQ_VS_TIMER, &t->v->arch.hvip);
     set_timer(&t->timer, expires);
 }
