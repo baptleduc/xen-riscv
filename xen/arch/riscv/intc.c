@@ -165,34 +165,16 @@ bool vintc_reserve_virq(const struct domain *d, unsigned int virq)
     return !test_and_set_bit(virq, d->arch.vintc->used_irqs);
 }
 
-void intc_state_save(struct vcpu *vcpu)
+void vintc_state_save(struct vcpu *vcpu)
 {
-    enum intc_version hw_version = intc_hw_ops->info->hw_version;
+    const struct vintc_ops *ops = vcpu->domain->arch.vintc->ops;
 
-    switch ( hw_version )
-    {
-    case INTC_APLIC:
-        vaplic_state_save(vcpu);
-        break;
-
-    default:
-        printk("%s: unsuuported interrupt controller: %d\n", __func__,
-               hw_version);
-    }
+    ops->store_state(vcpu);
 }
 
-void intc_state_restore(struct vcpu *vcpu)
+void vintc_state_restore(struct vcpu *vcpu)
 {
-    enum intc_version hw_version = intc_hw_ops->info->hw_version;
+    const struct vintc_ops *ops = vcpu->domain->arch.vintc->ops;
 
-    switch ( hw_version )
-    {
-    case INTC_APLIC:
-        vaplic_state_restore(vcpu);
-        break;
-
-    default:
-        printk("%s: unsuuported interrupt controller: %d\n", __func__,
-               hw_version);
-    }
+    ops->restore_state(vcpu);
 }

@@ -453,7 +453,7 @@ static void ctxt_switch_from(struct vcpu *p)
 
     save_csr_regs(p);
 
-    intc_state_save(p);
+    vintc_state_save(p);
 }
 
 static void ctxt_switch_to(struct vcpu *n)
@@ -474,7 +474,7 @@ static void ctxt_switch_to(struct vcpu *n)
 
     restore_csr_regs(n);
 
-    intc_state_restore(n);
+    vintc_state_restore(n);
 
     p2m_ctxt_switch_to(n);
 }
