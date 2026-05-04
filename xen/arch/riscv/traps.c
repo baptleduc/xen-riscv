@@ -55,6 +55,7 @@ void trap_init(void)
     unsigned long addr = (unsigned long)&handle_trap;
 
     csr_write(CSR_STVEC, addr);
+    csr_set(CSR_SIE, MIP_SSIP);
 }
 
 static const char *decode_trap_cause(unsigned long cause)
@@ -718,6 +719,9 @@ void do_trap(struct cpu_user_regs *cpu_regs)
         {
         case IRQ_S_TIMER:
             timer_interrupt(cause, cpu_regs);
+            break;
+        case IRQ_S_SOFT:
+            csr_clear(CSR_SIP, MIP_SSIP);
             break;
         default:
             do_unexpected_trap("Unhandled interrupt", cpu_regs);
