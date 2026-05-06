@@ -110,7 +110,6 @@ struct arch_vcpu
     register_t hedeleg;
     register_t hideleg;
     register_t hvip;
-    register_t hip;
     register_t hie;
     register_t hgeie;
     register_t henvcfg;
@@ -126,7 +125,6 @@ struct arch_vcpu
 #endif
     /* VCSRs */
     register_t vsstatus;
-    register_t vsip;
     register_t vsie;
     register_t vstvec;
     register_t vsscratch;

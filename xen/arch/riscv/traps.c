@@ -253,7 +253,6 @@ void context_save_csrs(struct vcpu *vcpu)
     vcpu->arch.hedeleg = csr_read(CSR_HEDELEG);
     vcpu->arch.hideleg = csr_read(CSR_HIDELEG);
     vcpu->arch.hvip = csr_read(CSR_HVIP);
-    vcpu->arch.hip = csr_read(CSR_HIP);
     vcpu->arch.hie = csr_read(CSR_HIE);
     vcpu->arch.hgeie = csr_read(CSR_HGEIE);
     vcpu->arch.henvcfg = csr_read(CSR_HENVCFG);
@@ -270,7 +269,6 @@ void context_save_csrs(struct vcpu *vcpu)
 #endif
 
     vcpu->arch.vsstatus = csr_read(CSR_VSSTATUS);
-    vcpu->arch.vsip = csr_read(CSR_VSIP);
     vcpu->arch.vsie = csr_read(CSR_VSIE);
     vcpu->arch.vstvec = csr_read(CSR_VSTVEC);
     vcpu->arch.vsscratch = csr_read(CSR_VSSCRATCH);
@@ -354,7 +352,6 @@ void context_restore_csrs(struct vcpu *vcpu)
     csr_write(CSR_HEDELEG, vcpu->arch.hedeleg);
     csr_write(CSR_HIDELEG, vcpu->arch.hideleg);
     csr_write(CSR_HVIP, vcpu->arch.hvip);
-    csr_write(CSR_HIP, vcpu->arch.hip);
     csr_write(CSR_HIE, vcpu->arch.hie);
     csr_write(CSR_HGEIE, vcpu->arch.hgeie);
     csr_write(CSR_HENVCFG, vcpu->arch.henvcfg);
@@ -371,7 +368,6 @@ void context_restore_csrs(struct vcpu *vcpu)
 #endif
 
     csr_write(CSR_VSSTATUS, vcpu->arch.vsstatus);
-    csr_write(CSR_VSIP, vcpu->arch.vsip);
     csr_write(CSR_VSIE, vcpu->arch.vsie);
     csr_write(CSR_VSTVEC, vcpu->arch.vstvec);
     csr_write(CSR_VSSCRATCH, vcpu->arch.vsscratch);
