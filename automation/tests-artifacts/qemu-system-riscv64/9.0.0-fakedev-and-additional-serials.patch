@@ -1,0 +1,336 @@
+from 30cc1bcec29ae0298a61c88afddf24f02401b6d7 mon sep 17 00:00:00 2001
+from: oleksii kurochko <oleksii.kurochko@gmail.com>
+date: thu, 1 aug 2024 18:35:06 +0200
+subject: [patch] add second uart + fakedev for imsic testing
+
+signed-off-by: oleksii kurochko <oleksii.kurochko@gmail.com>
+---
+ hw/misc/kconfig               |   3 +
+ hw/misc/fakedev-irq.c         | 101 ++++++++++++++++++++++++++++++++++
+ hw/misc/meson.build           |   3 +
+ hw/riscv/kconfig              |   1 +
+ hw/riscv/virt.c               |  29 ++++++++++
+ include/hw/misc/fakedev-irq.h |  32 +++++++++++
+ include/hw/riscv/virt.h       |  22 ++++++--
+ target/riscv/cpu_helper.c     |   2 +
+ 8 files changed, 187 insertions(+), 6 deletions(-)
+ create mode 100644 hw/misc/fakedev-irq.c
+ create mode 100644 include/hw/misc/fakedev-irq.h
+
+diff --git a/hw/misc/kconfig b/hw/misc/kconfig
+index 1e08785b83..c79fd6f657 100644
+--- a/hw/misc/kconfig
++++ b/hw/misc/kconfig
+@@ -30,6 +30,9 @@ config edu
+     default y if test_devices
+     depends on pci && msi_nonbroken
+
++config fakedev_irq
++    bool
++
+ config pca9552
+     bool
+     depends on i2c
+diff --git a/hw/misc/fakedev-irq.c b/hw/misc/fakedev-irq.c
+new file mode 100644
+index 0000000000..a96bf3433f
+--- /dev/null
++++ b/hw/misc/fakedev-irq.c
+@@ -0,0 +1,101 @@
++#include "qemu/osdep.h"
++#include "hw/hw.h"
++#include "hw/irq.h"
++#include "hw/sysbus.h"
++#include "qemu/log.h"
++
++#include "hw/misc/fakedev-irq.h"
++
++static uint64_t fakedev_irq_read(void *opaque, hwaddr offset, unsigned size)
++{
++    fakedevirqstate *s = (fakedevirqstate *)opaque;
++
++    if(size != sizeof(uint32_t)) {
++        fprintf(stderr, "wrong read access size %u\n", size);
++        return ~(0ull);
++    }
++
++    switch (offset) {
++        case reg_irq_enable:
++            return s->enabled;
++
++        default:
++            break;
++    }
++    return ~(0ull);
++}
++
++static void fakedev_irq_write(void *opaque, hwaddr offset, uint64_t value, unsigned size)
++{
++    fakedevirqstate *s = (fakedevirqstate *)opaque;
++
++    if(size == sizeof(uint32_t)) {
++        switch (offset) {
++            case reg_irq_trigg:
++                if (value < fakedev_nb_irqs) {
++                    if((s->enabled & (1 << value))) {
++                        qemu_irq_pulse(s->irqs[value]);
++                    }
++                }
++                break;
++
++            case reg_irq_enable:
++                    s->enabled = value;
++                break;
++
++            default:
++                fprintf(stderr, "wrong register access at offset 0x%lx\n", offset);
++                break;
++        }
++    } else {
++        fprintf(stderr, "wrong write access size %u\n", size);
++    }
++}
++
++static const memoryregionops fakedev_irq_ops = {
++    .read = fakedev_irq_read,
++    .write = fakedev_irq_write,
++    .endianness = device_native_endian,
++    .impl = {
++        .min_access_size = 4,
++        .max_access_size = 4,
++    },
++    .valid = {
++        .min_access_size = 4,
++        .max_access_size = 4,
++    }
++};
++
++static void fakedev_irq_init(object *obj)
++{
++    fakedevirqstate *s = fakedev_irq(obj);
++    sysbusdevice    *d = sys_bus_device(obj);
++
++    memory_region_init_io(&s->regs, obj, &fakedev_irq_ops, s,
++                          fakedev_irq_name, fakedev_irq_reg_size);
++    sysbus_init_mmio(d, &s->regs);
++
++    for(int i =0; i < fakedev_nb_irqs; i++)
++        sysbus_init_irq(d, &s->irqs[i]);
++}
++
++static void fakedev_irq_class_init(objectclass *klass, void *data)
++{
++    deviceclass *dc = device_class(klass);
++    dc->desc = fakedev_irq_name;
++}
++
++static const typeinfo fakedev_irq_info = {
++    .name = fakedev_irq_name,
++    .parent = type_sys_bus_device,
++    .instance_size = sizeof(fakedevirqstate),
++    .instance_init = fakedev_irq_init,
++    .class_init = fakedev_irq_class_init,
++};
++
++static void fakedev_irq_register_types(void)
++{
++    type_register_static(&fakedev_irq_info);
++}
++
++type_init(fakedev_irq_register_types)
+\ no newline at end of file
+diff --git a/hw/misc/meson.build b/hw/misc/meson.build
+index 86596a3888..0b2644db23 100644
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -156,3 +156,6 @@ system_ss.add(when: 'config_sbsa_ref', if_true: files('sbsa_ec.c'))
+
+ # hppa devices
+ system_ss.add(when: 'config_lasi', if_true: files('lasi.c'))
++
++# fakedev-irq device
++system_ss.add(when: 'config_fakedev_irq', if_true: files('fakedev-irq.c'))
+diff --git a/hw/riscv/kconfig b/hw/riscv/kconfig
+index 5d644eb7b1..7a56dff7e6 100644
+--- a/hw/riscv/kconfig
++++ b/hw/riscv/kconfig
+@@ -47,6 +47,7 @@ config riscv_virt
+     select platform_bus
+     select acpi
+     select acpi_pci
++    select fakedev_irq
+
+ config shakti_c
+     bool
+diff --git a/hw/riscv/virt.c b/hw/riscv/virt.c
+index d171e74f7b..ef61f57859 100644
+--- a/hw/riscv/virt.c
++++ b/hw/riscv/virt.c
+@@ -55,6 +55,7 @@
+ #include "hw/acpi/aml-build.h"
+ #include "qapi/qapi-visit-common.h"
+ #include "hw/virtio/virtio-iommu.h"
++#include "hw/misc/fakedev-irq.h"
+
+ /* kvm aia only supports aplic msi. aplic wired is always emulated by qemu. */
+ static bool virt_use_kvm_aia(riscvvirtstate *s)
+@@ -80,6 +81,9 @@ static const memmapentry virt_memmap[] = {
+     [virt_aplic_m] =      {  0xc000000, aplic_size(virt_cpus_max) },
+     [virt_aplic_s] =      {  0xd000000, aplic_size(virt_cpus_max) },
+     [virt_uart0] =        { 0x10000000,         0x100 },
++    [virt_uart1] =        { 0x11001000,        0x1000 },
++    [virt_uart2] =        { 0x11002000,        0x1000 },
++    [virt_uart3] =        { 0x11003000,        0x1000 },
+     [virt_virtio] =       { 0x10001000,        0x1000 },
+     [virt_fw_cfg] =       { 0x10100000,          0x18 },
+     [virt_flash] =        { 0x20000000,     0x4000000 },
+@@ -88,6 +92,8 @@ static const memmapentry virt_memmap[] = {
+     [virt_pcie_ecam] =    { 0x30000000,    0x10000000 },
+     [virt_pcie_mmio] =    { 0x40000000,    0x40000000 },
+     [virt_dram] =         { 0x80000000,           0x0 },
++    [virt_fakedev1_irq] = { fakedev1_irq_base, fakedev_irq_reg_size },
++    [virt_fakedev2_irq] = { fakedev2_irq_base, fakedev_irq_reg_size },
+ };
+
+ /* pcie high mmio is fixed for rv32 */
+@@ -1578,6 +1584,18 @@ static void virt_machine_init(machinestate *machine)
+         0, qdev_get_gpio_in(mmio_irqchip, uart0_irq), 399193,
+         serial_hd(0), device_little_endian);
+
++    serial_mm_init(system_memory, memmap[virt_uart1].base,
++        0, qdev_get_gpio_in(mmio_irqchip, uart1_irq), 399193,
++        serial_hd(1), device_little_endian);
++
++    serial_mm_init(system_memory, memmap[virt_uart2].base,
++        0, qdev_get_gpio_in(mmio_irqchip, uart2_irq), 399193,
++        serial_hd(2), device_little_endian);
++
++    serial_mm_init(system_memory, memmap[virt_uart3].base,
++        0, qdev_get_gpio_in(mmio_irqchip, uart3_irq), 399193,
++        serial_hd(3), device_little_endian);
++
+     sysbus_create_simple("goldfish_rtc", memmap[virt_rtc].base,
+         qdev_get_gpio_in(mmio_irqchip, rtc_irq));
+
+@@ -1588,6 +1606,17 @@ static void virt_machine_init(machinestate *machine)
+     }
+     virt_flash_map(s, system_memory);
+
++    /* fakedev irq*/
++    sysbus_create_varargs(fakedev_irq_name, fakedev1_irq_base,
++                         qdev_get_gpio_in(mmio_irqchip, fakedev1_irq),
++                         qdev_get_gpio_in(mmio_irqchip, fakedev1_irq + 1),
++                         null);
++
++    sysbus_create_varargs(fakedev_irq_name, fakedev2_irq_base,
++                         qdev_get_gpio_in(mmio_irqchip, fakedev2_irq),
++                         qdev_get_gpio_in(mmio_irqchip, fakedev2_irq + 1),
++                         null);
++
+     /* load/create device tree */
+     if (machine->dtb) {
+         machine->fdt = load_device_tree(machine->dtb, &s->fdt_size);
+diff --git a/include/hw/misc/fakedev-irq.h b/include/hw/misc/fakedev-irq.h
+new file mode 100644
+index 0000000000..d0e316f847
+--- /dev/null
++++ b/include/hw/misc/fakedev-irq.h
+@@ -0,0 +1,32 @@
++#ifndef hw_misc_fakedev_irq_h
++#define hw_misc_fakedev_irq_h
++
++#define fakedev_nb_irqs 2
++#define fakedev_irq_base 12
++
++#define fakedev_irq_reg_base   0xe000000
++#define fakedev_irq_reg_size   0x1000
++
++#define create_dev(id) (fakedev_irq_reg_base + fakedev_irq_reg_size*id)
++
++#define fakedev1_irq_base      create_dev(0)
++#define fakedev2_irq_base      create_dev(1)
++
++#define fakedev_irq_name  "fakedev-irq"
++#define fakedev_irq(obj)  object_check(fakedevirqstate,(obj),fakedev_irq_name)
++
++/* register map */
++#define reg_irq_enable 0x0
++#define reg_irq_trigg  0x4
++
++typedef struct
++{
++    sysbusdevice     parent_obj;
++    memoryregion     regs;
++    qemu_irq         irqs[fakedev_nb_irqs];
++
++    uint32_t enabled;
++
++} fakedevirqstate;
++
++#endif /* hw_misc_fakedev_irq_h */
+\ no newline at end of file
+diff --git a/include/hw/riscv/virt.h b/include/hw/riscv/virt.h
+index 3db839160f..2c74710519 100644
+--- a/include/hw/riscv/virt.h
++++ b/include/hw/riscv/virt.h
+@@ -75,6 +75,9 @@ enum {
+     virt_aplic_m,
+     virt_aplic_s,
+     virt_uart0,
++    virt_uart1,
++    virt_uart2,
++    virt_uart3,
+     virt_virtio,
+     virt_fw_cfg,
+     virt_imsic_m,
+@@ -84,15 +87,22 @@ enum {
+     virt_pcie_mmio,
+     virt_pcie_pio,
+     virt_platform_bus,
+-    virt_pcie_ecam
++    virt_pcie_ecam,
++    virt_fakedev1_irq,
++    virt_fakedev2_irq,
+ };
+
+ enum {
+-    uart0_irq = 10,
+-    rtc_irq = 11,
+-    virtio_irq = 1, /* 1 to 8 */
+-    virtio_count = 8,
+-    pcie_irq = 0x20, /* 32 to 35 */
++    virtio_irq            = 1, /* 1 to 8 */
++    virtio_count          = 8,
++    uart0_irq             = 10,
++    uart1_irq             = 11,
++    uart2_irq             = 12,
++    uart3_irq             = 13,
++    rtc_irq               = 14,
++    fakedev1_irq          = 15, /* 15 and 16 */
++    fakedev2_irq          = 17, /* 17 and 18 */
++    pcie_irq              = 32, /* 32 to 35 */
+     virt_platform_bus_irq = 64, /* 64 to 95 */
+ };
+
+diff --git a/target/riscv/cpu_helper.c b/target/riscv/cpu_helper.c
+index fc090d729a..c8a917bf81 100644
+--- a/target/riscv/cpu_helper.c
++++ b/target/riscv/cpu_helper.c
+@@ -996,6 +996,7 @@ restart:
+
+         if (!(pte & pte_v)) {
+             /* invalid pte */
++            qemu_log_mask(cpu_log_mmu, "invalid pte\n");
+             return translate_fail;
+         }
+         if (pte & (pte_r | pte_w | pte_x)) {
+@@ -1658,6 +1659,7 @@ void riscv_cpu_do_interrupt(cpustate *cs)
+     bool async = !!(cs->exception_index & riscv_excp_int_flag);
+     target_ulong cause = cs->exception_index & riscv_excp_int_mask;
+     uint64_t deleg = async ? env->mideleg : env->medeleg;
++    bool write_tval = false;
+     bool s_injected = env->mvip & (1 << cause) & env->mvien &&
+         !(env->mip & (1 << cause));
+     bool vs_injected = env->hvip & (1 << cause) & env->hvien &&
+--
+2.45.2
