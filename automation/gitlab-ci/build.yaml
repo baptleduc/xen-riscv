@@ -298,6 +298,19 @@ qemu-system-aarch64-6.0.0-arm32-export:
   tags:
     - arm64
 
+# risv64 test artifacts
+
+kernel-6.16-aia-riscv64-export:
+  extends: .test-jobs-artifact-common
+  image: registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/kernel:6.16-aia-riscv64
+  script:
+    - mkdir binaries && cp /Image.gz binaries/Image.gz
+  artifacts:
+    paths:
+      - binaries/Image.gz
+  tags:
+    - x86_64
+
 # Jobs below this line
 
 # Build jobs needed for tests
