@@ -1,0 +1,197 @@
+From dace965b74e3d6988d32820e5e51c2496751dd8a Mon Sep 17 00:00:00 2001
+Message-Id: <dace965b74e3d6988d32820e5e51c2496751dd8a.1706115523.git.oleksii.kurochko@gmail.com>
+From: Oleksii Kurochko <oleksii.kurochko@gmail.com>
+Date: Wed, 24 Jan 2024 18:56:53 +0200
+Subject: [PATCH] riscv: add fakedev driver
+
+The patch adds a driver for a device to test that passthrough
+is working fine for the case of APLIC, IMSIC virtualization.
+
+To test that interrupts are recieved:
+From the guest, once you have the console you can trigger an interrupt using this command:
+There are two devices in case you want to test it with 2 domus, one device per dom.
+
+Device with address e000000
+echo 0 > /sys/devices/platform/passthrough/e000000.fakedev-irq/trigg for interrupt 12
+echo 1 > /sys/devices/platform/passthrough/e000000.fakedev-irq/trigg for interrupt 13
+
+Device with address e001000
+echo 0 > /sys/devices/platform/passthrough/e000000.fakedev-irq/trigg for interrupt 14
+echo 1 > /sys/devices/platform/passthrough/e000000.fakedev-irq/trigg for interrupt 15
+
+In the guest passthrough dts add this node
+fakedev-irq@e000000 {
+  compatible = "mchp,fakedev-irq";
+  reg = <0x0 0xe000000 0x0 0x1000>;
+  interrupt-parent = <&gic>;
+  interrupts = <12 4 13 4>;
+  xen,reg = <0x0 0xe000000 0x0 0x1000 0x0 0xe000000>;
+  xen,force-assign-without-iommu;
+};
+
+or
+
+fakedev-irq@e001000 {
+  compatible = "mchp,fakedev-irq";
+  reg = <0x0 0xe001000 0x0 0x1000>;
+  interrupt-parent = <&gic>;
+  interrupts = <14 4 15 4>;
+  xen,reg = <0x0 0xe001000 0x0 0x1000 0x0 0xe001000>;
+  xen,force-assign-without-iommu;
+};
+
+Signed-off-by: Oleksii Kurochko <oleksii.kurochko@gmail.com>
+---
+ drivers/misc/Makefile      |   1 +
+ drivers/misc/fakedev-irq.c | 129 +++++++++++++++++++++++++++++++++++++
+ 2 files changed, 130 insertions(+)
+ create mode 100644 drivers/misc/fakedev-irq.c
+
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index f2a4d1ff6..73d7ebe9e 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -68,6 +68,7 @@ obj-$(CONFIG_TMR_MANAGER)      += xilinx_tmr_manager.o
+ obj-$(CONFIG_TMR_INJECT)	+= xilinx_tmr_inject.o
+ obj-$(CONFIG_TPS6594_ESM)	+= tps6594-esm.o
+ obj-$(CONFIG_TPS6594_PFSM)	+= tps6594-pfsm.o
++obj-y += fakedev-irq.o
+ obj-$(CONFIG_NSM)		+= nsm.o
+ obj-$(CONFIG_MARVELL_CN10K_DPI)	+= mrvl_cn10k_dpi.o
+ lan966x-pci-objs		:= lan966x_pci.o
+diff --git a/drivers/misc/fakedev-irq.c b/drivers/misc/fakedev-irq.c
+new file mode 100644
+index 000000000..abf7d3f01
+--- /dev/null
++++ b/drivers/misc/fakedev-irq.c
+@@ -0,0 +1,128 @@
++#include <linux/err.h>
++#include <linux/io.h>
++#include <linux/interrupt.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/slab.h>
++#include <linux/sysfs.h>
++
++/* register map */
++#define REG_IRQ_ENABLE 0x0
++#define REG_IRQ_TRIGG  0x4
++
++struct fakedev {
++    struct device *dev;
++    void __iomem *base;
++};
++
++static ssize_t fakedev_irq_show_enabled(struct device *dev,
++              struct device_attribute *attr, char *buf)
++{
++    struct fakedev *dt = dev_get_drvdata(dev);
++    uint32_t val = readl_relaxed(dt->base + REG_IRQ_ENABLE);
++
++    return scnprintf(buf, PAGE_SIZE, "irqs bitmap: 0x%04x\n", val);
++}
++
++static ssize_t fakedev_irq_store_trigg(struct device *dev,
++                struct device_attribute *attr,
++                const char *buf, size_t len)
++{
++    struct fakedev *dt = dev_get_drvdata(dev);
++    unsigned long val;
++
++    if (kstrtoul(buf, 0, &val))
++        return -EINVAL;
++
++    writel_relaxed((uint32_t)val, dt->base + REG_IRQ_TRIGG);
++    return len;
++}
++
++static DEVICE_ATTR(enabled, S_IRUGO, fakedev_irq_show_enabled, NULL);
++static DEVICE_ATTR(trigg, S_IRUGO | S_IWUSR, NULL, fakedev_irq_store_trigg);
++
++static struct attribute *fakedev_irq_attributes[] = {
++    &dev_attr_enabled.attr,
++    &dev_attr_trigg.attr,
++    NULL,
++};
++
++static const struct attribute_group fakedev_irq_attr_group = {
++    .attrs = fakedev_irq_attributes,
++};
++
++static irqreturn_t fakedev_irq_irq_handler(int irq, void *data)
++{
++    return IRQ_HANDLED;
++}
++
++static int fakedev_irq_probe(struct platform_device *pdev)
++{
++    struct device *dev = &pdev->dev;
++    struct resource *res;
++    struct fakedev *dt;
++    int ret, irq, res_num = 0;
++
++    res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++    if (!res)
++        return -ENOMEM;
++
++    dt = devm_kzalloc(dev, sizeof(*dt), GFP_KERNEL);
++    if (!dt)
++        return -ENOMEM;
++
++    dt->dev = dev;
++    dt->base = devm_ioremap(dev, res->start, resource_size(res));
++    if (!dt->base)
++        return -EINVAL;
++
++    while ((irq = platform_get_irq_optional(pdev, res_num)) != -ENXIO) {
++        uint32_t reg_val;
++
++        if (irq < 0)
++            return irq;
++
++        ret = devm_request_irq(dev, irq, fakedev_irq_irq_handler, IRQF_TRIGGER_HIGH, "fakedev-irq", dt);
++        if (ret) {
++            dev_err(dev, "request_irq() failed\n");
++            return ret;
++        }
++        reg_val = readl_relaxed(dt->base + REG_IRQ_ENABLE);
++        writel_relaxed(reg_val | (1 << res_num), dt->base + REG_IRQ_ENABLE);
++        dev_info(dt->dev, "interrupt %u enabled\n", irq);
++        res_num++;
++    }
++
++    platform_set_drvdata(pdev, dt);
++    return sysfs_create_group(&dev->kobj, &fakedev_irq_attr_group);
++}
++
++static void fakedev_irq_remove(struct platform_device *pdev)
++{
++    struct fakedev *dt = platform_get_drvdata(pdev);
++
++    sysfs_remove_group(&dt->dev->kobj, &fakedev_irq_attr_group);
++}
++
++static const struct of_device_id fakedev_irq_of_match[] = {
++    { .compatible = "mchp,fakedev-irq", },
++    { }
++};
++MODULE_DEVICE_TABLE(of, fakedev_irq_of_match);
++
++static struct platform_driver fakedev_irq_driver = {
++    .probe = fakedev_irq_probe,
++    .remove = fakedev_irq_remove,
++    .driver = {
++        .name = "fakedev-irq",
++        .of_match_table = fakedev_irq_of_match,
++    },
++};
++module_platform_driver(fakedev_irq_driver);
++
++MODULE_DESCRIPTION("fake device interrupts test driver");
++MODULE_LICENSE("GPL");
++
+--
+2.43.0
+
