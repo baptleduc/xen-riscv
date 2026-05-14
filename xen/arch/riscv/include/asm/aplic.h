@@ -88,6 +88,7 @@
 #define APLIC_SETIPNUM_LE               0x2000
 
 #define APLIC_GENMSI                    0x3000
+#define APLIC_GENMSI_BUSY               BIT(12, U)
 
 #define APLIC_TARGET_BASE               0x3004
 #define APLIC_TARGET_LAST               0x3ffc
@@ -177,5 +178,7 @@ void aplic_hw_write_reg(unsigned int offset, uint32_t value);
 void aplic_reconfigure_target(const struct vcpu *v,
                               unsigned int old_guest_file_id,
                               unsigned int old_cpu);
+
+void aplic_genmsi_barrier(void);
 
 #endif /* ASM_RISCV_APLIC_H */
