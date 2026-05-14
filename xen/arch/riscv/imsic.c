@@ -1118,3 +1118,40 @@ void imsic_vsfile_attach(struct vcpu *v)
      */
     imsic_vsfile_set_vgein(v, hgei);
 }
+
+/*
+ * Whether the h/w guest interrupt file of @curr, the vCPU running on this
+ * pCPU, belongs to another pCPU, i.e. has to be moved here by
+ * imsic_migrate_vcpu(). A vCPU without a h/w file has none to move.
+ *
+ * No lock is needed: vsfile_cpu of a running vCPU is changed only by the vCPU
+ * itself, when it acquires a file in imsic_vsfile_attach().
+ *
+ * TODO: a s/w file, once supported, has to be moved too.
+ */
+static bool imsic_vsfile_needs_move(const struct vcpu *curr)
+{
+    unsigned int cpu = ACCESS_ONCE(curr->arch.vimsic_state->vsfile_cpu);
+
+    ASSERT(curr == current);
+
+    return imsic_is_hw_vsfile(cpu) && cpu != smp_processor_id();
+}
+
+/*
+ * Make the h/w guest interrupt file of @curr belong to the pCPU @curr runs on.
+ *
+ * Has to be called by @curr itself (see the ASSERT() below), right before it
+ * enters the guest. The scheduler moves a vCPU to another pCPU only while
+ * the vCPU is descheduled. While @curr is current, it can neither run
+ * elsewhere nor be moved, which makes it the right moment to move its file.
+ */
+void imsic_migrate_vcpu(struct vcpu *curr)
+{
+    ASSERT(curr == current);
+
+    if ( !imsic_vsfile_needs_move(curr) )
+        return;
+
+    BUG_ON("unimplemented");
+}
