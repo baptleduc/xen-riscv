@@ -27,6 +27,7 @@
 #include <xen/xvmalloc.h>
 
 #include <asm/aia.h>
+#include <asm/aplic.h>
 #include <asm/imsic.h>
 
 #define IMSIC_HART_SIZE(guest_bits) (BIT(guest_bits, U) * IMSIC_MMIO_PAGE_SZ)
@@ -59,6 +60,12 @@ static unsigned int __ro_after_init guest_num_msis;
 #define IMSIC_ENABLE_EIDELIVERY     1
 #define IMSIC_DISABLE_EITHRESHOLD   1
 #define IMSIC_ENABLE_EITHRESHOLD    0
+
+#define imsic_csr_read(c)       \
+({                              \
+    csr_write(CSR_SISELECT, c); \
+    csr_read(CSR_SIREG);        \
+})
 
 #define imsic_csr_write(c, v)   \
 do {                            \
@@ -203,6 +210,15 @@ void imsic_irq_enable(unsigned int irq)
      */
     ASSERT(!local_irq_is_enabled());
 
+    if ( irq == imsic_cfg.sync_id )
+    {
+        printk(XENLOG_WARNING
+               "irq%u is reserved for APLIC sync so shouldn't be set by %s\n",
+               irq, __func__);
+
+        return;
+    }
+
     spin_lock(&imsic_cfg.lock);
     /*
      * There is no irq - 1 here (look at aplic_set_irq_type()) because:
@@ -239,6 +255,15 @@ void imsic_irq_disable(unsigned int irq)
     spin_lock(&imsic_cfg.lock);
     imsic_local_eix_update(irq, 1, false, false);
     spin_unlock(&imsic_cfg.lock);
+}
+
+static bool imsic_local_is_pending(unsigned int id)
+{
+    unsigned int isel =
+        (id / BITS_PER_LONG) * (BITS_PER_LONG / IMSIC_EIPx_BITS) + IMSIC_EIP0;
+    unsigned long bit = BIT(id % BITS_PER_LONG, UL);
+
+    return imsic_csr_read(isel) & bit;
 }
 
 /* Callers aren't intended to changed imsic_cfg so return const. */
@@ -387,6 +412,9 @@ static int __init imsic_parse_node(const struct dt_device_node *node,
 
     imsic_cfg.nr_eix = DIV_ROUND_UP(imsic_cfg.nr_ids + 1, 64);
 
+    /* Reserve last identity for APLIC-to-hart synchronization */
+    imsic_cfg.sync_id = imsic_cfg.nr_ids;
+
     /* Compute base address */
     *nr_mmios = 0;
     rc = dt_device_get_address(node, *nr_mmios, &base_addr, NULL);
@@ -495,6 +523,27 @@ static void imsic_call_on_cpu(unsigned int cpu, void (*func)(void *),
     }
     else
         on_selected_cpus(cpumask_of(cpu), func, data, 1);
+}
+
+/*
+ * Ensure that all the MSIs the APLIC has already generated for the hart this
+ * runs on have really reached the hart's IMSIC.
+ *
+ * The barrier is the one described by the AIA specification in
+ * "Synchronizing interactions between a hart and the APLIC": ask the APLIC to
+ * send an MSI to the hart itself and wait until it shows up as pending in the
+ * hart's own interrupt file. As it says nothing about MSIs on their way to
+ * any other hart, it has to be executed by the pCPU owning the interrupt file
+ * the MSIs were being sent to.
+ */
+static void cf_check imsic_aplic_sync(void *unused)
+{
+    imsic_local_eix_update(imsic_cfg.sync_id, 1, true, false);
+
+    aplic_genmsi_barrier();
+
+    while ( !imsic_local_is_pending(imsic_cfg.sync_id) )
+        cpu_relax();
 }
 
 static void cf_check imsic_vsfile_local_clear(void *data)
@@ -861,6 +910,9 @@ void imsic_migrate_vcpu(struct vcpu *v)
 
     /* Zero-out new IMSIC VS-file */
     imsic_call_on_cpu(v->processor, imsic_vsfile_local_clear, &vsfile_data);
+
+    /* Avoid an unused-function error until the barrier has a user. */
+    (void)imsic_aplic_sync;
 
     BUG_ON("unimplemented");
 }
