@@ -425,6 +425,8 @@ void imsic_state_restore(struct vcpu *v)
     /* Nothing to do */
 }
 
+#define IMPOSSIBLE_GUEST_FILE_ID UINT32_MAX
+
 int vcpu_imsic_init(struct vcpu *v)
 {
     struct vimsic_state *imsic_state;
@@ -439,6 +441,7 @@ int vcpu_imsic_init(struct vcpu *v)
     /* Setup IMSIC context  */
     rwlock_init(&imsic_state->vsfile_lock);
 
+    imsic_state->guest_file_id = IMPOSSIBLE_GUEST_FILE_ID;
     imsic_state->vsfile_pcpu = NR_CPUS;
 
     imsic_state->guest_file_id = IMPOSSIBLE_GUEST_FILE_ID;
