@@ -748,5 +748,20 @@ int __init vimsic_make_domu_dt_node(struct kernel_info *kinfo,
 
 void imsic_migrate_vcpu(struct vcpu *v)
 {
+    struct vimsic_state *imsic_state = v->arch.vimsic_state;
+    unsigned long flags;
+    unsigned int old_vsfile_id;
+
+    read_lock_irqsave(&imsic_state->vsfile_lock, flags);
+    old_vsfile_id = imsic_state->guest_file_id;
+    read_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
+
+    /*
+     * Nothing to migrate as continue_new_vcpu for this vCPU hasn't been
+     * executed.
+     */
+    if ( old_vsfile_id == IMPOSSIBLE_GUEST_FILE_ID )
+        return;
+
     BUG_ON("unimplemented");
 }
