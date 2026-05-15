@@ -301,6 +301,17 @@ qemu-system-aarch64-6.0.0-arm32-export:
 
 # risv64 test artifacts
 
+busybox-1.31.6-aia-riscv64-rootfs-export:
+  extends: .test-jobs-artifact-common
+  image: registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/initrd:1.31.6-busybox-aia-riscv64
+  script:
+    - mkdir binaries && cp /initrd.img binaries/initrd.img
+  artifacts:
+    paths:
+      - binaries/initrd.img
+  tags:
+    - x86_64
+
 kernel-6.16-aia-riscv64-export:
   extends: .test-jobs-artifact-common
   image: registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/kernel:6.16-aia-riscv64
