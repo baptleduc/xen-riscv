@@ -134,13 +134,14 @@ static void dump_general_regs(const struct cpu_user_regs *regs)
 static void dump_csrs(const char *ctx)
 {
     unsigned long v;
+    unsigned long hstatus;
+    bool gva;
 
 #define X(name, csr, fmt, ...) \
     v = csr_read(csr); \
     printk("%-10s: %016lx" fmt, #name, v, ##__VA_ARGS__)
 
-    X(scause, CSR_SCAUSE, " %s[%s]\n", ctx, decode_cause(v));
-
+    printk("Hypervisor CSRs\n");
     X(htval, CSR_HTVAL, " ");  X(htinst, CSR_HTINST, "\n");
     X(hedeleg, CSR_HEDELEG, " "); X(hideleg, CSR_HIDELEG, "\n");
     X(hstatus, CSR_HSTATUS, " [%s%s%s%s%s%s ]\n",
@@ -150,19 +151,33 @@ static void dump_csrs(const char *ctx)
       (v & HSTATUS_SPVP) ? " SPVP" : "",
       (v & HSTATUS_SPV)  ? " SPV"  : "",
       (v & HSTATUS_GVA)  ? " GVA"  : "");
-    X(hgatp, CSR_HGATP, "\n");
+    hstatus = v;
+    gva = !!(hstatus & HSTATUS_GVA);
 
-    if ( riscv_isa_extension_available(NULL, RISCV_ISA_EXT_smstateen) )
-    {
+    X(hgatp, CSR_HGATP, "\n");
+    X(henvcfg, CSR_HENVCFG, "\n");
+    X(hvip, CSR_HVIP, "\n");
+    if (riscv_isa_extension_available(NULL, RISCV_ISA_EXT_smstateen)){
         X(hstateen0, CSR_HSTATEEN0, "\n");
     }
 
-    X(stvec, CSR_STVEC, " "); X(vstvec, CSR_VSTVEC, "\n");
-    X(sepc, CSR_SEPC, " "); X(vsepc, CSR_VSEPC, "\n");
-    X(stval, CSR_STVAL, " "); X(vstval, CSR_VSTVAL, "\n");
-    X(status, CSR_SSTATUS, " "); X(vsstatus, CSR_VSSTATUS, "\n");
+    printk("\nSupervisor CSRs\n");
+    X(stvec, CSR_STVEC, "\n");
     X(satp, CSR_SATP, "\n");
+    X(sepc, CSR_SEPC, "\n");
+    X(stval, CSR_STVAL, "%s\n", gva ? " (guest virtual address)" : "");
+    X(scause, CSR_SCAUSE, " %s[%s]\n", ctx ? ctx : "", decode_cause(v));
+    X(status, CSR_SSTATUS, "\n");
+    X(sie, CSR_SIE, "\n");
+
+    printk("\nVirtual Supervisor CSRs\n");
+    X(vstvec, CSR_VSTVEC, "\n");
+    X(vsatp, CSR_VSATP, "\n");
+    X(vsepc, CSR_VSEPC, "\n");
+    X(vstval, CSR_VSTVAL, "\n");
     X(vscause, CSR_VSCAUSE, " [%s]\n", decode_cause(v));
+    X(vsstatus, CSR_VSSTATUS, "\n");
+    X(vssie, CSR_VSIE, "\n");
 
 #undef X
 }
@@ -665,9 +680,16 @@ void vcpu_show_execution_state(struct vcpu *v)
     BUG_ON("unimplemented");
 }
 
+void show_registers(const struct cpu_user_regs *regs)
+{
+    dump_csrs(NULL); /* TODO do we need to pass a context ? */
+    printk("\n");
+    dump_general_regs(regs);
+}
+
 void show_execution_state(const struct cpu_user_regs *regs)
 {
-    printk("TODO: Implement show_execution_state(regs)\n");
+    show_registers(regs);
 }
 
 void arch_hypercall_tasklet_result(struct vcpu *v, long res)
