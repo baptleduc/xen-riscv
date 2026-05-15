@@ -80,7 +80,7 @@
 .qemu-riscv64:
   extends: .test-jobs-common
   variables:
-    CONTAINER: debian:13-riscv64
+    CONTAINER: archlinux:current-riscv64
     LOGFILE: qemu-smoke-riscv64.log
   artifacts:
     paths:
@@ -718,7 +718,7 @@ qemu-smoke-ppc64le-powernv9-gcc:
 qemu-smoke-riscv64-gcc-dom0less-4smp-2vcpu-aplic-msic:
   extends: .qemu-riscv64
   script:
-    - ./automation/scripts/qemu-smoke-riscv64.sh dom0less-4smp-1domu-2vcpu-aplic-msic-test 2>&1 | tee ${LOGFILE}
+    - ./automation/scripts/qemu-smoke-riscv64.sh qemu900-dom0less-4smp-1domu-2vcpu-aplic-msic-test 2>&1 | tee ${LOGFILE}
   needs:
     - debian-13-riscv64-gcc-debug
     - *riscv64-aia-test-needs
