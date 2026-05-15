@@ -5,6 +5,11 @@
   - if: $CI_JOB_NAME =~ $SELECTED_JOBS_ONLY
     when: on_success
 
+.riscv64-aia-test-needs: &riscv64-aia-test-needs
+  - kernel-6.16-aia-riscv64-export
+  - qemu-system-riscv64-9.0.0-aia-riscv64-export
+  - busybox-1.31.6-aia-riscv64-rootfs-export
+
 .arm64-test-needs: &arm64-test-needs
   - project: $ARTIFACTS_REPO
     job: $LINUX_JOB_ARM64
@@ -709,3 +714,19 @@ qemu-smoke-ppc64le-powernv9-gcc:
     - ./automation/scripts/qemu-smoke-ppc64le.sh powernv9 2>&1 | tee ${LOGFILE}
   needs:
     - debian-13-ppc64le-gcc-debug
+
+qemu-smoke-riscv64-gcc-dom0less-4smp-2vcpu-aplic-msic:
+  extends: .qemu-riscv64
+  script:
+    - ./automation/scripts/qemu-smoke-riscv64.sh dom0less-4smp-1domu-2vcpu-aplic-msic-test 2>&1 | tee ${LOGFILE}
+  needs:
+    - debian-13-riscv64-gcc-debug
+    - *riscv64-aia-test-needs
+
+qemu-smoke-riscv64-gcc-dom0less-4smp-2domu-2vcpu-aplic-msic:
+  extends: .qemu-riscv64
+  script:
+    - ./automation/scripts/qemu-smoke-riscv64.sh qemu900-dom0less-4smp-2domu-2vcpu-aplic-msic-test 2>&1 | tee ${LOGFILE}
+  needs:
+    - debian-13-riscv64-gcc-debug
+    - *riscv64-aia-test-needs
