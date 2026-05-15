@@ -422,42 +422,7 @@ void imsic_state_save(struct vcpu *v)
 
 void imsic_state_restore(struct vcpu *v)
 {
-    unsigned long pcpu = cpuid_to_hartid(v->processor);
-    struct vimsic_state *imsic_state = v->arch.vimsic_state;
-    unsigned long flags;
-    unsigned long vsfile_pcpu;
-
-    read_lock_irqsave(&imsic_state->vsfile_lock, flags);
-    vsfile_pcpu = imsic_state->vsfile_pcpu;
-    read_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
-
-    /*
-     * If we arrived here from continue_new_vcpu(), then ->vsfile_pcpu has not
-     * been initialized yet, so it is sufficient to initialize only ->vsfile_cpu.
-     */
-    if ( vsfile_pcpu == NR_CPUS )
-    {
-        write_lock_irqsave(&imsic_state->vsfile_lock, flags);
-        imsic_state->vsfile_pcpu = cpuid_to_hartid(current->processor);
-        write_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
-
-        return;
-    }
-
-    /*
-     * No need to explicitly clear HGEIE CSR bits because the
-     * hgei interrupt handler (aka hgei_interrupt()) will always
-     * clear it for us.
-     */
-
-    /*
-     * If a vCPU wasn’t rescheduled on a different pCPU, an interrupt file
-     * mapping hasn’t changed, so there’s nothing to do.
-     */
-    if ( pcpu == vsfile_pcpu )
-        return;
-
-    BUG_ON("unimplemented\n");
+    /* Nothing to do */
 }
 
 int vcpu_imsic_init(struct vcpu *v)
