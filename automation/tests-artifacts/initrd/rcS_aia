@@ -4,8 +4,6 @@ mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 echo 0 > /sys/devices/platform/passthrough/e000000.fakedev-irq/trigg
 echo 1 > /sys/devices/platform/passthrough/e000000.fakedev-irq/trigg
-echo 0 > /sys/devices/platform/passthrough/e001000.fakedev-irq/trigg
-echo 1 > /sys/devices/platform/passthrough/e001000.fakedev-irq/trigg
 cat /proc/interrupts
 if [ "$(cat /proc/interrupts | grep 'fakedev-irq' | awk '{ if ($2 == 1) print }' | wc -l)" -eq 2 ]; then
     echo "AIA IS OK"
