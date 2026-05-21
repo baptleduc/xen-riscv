@@ -225,16 +225,17 @@ generate_base_dts() {
     local dts_name="qemu"
     local xen_boot_args=$(get_platform_val XEN_BOOTARGS)
 
+    local cpu_flags="-cpu rv64,svpbmt=on,smstateen=on,sstc=off"
     local ic_flags=""
     case $platform_interrupt_controller in
         aplic-imsic)
-            ic_flags=",aclint=off,aia=aplic-imsic,aia-guests=7 -cpu rv64,smstateen=on"
+            ic_flags=",aclint=off,aia=aplic-imsic,aia-guests=7"
             ;;
     esac
 
     case $platform_name in
         dom0less-qemu-virt)
-            ${QEMU} -M virt$ic_flags -smp $platform_cpu_num -nographic \
+            ${QEMU} -M virt$ic_flags $cpu_flags -smp $platform_cpu_num -nographic \
                     -bios ${FW_PATH} \
                     -append "${xen_boot_args}" -kernel ${XEN} \
                     -m $platform_ram_size -machine dumpdtb=${BUILDDIR}/$dts_name.dtb
@@ -828,7 +829,7 @@ case "${TEST_CASE}" in
         ;;
     "dom0less-4smp-1domu-2vcpu-aplic-msic-test" | "qemu900-dom0less-4smp-1domu-2vcpu-aplic-msic-test")
         timeout -k 1 140 \
-        ${QEMU} -M virt,aclint=off,aia=aplic-imsic,aia-guests=7 -cpu rv64,smstateen=on \
+        ${QEMU} -M virt,aclint=off,aia=aplic-imsic,aia-guests=7 -cpu rv64,svpbmt=on,smstateen=on,sstc=off \
                 -bios ${FW_PATH} \
                 -smp ${PLATFORM_PCPU_NUM} \
                 -nographic \
@@ -844,7 +845,7 @@ case "${TEST_CASE}" in
         ;;
     "qemu900-dom0less-4smp-2domu-2vcpu-aplic-msic-test")
         timeout -k 1 140 \
-        ${QEMU} -M virt,aclint=off,aia=aplic-imsic,aia-guests=7 -cpu rv64,smstateen=on \
+        ${QEMU} -M virt,aclint=off,aia=aplic-imsic,aia-guests=7 -cpu rv64,svpbmt=on,smstateen=on,sstc=off \
                 -bios ${FW_PATH} \
                 -smp ${PLATFORM_PCPU_NUM} \
                 -nographic \
