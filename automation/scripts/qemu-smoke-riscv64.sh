@@ -150,11 +150,25 @@ generate_domu()
     local kernel_bootargs=$(get_domu_val "$dom_id" "BOOTARGS")
     local ramdisk_la=$(get_domu_val "$dom_id" "RAMDISK_ADDR")
     local ramdisk_path=$(get_domu_val "$dom_id" "RAMDISK_PATH")
+    local mmu_type=$(get_domu_val "$dom_id" "MMU_TYPE")
     local vsbi_uart_val=""
+    local mmu_type_val=""
 
     if [ "$is_vsbi_uart" == "true" ]; then
         vsbi_uart_val="vsbi_uart;"
     fi
+
+    case "$mmu_type" in
+        off|sv32|sv39|sv48|sv57)
+            mmu_type_val="mmu-type = \"riscv,$mmu_type\";"
+            ;;
+        "")
+            ;;
+        *)
+            echo "Error: unsupported mmu-type '$mmu_type' for $dom_id"
+            exit 1
+            ;;
+    esac
 
     if [ -z "$kernel_la" ] || [ -z "$kernel_path" ]; then
         echo "Please specify both kernel load address and path"
@@ -182,6 +196,7 @@ generate_domu()
         memory = <0 0x40000>;
         cpus = <${cpus}>;
         ${vsbi_uart_val}
+        ${mmu_type_val}
 
         ${kernel_module_node}
 
@@ -389,6 +404,7 @@ process_domu_data() {
         check_and_set_domu_data_default "DOMU$i" BOOTARGS ""
         check_and_set_domu_data_default "DOMU$i" PFDT_PATH ""
         check_and_set_domu_data_default "DOMU$i" PFDT_ADDR 0x0
+        check_and_set_domu_data_default "DOMU$i" MMU_TYPE ""
 
         check_and_failure_domu_data "DOMU$i" KERNEL_ADDR
         check_and_failure_domu_data "DOMU$i" KERNEL_PATH
