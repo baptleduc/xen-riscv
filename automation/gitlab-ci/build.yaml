@@ -301,9 +301,9 @@ qemu-system-aarch64-6.0.0-arm32-export:
 
 # risv64 test artifacts
 
-busybox-1.31.6-aia-riscv64-rootfs-export:
+buildroot-2024.02.9-aia-riscv64-rootfs-export:
   extends: .test-jobs-artifact-common
-  image: registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/initrd:1.31.6-busybox-aia-riscv64
+  image: registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/initrd:2024.02.9-buildroot-aia-riscv64
   script:
     - mkdir -p binaries && cp /initrd.img binaries/initrd.img
   artifacts:

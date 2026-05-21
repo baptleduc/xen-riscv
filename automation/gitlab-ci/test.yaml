@@ -8,7 +8,7 @@
 .riscv64-aia-test-needs: &riscv64-aia-test-needs
   - kernel-6.16-aia-riscv64-export
   - qemu-system-riscv64-9.0.0-aia-riscv64-export
-  - busybox-1.31.6-aia-riscv64-rootfs-export
+  - buildroot-2024.02.9-aia-riscv64-rootfs-export
 
 .arm64-test-needs: &arm64-test-needs
   - project: $ARTIFACTS_REPO
