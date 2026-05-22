@@ -3,6 +3,9 @@
 
 #include <public/xen.h>
 
+/* TODO: add the comment similar to what we have below */
+#define GUEST_PLIC_BASE    _UL(0xc000000)
+
 /*
  * Base address of the guest's supervisor-mode APLIC. The value is the address
  * typically used for APLIC by QEMU.
