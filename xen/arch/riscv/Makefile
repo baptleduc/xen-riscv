@@ -33,6 +33,7 @@ obj-y += traps.o
 obj-y += vaplic.o
 obj-y += vmid.o
 obj-y += vm_event.o
+obj-y += vplic.o
 obj-y += vsbi/
 obj-y += vsbi-uart.o
 obj-y += vtimer.o
