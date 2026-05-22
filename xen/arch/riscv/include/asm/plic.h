@@ -84,4 +84,7 @@
 
 #define PLIC_MAX_DEVICES    1024
 
+#define PLIC_SIZE(num_cntxt) \
+    (CONTEXT_BASE + (num_cntxt) * CONTEXT_SIZE)
+
 #endif /* ASM__RISCV__PLIC_H */
