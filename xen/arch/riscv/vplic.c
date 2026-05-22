@@ -1,19 +1,137 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 
+#include <xen/fdt-domain-build.h>
+#include <xen/fdt-kernel.h>
+#include <xen/libfdt/libfdt.h>
 #include <xen/macros.h>
 #include <xen/sched.h>
 #include <xen/xvmalloc.h>
 
+#include <asm/guest-layout.h>
 #include <asm/intc.h>
 #include <asm/plic.h>
+
+#define VPLIC_CNTXT_PER_HART 2
+
+/* Number of cells (32-bit words) encoding one PLIC interrupt specifier */
+#define FDT_VPLIC_INT_CELLS 1
+/*
+ * Words per entry in the interrupts-extended property: one phandle word
+ * followed by FDT_VPLIC_INT_CELLS interrupt-specifier words.
+ */
+#define FDT_VPLIC_IRQ_EXT_WORDS (1 + FDT_VPLIC_INT_CELLS)
 
 struct vplic {
     struct vintc vintc;
 
     struct domain *d;
+
+    uint32_t num_contexts;
 };
 
 #define to_vplic(d) container_of(d->arch.vintc, struct vplic, vintc)
+
+static int __init cf_check vplic_make_domu_dt_node(struct kernel_info *kinfo)
+{
+    struct domain *d = kinfo->bd.d;
+    void *fdt = kinfo->fdt;
+    struct vintc *vintc = d->arch.vintc;
+    const struct vplic *vplic = to_vplic(d);
+    paddr_t plic_addr = GUEST_PLIC_BASE;
+    paddr_t plic_size = PLIC_SIZE(vplic->num_contexts) - 1;
+    const __be32 reg[] = {
+        cpu_to_be32(plic_addr >> 32),
+        cpu_to_be32(plic_addr),
+        cpu_to_be32(plic_size >> 32),
+        cpu_to_be32(plic_size),
+    };
+    static const char compat[] = "sifive,plic-1.0.0\0riscv,plic0";
+    char vplic_name[128];
+    __be32 *irq_ext;
+    unsigned int cpu, pos = 0;
+    int res;
+
+    res = snprintf(vplic_name, sizeof(vplic_name), "/soc/plic@%x",
+                   (unsigned int)plic_addr);
+    if ( res >= sizeof(vplic_name) )
+    {
+        dprintk(XENLOG_DEBUG, "vplic name is truncated\n");
+        return -ENOBUFS;
+    }
+
+    res = fdt_begin_node(fdt, vplic_name);
+    if ( res )
+        return res;
+
+    res = fdt_property_cell(fdt, "phandle", kinfo->phandle_intc);
+    if ( res )
+        return res;
+
+    res = fdt_property_cell(fdt, "riscv,ndev", vintc->nr_virqs - 1);
+    if ( res )
+        return res;
+
+    res = fdt_property(fdt, "reg", reg, sizeof(reg));
+    if ( res )
+        return res;
+
+    irq_ext = xvzalloc_array(__be32,
+                             vplic->num_contexts * FDT_VPLIC_IRQ_EXT_WORDS);
+    if ( !irq_ext )
+        return -ENOMEM;
+
+    for ( cpu = 0; cpu < d->max_vcpus; cpu++ )
+    {
+        char buf[64];
+        uint32_t cpu_phandle;
+        const uint32_t modes[] = { IRQ_M_EXT, IRQ_S_EXT };
+
+        BUILD_BUG_ON(ARRAY_SIZE(modes) != VPLIC_CNTXT_PER_HART);
+
+        snprintf(buf, sizeof(buf), "/cpus/cpu@%u/interrupt-controller", cpu);
+        cpu_phandle = fdt_get_phandle(fdt, fdt_path_offset(fdt, buf));
+        if ( !cpu_phandle )
+        {
+            xvfree(irq_ext);
+            return -ENODEV;
+        }
+
+        for ( unsigned int m = 0; m < ARRAY_SIZE(modes); m++ )
+        {
+            irq_ext[pos++] = cpu_to_be32(cpu_phandle);
+            irq_ext[pos++] = cpu_to_be32(modes[m]);
+        }
+    }
+
+    res = fdt_property(fdt, "interrupts-extended", irq_ext,
+                       vplic->num_contexts * FDT_VPLIC_IRQ_EXT_WORDS *
+                       sizeof(*irq_ext));
+    xvfree(irq_ext);
+    if ( res )
+        return res;
+
+    res = fdt_property(fdt, "interrupt-controller", NULL, 0);
+    if ( res )
+        return res;
+
+    res = fdt_property(fdt, "compatible", compat, sizeof(compat));
+    if ( res )
+        return res;
+
+    res = fdt_property_cell(fdt, "#address-cells", 0);
+    if ( res )
+        return res;
+
+    res = fdt_property_cell(fdt, "#interrupt-cells", FDT_VPLIC_INT_CELLS);
+    if ( res )
+        return res;
+
+    return fdt_end_node(fdt);
+}
+
+static const struct vintc_init_ops __initdata vplic_init_ops = {
+    .make_domu_dt_node = vplic_make_domu_dt_node,
+};
 
 void domain_vplic_deinit(struct domain *d)
 {
@@ -36,9 +154,11 @@ int domain_vplic_init(struct domain *d)
         return -ENOMEM;
 
     d->arch.vintc = &vplic->vintc;
+    d->arch.vintc->init_ops = &vplic_init_ops;
     d->arch.vintc->nr_virqs = PLIC_MAX_DEVICES;
 
     vplic->d = d;
+    vplic->num_contexts = d->max_vcpus * VPLIC_CNTXT_PER_HART;
 
     return 0;
 }
