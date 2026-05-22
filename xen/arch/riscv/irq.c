@@ -16,17 +16,17 @@
 #include <xen/spinlock.h>
 #include <xen/xvmalloc.h>
 
+#include <asm/domain.h>
 #include <asm/hardirq.h>
 #include <asm/intc.h>
-
-/* Describe an IRQ assigned to a guest */
-struct irq_guest
-{
-    struct domain *d;
-    unsigned int virq;
-};
+#include <asm/irq.h>
 
 static irq_desc_t irq_desc[NR_IRQS];
+
+struct irq_desc *__irq_to_desc(unsigned int irq)
+{
+    return &irq_desc[irq];
+}
 
 static bool irq_validate_new_type(unsigned int curr, unsigned int new)
 {
