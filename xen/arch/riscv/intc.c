@@ -14,6 +14,7 @@
 #include <asm/aia.h>
 #include <asm/intc.h>
 #include <asm/vaplic.h>
+#include <asm/vplic.h>
 
 static const struct intc_hw_operations *__ro_after_init intc_hw_ops;
 
@@ -114,6 +115,10 @@ int domain_vintc_init(struct domain *d)
         ret = domain_vaplic_init(d);
         break;
 
+    case INTC_PLIC:
+        ret = domain_vplic_init(d);
+        break;
+
     default:
         printk("vintc (variant:%d) isn't implemented\n", variant);
         break;
@@ -146,6 +151,10 @@ void domain_vintc_deinit(struct domain *d)
     {
     case INTC_APLIC:
         domain_vaplic_deinit(d);
+        break;
+
+    case INTC_PLIC:
+        domain_vplic_deinit(d);
         break;
 
     default:
