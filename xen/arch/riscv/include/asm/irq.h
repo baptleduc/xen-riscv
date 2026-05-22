@@ -36,7 +36,14 @@ struct arch_irq_desc {
 };
 
 struct cpu_user_regs;
+struct domain;
 struct dt_device_node;
+
+/* Describes a physical IRQ assigned to a guest */
+struct irq_guest {
+    struct domain *d;
+    unsigned int virq;
+};
 
 void arch_move_irqs(struct vcpu *v);
 
@@ -50,6 +57,9 @@ int route_irq_to_guest(struct domain *d, unsigned int virq,
                        unsigned int irq, const char *devname);
 
 int release_guest_irq(struct domain *d, unsigned int virq);
+
+struct irq_desc *__irq_to_desc(unsigned int irq);
+#define irq_to_desc(irq)    __irq_to_desc(irq)
 
 #endif /* ASM__RISCV__IRQ_H */
 
