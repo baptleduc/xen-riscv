@@ -29,6 +29,8 @@ struct plic_hw {
     void __iomem *reg_priority_base;
 };
 
+static struct plic_context *plic_claim_cntx[PLIC_MAX_DEVICES];
+
 static struct plic_hw plic_priv;
 
 static struct plic_context *plic_cpu_context[NR_CPUS];
@@ -335,12 +337,32 @@ static void cf_check plic_host_irq_end(struct irq_desc *desc)
     writel(desc->irq, plic_cpu_context[smp_processor_id()]->reg_base + CONTEXT_CLAIM);
 }
 
+static void cf_check plic_guest_irq_ack(struct irq_desc *desc)
+{
+    plic_claim_cntx[desc->irq] = plic_cpu_context[smp_processor_id()];
+}
+
+static void cf_check plic_guest_irq_end(struct irq_desc *desc)
+{
+    writel(desc->irq, plic_claim_cntx[desc->irq]->reg_base + CONTEXT_CLAIM);
+}
+
 static struct hw_interrupt_type plic_xen_irq_type = {
     .typename     = "PLIC",
     .startup      = plic_irq_startup,
     .enable       = plic_irq_enable,
     .disable      = plic_irq_disable,
     .end          = plic_host_irq_end,
+    .set_affinity = plic_irq_set_affinity,
+};
+
+static struct hw_interrupt_type plic_guest_irq_type = {
+    .typename     = "PLIC-guest",
+    .startup      = plic_irq_startup,
+    .enable       = plic_irq_enable,
+    .disable      = plic_irq_disable,
+    .ack          = plic_guest_irq_ack,
+    .end          = plic_guest_irq_end,
     .set_affinity = plic_irq_set_affinity,
 };
 
@@ -362,6 +384,7 @@ static const struct intc_hw_operations plic_ops = {
     .info             = &plic_info,
     .init_cpu_intc    = plic_init_cpu_intc,
     .host_irq_type    = &plic_xen_irq_type,
+    .guest_irq_type   = &plic_guest_irq_type,
     .handle_interrupt = plic_handle_interrupt,
 };
 

@@ -511,6 +511,27 @@ static int vplic_emulate_load(const struct vcpu *v, mmio_info_t *info)
     return -EINVAL;
 }
 
+void cf_check vplic_irq_handler(int irq, void *dev_id)
+{
+    const struct irq_guest *info = dev_id;
+    struct vplic *vplic;
+
+    if ( !info )
+        return;
+
+    vplic = to_vplic(info->d);
+
+    ASSERT(!(irq_to_desc(irq)->arch.type & IRQ_TYPE_EDGE_BOTH));
+
+    /*
+     * The physical IRQ has already been disabled by plic_guest_irq_ack()
+     * before this handler runs.  Re-arming happens in vplic_emulate_store()
+     * when the guest writes CONTEXT_CLAIM to signal EOI.
+     */
+    vplic_set_pending(vplic, info->virq, true);
+    vplic_update(vplic);
+}
+
 static const struct vintc_init_ops __initdata vplic_init_ops = {
     .make_domu_dt_node = vplic_make_domu_dt_node,
 };
@@ -565,6 +586,7 @@ static const struct vintc_ops vplic_ops = {
     .ctxt_switch_from = vplic_ctxt_switch_from,
     .ctxt_switch_to   = vplic_ctxt_switch_to,
     .move_irqs        = vplic_move_irqs,
+    .irq_handler      = vplic_irq_handler,
 };
 
 void domain_vplic_deinit(struct domain *d)
