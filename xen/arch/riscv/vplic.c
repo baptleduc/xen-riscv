@@ -31,6 +31,28 @@ struct vplic {
 
 #define to_vplic(d) container_of(d->arch.vintc, struct vplic, vintc)
 
+static void cf_check vplic_state_save(struct vcpu *v)
+{
+    /*
+     * For an emulated vPLIC, all state lives in the hypervisor's data
+     * structures in memory — it's already "saved" by definition.
+     */
+}
+
+static void cf_check vplic_state_restore(struct vcpu *v)
+{
+    /*
+     * For an emulated vPLIC, all state lives in the hypervisor's data
+     * structures in memory — it's already "restored" by definition.
+     */
+}
+
+static int cf_check vplic_vcpu_init(struct vcpu *v)
+{
+    /* Nothing to do */
+    return 0;
+}
+
 static int __init cf_check vplic_make_domu_dt_node(struct kernel_info *kinfo)
 {
     struct domain *d = kinfo->bd.d;
@@ -129,8 +151,23 @@ static int __init cf_check vplic_make_domu_dt_node(struct kernel_info *kinfo)
     return fdt_end_node(fdt);
 }
 
+static inline void vplic_move_irqs(struct vcpu *v)
+{
+    /*
+     * PLIC interrupt delivery goes through Xen's software layer;
+     * no physical affinity update is needed on vCPU migration.
+     */
+}
+
 static const struct vintc_init_ops __initdata vplic_init_ops = {
     .make_domu_dt_node = vplic_make_domu_dt_node,
+};
+
+static const struct vintc_ops vplic_ops = {
+    .vcpu_init     = vplic_vcpu_init,
+    .store_state   = vplic_state_save,
+    .restore_state = vplic_state_restore,
+    .move_irqs      = vplic_move_irqs,
 };
 
 void domain_vplic_deinit(struct domain *d)
@@ -154,6 +191,7 @@ int domain_vplic_init(struct domain *d)
         return -ENOMEM;
 
     d->arch.vintc = &vplic->vintc;
+    d->arch.vintc->ops = &vplic_ops;
     d->arch.vintc->init_ops = &vplic_init_ops;
     d->arch.vintc->nr_virqs = PLIC_MAX_DEVICES;
 
