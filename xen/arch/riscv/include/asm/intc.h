@@ -71,6 +71,8 @@ struct vintc_ops {
 
     /* Move interrupts of vCPU to a different pCPU */
     void (*move_irqs)(struct vcpu *v);
+
+    void (*irq_handler)(int irq, void *dev_id);
 };
 
 struct vintc {
