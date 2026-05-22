@@ -87,4 +87,6 @@
 #define PLIC_IRQ_WORD(irq)  ((irq) >> PLIC_IRQ_WORD_SHIFT)
 #define PLIC_IRQ_MASK(irq)  BIT((irq) % PLIC_IRQS_PER_WORD, U)
 
+#define PLIC_MAX_DEVICES    1024
+
 #endif /* ASM__RISCV__PLIC_H */
