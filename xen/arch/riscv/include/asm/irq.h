@@ -39,7 +39,22 @@ struct irq_desc *irq_to_desc(unsigned int irq);
 #define irq_to_desc irq_to_desc
 
 struct cpu_user_regs;
+struct domain;
 struct dt_device_node;
+
+/* Describe an IRQ assigned to a guest */
+struct irq_guest
+{
+    struct domain *d;
+    unsigned int virq;
+    /*
+     * The action of a guest IRQ has the same lifetime as this structure, so
+     * embed it here to have both covered by a single allocation. Consequently
+     * it must not be freed on its own, which is why free_on_release is left
+     * false for it (see irq_release_action()).
+     */
+    struct irqaction action;
+};
 
 void arch_move_irqs(struct vcpu *v);
 

@@ -18,20 +18,7 @@
 
 #include <asm/hardirq.h>
 #include <asm/intc.h>
-
-/* Describe an IRQ assigned to a guest */
-struct irq_guest
-{
-    struct domain *d;
-    unsigned int virq;
-    /*
-     * The action of a guest IRQ has the same lifetime as this structure, so
-     * embed it here to have both covered by a single allocation. Consequently
-     * it must not be freed on its own, which is why free_on_release is left
-     * false for it (see irq_release_action()).
-     */
-    struct irqaction action;
-};
+#include <asm/irq.h>
 
 static irq_desc_t irq_desc[NR_IRQS];
 
