@@ -91,6 +91,8 @@ struct vintc_ops {
     /* Set the level of the line of a virtual source */
     void (*set_irq_level)(const struct domain *d, unsigned int virq,
                           bool level);
+
+    void (*irq_handler)(int irq, void *dev_id);
 };
 
 struct vintc {

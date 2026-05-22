@@ -214,15 +214,7 @@ void do_IRQ(struct cpu_user_regs *regs, unsigned int irq)
     if ( desc->handler->ack )
         desc->handler->ack(desc);
 
-    if ( desc->status & IRQ_GUEST )
-        /*
-         * With APLIC + IMSIC, guest interrupts bypass Xen and are delivered
-         * directly to the guest. Without IMSIC, interrupts would be trapped
-         * by Xen and would need injecting into the guest here.
-         */
-        panic("unimplemented");
-
-    if ( desc->status & IRQ_DISABLED )
+    if ( (desc->status & IRQ_DISABLED) && !(desc->status & IRQ_GUEST) )
         goto out;
 
     desc->status |= IRQ_INPROGRESS;
@@ -245,7 +237,7 @@ void do_IRQ(struct cpu_user_regs *regs, unsigned int irq)
     desc->status &= ~IRQ_INPROGRESS;
 
  out:
-    if ( desc->handler->end )
+    if ( desc->handler->end && !(desc->status & IRQ_GUEST) )
         desc->handler->end(desc);
 
     spin_unlock(&desc->lock);
@@ -402,10 +394,12 @@ int release_guest_irq(const struct domain *d, unsigned int virq)
 int route_irq_to_guest(struct domain *d, unsigned int virq,
                        unsigned int irq, const char *devname)
 {
+    struct irqaction *action;
     struct irq_guest *info;
     struct irq_desc *desc = irq_to_desc(irq);
     unsigned long flags;
     int retval = 0;
+    struct vintc *vintc = d->arch.vintc;
 
     if ( d->is_dying )
         return -EINVAL;
@@ -417,8 +411,10 @@ int route_irq_to_guest(struct domain *d, unsigned int virq,
     info->d = d;
     info->virq = virq;
 
-    info->action.dev_id = info;
-    info->action.name = devname;
+    action = &info->action;
+    action->dev_id = info;
+    action->name = devname;
+    action->handler = vintc->ops->irq_handler;
 
     spin_lock_irqsave(&desc->lock, flags);
 
