@@ -51,12 +51,16 @@
 #define PRIORITY_BASE       0
 #define PRIORITY_PER_ID     4
 
+/* Pending bits region: one bit per interrupt source, packed into 32-bit words */
+#define PENDING_BASE        0x1000
+
 /*
  * Each hart context has a vector of interupt enable bits associated with it.
  * There's one bit for each interrupt source.
  */
 #define ENABLE_BASE         0x2000
 #define ENABLE_PER_HART     0x80
+#define ENABLE_PER_HART_SHIFT   ilog2(ENABLE_PER_HART)
 
 /*
  * Each hart context has a set of control registers associated with it.  Right

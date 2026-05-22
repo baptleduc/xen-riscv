@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 
+#include <xen/bitops.h>
 #include <xen/fdt-domain-build.h>
 #include <xen/fdt-kernel.h>
 #include <xen/libfdt/libfdt.h>
@@ -9,9 +10,27 @@
 
 #include <asm/guest-layout.h>
 #include <asm/intc.h>
+#include <asm/irq.h>
+#include <asm/mmio.h>
 #include <asm/plic.h>
+#include <asm/riscv_encoding.h>
 
 #define VPLIC_CNTXT_PER_HART 2
+
+#define VPLIC_CONTEXT_PER_HART_SHIFT ilog2(CONTEXT_PER_HART)
+
+/* Encode priority in 3 bits (range 0–7) */
+#define PLIC_MAX_PRIORITY 7U
+
+/* Byte size of the source-priority register region (4 bytes per source) */
+#define PLIC_PRIORITY_REGION_SIZE(n) ((n) * PRIORITY_PER_ID)
+
+/*
+ * Byte size of the pending bitfield: one bit per source, rounded up to
+ * a 32-bit word boundary.
+ */
+#define PLIC_PENDING_REGION_SIZE(n) \
+    (DIV_ROUND_UP((n), PLIC_IRQS_PER_WORD) << PLIC_WORD_SHIFT)
 
 /* Number of cells (32-bit words) encoding one PLIC interrupt specifier */
 #define FDT_VPLIC_INT_CELLS 1
@@ -26,10 +45,27 @@ struct vplic {
 
     struct domain *d;
 
+    unsigned int num_irq_word;
+
     uint32_t num_contexts;
+    uint32_t num_enables;
+    uint32_t num_sources;
+
+    /* vPLIC registers */
+    uint32_t *source_priority;
+    uint32_t *target_priority;
+    uint32_t *pending;
+    uint32_t *claimed;
+    uint32_t *enable;
 };
 
 #define to_vplic(d) container_of(d->arch.vintc, struct vplic, vintc)
+
+static inline bool addr_between(unsigned long addr, unsigned long base,
+                                unsigned long num)
+{
+    return (addr >= base) && ((addr - base) < num);
+}
 
 static void cf_check vplic_state_save(struct vcpu *v)
 {
@@ -159,14 +195,306 @@ static inline void vplic_move_irqs(struct vcpu *v)
      */
 }
 
+static uint32_t atomic_set_masked(uint32_t *a, uint32_t mask, uint32_t value)
+{
+    uint32_t old, new;
+
+    do {
+        old = read_atomic(a);
+        new = (old & ~mask) | (value & mask);
+    } while ( cmpxchg(a, old, new) != old );
+
+    return old;
+}
+
+static void vplic_set_pending(struct vplic *vplic, int irq, bool level)
+{
+    atomic_set_masked(&vplic->pending[PLIC_IRQ_WORD(irq)],
+                      PLIC_IRQ_MASK(irq), -!!level);
+}
+
+static void vplic_set_claimed(struct vplic *vplic, int irq, bool level)
+{
+    atomic_set_masked(&vplic->claimed[PLIC_IRQ_WORD(irq)],
+                      PLIC_IRQ_MASK(irq), -!!level);
+}
+
+static unsigned int vplic_claimed(const struct vplic *vplic,
+                                  unsigned int ctx_id)
+{
+    unsigned int max_irq = 0;
+    unsigned int max_prio = vplic->target_priority[ctx_id];
+    unsigned int num_irq_in_word = PLIC_IRQS_PER_WORD;
+
+    for ( unsigned int i = 0; i < vplic->num_irq_word; i++ )
+    {
+        uint32_t candidates =
+            (vplic->pending[i] & ~vplic->claimed[i]) &
+            vplic->enable[ctx_id * vplic->num_irq_word + i];
+
+        if ( !candidates )
+            continue;
+
+        if ( i == (vplic->num_irq_word - 1) )
+        {
+            /*
+             * If num_sources is not a multiple of PLIC_IRQS_PER_WORD, the
+             * last word holds fewer IRQs.  Compute the actual count to avoid
+             * out-of-bounds access into source_priority[].
+             */
+            num_irq_in_word = vplic->num_sources -
+                              ((vplic->num_irq_word - 1) * PLIC_IRQS_PER_WORD);
+        }
+
+        for ( unsigned int j = 0; j < num_irq_in_word; j++ )
+        {
+            unsigned int irq = (i * PLIC_IRQS_PER_WORD) + j;
+            uint32_t prio = vplic->source_priority[irq];
+            bool enabled = candidates & BIT(j, U);
+
+            if ( enabled && prio > max_prio )
+            {
+                max_irq = irq;
+                max_prio = prio;
+            }
+        }
+    }
+
+    return max_irq;
+}
+
+static void vplic_update(const struct vplic *vplic)
+{
+    for ( unsigned int ctx_id = 0; ctx_id < vplic->num_contexts; ctx_id++ )
+    {
+        struct vcpu *vcpu;
+
+        /* Even contexts are M-mode; guests run in VS mode so skip them */
+        if ( !(ctx_id % VPLIC_CNTXT_PER_HART) )
+            continue;
+
+        vcpu = domain_vcpu(vplic->d, ctx_id / VPLIC_CNTXT_PER_HART);
+        if ( !vcpu )
+            continue;
+
+        if ( vplic_claimed(vplic, ctx_id) )
+            vcpu_set_interrupt(vcpu, IRQ_VS_EXT);
+        else
+            vcpu_unset_interrupt(vcpu, IRQ_VS_EXT);
+    }
+}
+
+static int cf_check vplic_emulate_store(const struct vcpu *v,
+                                        unsigned long addr, uint32_t value)
+{
+    struct vplic *vplic = to_vplic(v->domain);
+    /* All offsets are relative to GUEST_PLIC_BASE. */
+    unsigned long off = addr - GUEST_PLIC_BASE;
+
+    if ( addr_between(off, PRIORITY_BASE,
+                      PLIC_PRIORITY_REGION_SIZE(vplic->num_sources)) )
+    {
+        uint32_t irq = (off - PRIORITY_BASE) / PRIORITY_PER_ID;
+
+        vplic->source_priority[irq] = value & PLIC_MAX_PRIORITY;
+        vplic_update(vplic);
+    }
+    else if ( addr_between(off, PENDING_BASE,
+                           PLIC_PENDING_REGION_SIZE(vplic->num_sources)) )
+    {
+        dprintk(XENLOG_ERR, "%s: invalid pending write: %#lx\n", __func__, off);
+    }
+    else if ( addr_between(off, ENABLE_BASE,
+                           vplic->num_contexts * ENABLE_PER_HART) )
+    {
+        uint32_t ctx_id   = (off - ENABLE_BASE) >> ENABLE_PER_HART_SHIFT;
+        uint32_t word_idx = (off & (ENABLE_PER_HART - 1)) >> PLIC_WORD_SHIFT;
+
+        if ( word_idx < vplic->num_irq_word )
+        {
+            uint32_t *slot =
+                &vplic->enable[ctx_id * vplic->num_irq_word + word_idx];
+            uint32_t old_val = *slot;
+            /* IRQ 0 is reserved; keep it permanently disabled. */
+            uint32_t new_val = (word_idx == 0) ? (value & ~0x1u) : value;
+            uint32_t xor_val = old_val ^ new_val;
+
+            *slot = new_val;
+
+            /*
+             * Mirror each enable-bit change to the physical PLIC so that
+             * hardware IRQs are only asserted when the guest has them enabled.
+             */
+            for_each_set_bit ( bit, xor_val )
+            {
+                unsigned int pirq = word_idx * PLIC_IRQS_PER_WORD + bit;
+
+                if ( pirq == 0 || pirq >= vplic->d->arch.vintc->nr_virqs )
+                    continue;
+
+                if ( new_val & (1u << bit) )
+                    irq_to_desc(pirq)->handler->enable(irq_to_desc(pirq));
+                else
+                    irq_to_desc(pirq)->handler->disable(irq_to_desc(pirq));
+            }
+
+            vplic_update(vplic);
+        }
+        else
+            dprintk(XENLOG_ERR, "%s: invalid enable write: %#lx\n", __func__, off);
+    }
+    else if ( addr_between(off, CONTEXT_BASE,
+                           vplic->num_contexts * CONTEXT_PER_HART) )
+    {
+        uint32_t ctx_id  = (off - CONTEXT_BASE) >> VPLIC_CONTEXT_PER_HART_SHIFT;
+        uint32_t ctx_off = off & (CONTEXT_PER_HART - 1);
+
+        if ( ctx_off == CONTEXT_THRESHOLD )
+        {
+            vplic->target_priority[ctx_id] = value & PLIC_MAX_PRIORITY;
+            vplic_update(vplic);
+        }
+        else if ( ctx_off == CONTEXT_CLAIM )
+        {
+            if ( value && value < vplic->num_sources )
+            {
+                unsigned int eoi_irq = value;
+
+                vplic_set_claimed(vplic, eoi_irq, false);
+
+                /*
+                 * Guest completed the interrupt (PLIC EOI).  Write the
+                 * physical PLIC complete to clear the active state so the
+                 * device can re-assert if it is still pending.
+                 */
+                irq_to_desc(eoi_irq)->handler->end(irq_to_desc(eoi_irq));
+
+                vplic_update(vplic);
+            }
+        }
+        else
+            dprintk(XENLOG_ERR, "%s: Invalid context write %#lx\n", __func__, off);
+    }
+    else
+        dprintk(XENLOG_ERR, "%s: Invalid register write %#lx\n", __func__, off);
+
+    return 0;
+}
+
+static int cf_check vplic_emulate_load(const struct vcpu *v,
+                                       unsigned long addr, uint32_t *out)
+{
+    struct vplic *vplic = to_vplic(v->domain);
+    /* All offsets are relative to GUEST_PLIC_BASE */
+    unsigned long off = addr - GUEST_PLIC_BASE;
+
+    if ( addr_between(off, PRIORITY_BASE,
+                      PLIC_PRIORITY_REGION_SIZE(vplic->num_sources)) )
+    {
+        *out = vplic->source_priority[(off - PRIORITY_BASE) / PRIORITY_PER_ID];
+        return 0;
+    }
+    else if ( addr_between(off, PENDING_BASE,
+                           PLIC_PENDING_REGION_SIZE(vplic->num_sources)) )
+    {
+        *out = vplic->pending[(off - PENDING_BASE) >> PLIC_WORD_SHIFT];
+        return 0;
+    }
+    else if ( addr_between(off, ENABLE_BASE,
+                           vplic->num_contexts * ENABLE_PER_HART) )
+    {
+        unsigned int ctx_id   = (off - ENABLE_BASE) >> ENABLE_PER_HART_SHIFT;
+        unsigned int word_idx = (off & (ENABLE_PER_HART - 1)) >> PLIC_WORD_SHIFT;
+
+        if ( word_idx < vplic->num_irq_word )
+        {
+            *out = vplic->enable[ctx_id * vplic->num_irq_word + word_idx];
+            return 0;
+        }
+    }
+    else if ( addr_between(off, CONTEXT_BASE,
+                           vplic->num_contexts * CONTEXT_PER_HART) )
+    {
+        unsigned int ctx_id  = (off - CONTEXT_BASE) >> VPLIC_CONTEXT_PER_HART_SHIFT;
+        unsigned int ctx_off = off & (CONTEXT_PER_HART - 1);
+
+        if ( ctx_off == CONTEXT_THRESHOLD )
+        {
+            *out = vplic->target_priority[ctx_id];
+            return 0;
+        }
+        else if ( ctx_off == CONTEXT_CLAIM )
+        {
+            unsigned int max_irq = vplic_claimed(vplic, ctx_id);
+
+            if ( max_irq )
+            {
+                vplic_set_pending(vplic, max_irq, false);
+                vplic_set_claimed(vplic, max_irq, true);
+            }
+
+            vplic_update(vplic);
+
+            *out = max_irq;
+            return 0;
+        }
+    }
+
+    dprintk(XENLOG_ERR, "%s: Invalid register read %#lx\n", __func__, off);
+
+    return -EINVAL;
+}
+
 static const struct vintc_init_ops __initdata vplic_init_ops = {
     .make_domu_dt_node = vplic_make_domu_dt_node,
 };
 
+static enum io_state cf_check vplic_mmio_read(struct vcpu *v, mmio_info_t *info,
+                                              register_t *r)
+{
+    uint32_t data = 0;
+
+    if ( (info->len != 4) || (info->gpa & 3) )
+    {
+        gdprintk(XENLOG_DEBUG,
+                 "VPLIC: unaligned/wrong-width read gpa=%"PRIpaddr" len=%u\n",
+                 info->gpa, info->len);
+        return IO_ABORT;
+    }
+
+    if ( vplic_emulate_load(v, info->gpa, &data) < 0 )
+        return IO_ABORT;
+
+    *r = data;
+    return IO_HANDLED;
+}
+
+static enum io_state cf_check vplic_mmio_write(struct vcpu *v, mmio_info_t *info,
+                                               register_t r)
+{
+    if ( (info->len != 4) || (info->gpa & 3) )
+    {
+        gdprintk(XENLOG_DEBUG,
+                 "VPLIC: unaligned/wrong-width write gpa=%"PRIpaddr" len=%u\n",
+                 info->gpa, info->len);
+        return IO_ABORT;
+    }
+
+    if ( vplic_emulate_store(v, info->gpa, r) < 0 )
+        return IO_ABORT;
+
+    return IO_HANDLED;
+}
+
+static const struct mmio_handler_ops vplic_mmio_ops = {
+    .read  = vplic_mmio_read,
+    .write = vplic_mmio_write,
+};
+
 static const struct vintc_ops vplic_ops = {
-    .vcpu_init     = vplic_vcpu_init,
-    .store_state   = vplic_state_save,
-    .restore_state = vplic_state_restore,
+    .vcpu_init      = vplic_vcpu_init,
+    .store_state    = vplic_state_save,
+    .restore_state  = vplic_state_restore,
     .move_irqs      = vplic_move_irqs,
 };
 
@@ -180,15 +508,26 @@ void domain_vplic_deinit(struct domain *d)
     vplic = to_vplic(d);
     d->arch.vintc = NULL;
 
+    xvfree(vplic->source_priority);
+    xvfree(vplic->target_priority);
+    xvfree(vplic->pending);
+    xvfree(vplic->claimed);
+    xvfree(vplic->enable);
     xvfree(vplic);
 }
 
 int domain_vplic_init(struct domain *d)
 {
+    int rc = 0;
     struct vplic *vplic = xvzalloc(typeof(*vplic));
 
+    BUILD_BUG_ON(ENABLE_PER_HART & (ENABLE_PER_HART - 1));
+
     if ( !vplic )
-        return -ENOMEM;
+    {
+        rc = -ENOMEM;
+        goto out;
+    }
 
     d->arch.vintc = &vplic->vintc;
     d->arch.vintc->ops = &vplic_ops;
@@ -196,9 +535,33 @@ int domain_vplic_init(struct domain *d)
     d->arch.vintc->nr_virqs = PLIC_MAX_DEVICES;
 
     vplic->d = d;
+    vplic->num_sources  = d->arch.vintc->nr_virqs;
+    vplic->num_irq_word = DIV_ROUND_UP(vplic->num_sources, PLIC_IRQS_PER_WORD);
     vplic->num_contexts = d->max_vcpus * VPLIC_CNTXT_PER_HART;
+    vplic->num_enables  = vplic->num_irq_word * vplic->num_contexts;
 
-    return 0;
+    vplic->source_priority = xvzalloc_array(uint32_t, vplic->num_sources);
+    vplic->target_priority = xvzalloc_array(uint32_t, vplic->num_contexts);
+    vplic->pending         = xvzalloc_array(uint32_t, vplic->num_irq_word);
+    vplic->claimed         = xvzalloc_array(uint32_t, vplic->num_irq_word);
+    vplic->enable          = xvzalloc_array(uint32_t, vplic->num_enables);
+
+    if ( !vplic->source_priority || !vplic->target_priority ||
+         !vplic->pending || !vplic->claimed || !vplic->enable )
+    {
+        rc = -ENOMEM;
+        goto fail;
+    }
+
+    register_mmio_handler(d, &vplic_mmio_ops,
+                          GUEST_PLIC_BASE, PLIC_SIZE(vplic->num_contexts));
+
+ out:
+    return rc;
+
+ fail:
+    domain_vplic_deinit(d);
+    return rc;
 }
 
 /*
