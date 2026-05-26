@@ -37,6 +37,21 @@ static struct intc_info __ro_after_init plic_info = {
     .hw_variant = INTC_PLIC,
 };
 
+static void cf_check plic_context_enable_irq(struct plic_context *cntx,
+                                             unsigned int hwirq)
+{
+    void __iomem *reg;
+    uint32_t bit;
+    unsigned long flags;
+
+    reg = cntx->reg_enable_base + (PLIC_IRQ_WORD(hwirq) << PLIC_WORD_SHIFT);
+    bit = PLIC_IRQ_MASK(hwirq);
+
+    spin_lock_irqsave(&cntx->reg_enable_lock, flags);
+    writel(readl(reg) | bit, reg);
+    spin_unlock_irqrestore(&cntx->reg_enable_lock, flags);
+}
+
 static void cf_check plic_context_disable_irq(struct plic_context *cntx,
                                               unsigned int hwirq)
 {
@@ -50,6 +65,54 @@ static void cf_check plic_context_disable_irq(struct plic_context *cntx,
     spin_lock_irqsave(&cntx->reg_enable_lock, flags);
     writel(readl(reg) & mask, reg);
     spin_unlock_irqrestore(&cntx->reg_enable_lock, flags);
+}
+
+static int cf_check plic_irq_enable_with_mask(irq_desc_t *d,
+                                              const cpumask_t *mask)
+{
+    int cpu;
+    cpumask_t amask;
+    struct plic_context *cntx;
+    struct plic_hw *hw = &plic_priv;
+
+    cpumask_and(&amask, mask, &hw->lmask);
+    cpumask_and(&amask, &amask, &cpu_online_map);
+    cpu = cpumask_any(&amask);
+    if ( cpu >= nr_cpu_ids )
+        return -EINVAL;
+
+    cntx = plic_cpu_context[cpu];
+    ASSERT(cntx);
+
+    clear_bit(_IRQ_DISABLED, &d->status);
+
+    writel(1, hw->reg_priority_base + d->irq * PRIORITY_PER_ID);
+    plic_context_enable_irq(cntx, d->irq);
+
+    return 0;
+}
+
+static void cf_check plic_irq_enable(irq_desc_t *d)
+{
+    plic_irq_enable_with_mask(d, d->affinity);
+}
+
+static void cf_check plic_irq_disable(irq_desc_t *d)
+{
+    int cpu;
+    struct plic_hw *hw = &plic_priv;
+
+    writel(0, hw->reg_priority_base + d->irq * PRIORITY_PER_ID);
+    for_each_cpu ( cpu, &hw->lmask )
+        plic_context_disable_irq(plic_cpu_context[cpu], d->irq);
+
+    set_bit(_IRQ_DISABLED, &d->status);
+}
+
+static void cf_check plic_irq_set_affinity(irq_desc_t *d, const cpumask_t *mask)
+{
+    plic_irq_disable(d);
+    plic_irq_enable_with_mask(d, mask);
 }
 
 static inline void plic_context_init(struct plic_context *cntx)
@@ -263,7 +326,50 @@ static int __init cf_check plic_irq_xlate(const uint32_t *intspec,
     return 0;
 }
 
+static unsigned int cf_check plic_irq_startup(struct irq_desc *desc)
+{
+    plic_irq_enable(desc);
+
+    return 0;
+}
+
+static void cf_check plic_host_irq_end(struct irq_desc *desc)
+{
+    writel(desc->irq, plic_cpu_context[smp_processor_id()]->reg_base + CONTEXT_CLAIM);
+}
+
+static struct hw_interrupt_type plic_xen_irq_type = {
+    .typename     = "PLIC",
+    .startup      = plic_irq_startup,
+    .enable       = plic_irq_enable,
+    .disable      = plic_irq_disable,
+    .end          = plic_host_irq_end,
+    .set_affinity = plic_irq_set_affinity,
+};
+
+static void plic_handle_interrupt(struct cpu_user_regs *regs)
+{
+    unsigned int hwirq;
+    unsigned int handled = 0;
+    struct plic_context *cntx = plic_cpu_context[smp_processor_id()];
+
+    while ( handled < PLIC_MAX_CLAIMS &&
+            (hwirq = readl(cntx->reg_base + CONTEXT_CLAIM)) )
+    {
+        do_IRQ(regs, hwirq);
+        writel(hwirq, cntx->reg_base + CONTEXT_CLAIM);
+        handled++;
+    }
+}
+
+static const struct intc_hw_operations plic_ops = {
+    .info             = &plic_info,
+    .host_irq_type    = &plic_xen_irq_type,
+    .handle_interrupt = plic_handle_interrupt,
+};
+
 static const struct intc_hw_init_ops __initconst plic_init_ops = {
+    .ops              = &plic_ops,
     .init             = plic_init,
 };
 
