@@ -19,6 +19,7 @@ obj-y += mm.o
 obj-y += mmio.o
 obj-y += p2m.o
 obj-y += paging.o
+obj-y += plic.o
 obj-y += pt.o
 obj-$(CONFIG_RISCV_64) += riscv64/
 obj-y += sbi.o
