@@ -10,6 +10,7 @@
 
 enum intc_variant {
     INTC_APLIC,
+    INTC_PLIC,
 };
 
 struct cpu_user_regs;
