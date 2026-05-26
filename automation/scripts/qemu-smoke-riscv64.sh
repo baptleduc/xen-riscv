@@ -238,7 +238,7 @@ generate_base_dts() {
             ${QEMU} -M virt$ic_flags $cpu_flags -smp $platform_cpu_num -nographic \
                     -bios ${FW_PATH} \
                     -append "${xen_boot_args}" -kernel ${XEN} \
-                    -m $platform_ram_size -machine dumpdtb=${BUILDDIR}/$dts_name.dtb
+                    -m ${platform_ram_size} -machine dumpdtb=${BUILDDIR}/${dts_name}.dtb
             dtc -I dtb ${BUILDDIR}/${dts_name}.dtb > "${BUILDDIR}/${dts_name}.dts"
             remove_unsupported_nodes ${BUILDDIR}/${dts_name}
             rm ${BUILDDIR}/$dts_name.dtb
@@ -559,7 +559,7 @@ case "${TEST_CASE}" in
         echo '    #address-cells = <2>;' >> ${DOMU1_PFDT_PATH}
         echo '    #size-cells = <2>;' >> ${DOMU1_PFDT_PATH}
         echo '' >> ${DOMU1_PFDT_PATH}
-        echo '    gic: gic {' >> ${DOMU1_PFDT_PATH}
+        echo '    intc: intc {' >> ${DOMU1_PFDT_PATH}
         echo '        /* add adress and size cells to make DTC happy */' >> ${DOMU1_PFDT_PATH}
         echo '        #interrupt-cells = <2>;' >> ${DOMU1_PFDT_PATH}
         echo '        #address-cells = <2>;' >> ${DOMU1_PFDT_PATH}
@@ -576,9 +576,10 @@ case "${TEST_CASE}" in
         echo '        fakedev-irq@e000000 {' >> ${DOMU1_PFDT_PATH}
         echo '            compatible = "mchp,fakedev-irq";' >> ${DOMU1_PFDT_PATH}
         echo '            reg = <0x0 0xe000000 0x0 0x1000>;' >> ${DOMU1_PFDT_PATH}
-        echo '            interrupt-parent = <&gic>;' >> ${DOMU1_PFDT_PATH}
+        echo '            interrupt-parent = <&intc>;' >> ${DOMU1_PFDT_PATH}
         echo '            interrupts = <12 4 13 4>;' >> ${DOMU1_PFDT_PATH}
         echo '            xen,reg = <0x0 0xe000000 0x0 0x1000 0x0 0xe000000>;' >> ${DOMU1_PFDT_PATH}
+        echo '            xen,path = "/soc/fakedev-irq@e000000";' >> ${DOMU1_PFDT_PATH}
         echo '            xen,force-assign-without-iommu;' >> ${DOMU1_PFDT_PATH}
         echo '        };' >> ${DOMU1_PFDT_PATH}
         echo '    };' >> ${DOMU1_PFDT_PATH}
@@ -600,7 +601,8 @@ case "${TEST_CASE}" in
         DOMU1_PFDT_PATH=\"${DOMU1_PFDT_PATH}\"
         DOMU1_PFDT_ADDR=\"${DOMU1_PFDT_ADDR}\"
         DOMU1_CPUS_NUM=2
-        DOMU1_BOOTARGS=\"console=hvc0\"" > ${CONFIG_FILE}
+        DOMU1_MMU_TYPE=\"sv48\"
+        DOMU1_BOOTARGS=\"rw root=/dev/ram console=hvc0\"" > ${CONFIG_FILE}
         ;;
     "qemu900-dom0less-1smp-1domu-1vcpu-aplic-msic-test")
         PLATFORM_PCPU_NUM=1
@@ -622,7 +624,7 @@ case "${TEST_CASE}" in
         echo '    #address-cells = <2>;' >> ${DOMU1_PFDT_PATH}
         echo '    #size-cells = <2>;' >> ${DOMU1_PFDT_PATH}
         echo '' >> ${DOMU1_PFDT_PATH}
-        echo '    gic: gic {' >> ${DOMU1_PFDT_PATH}
+        echo '    intc: intc {' >> ${DOMU1_PFDT_PATH}
         echo '        /* add adress and size cells to make DTC happy */' >> ${DOMU1_PFDT_PATH}
         echo '        #interrupt-cells = <2>;' >> ${DOMU1_PFDT_PATH}
         echo '        #address-cells = <2>;' >> ${DOMU1_PFDT_PATH}
@@ -639,9 +641,10 @@ case "${TEST_CASE}" in
         echo '        fakedev-irq@e000000 {' >> ${DOMU1_PFDT_PATH}
         echo '            compatible = "mchp,fakedev-irq";' >> ${DOMU1_PFDT_PATH}
         echo '            reg = <0x0 0xe000000 0x0 0x1000>;' >> ${DOMU1_PFDT_PATH}
-        echo '            interrupt-parent = <&gic>;' >> ${DOMU1_PFDT_PATH}
-        echo '            interrupts = <12 4 13 4>;' >> ${DOMU1_PFDT_PATH}
+        echo '            interrupt-parent = <&intc>;' >> ${DOMU1_PFDT_PATH}
+        echo '            interrupts = <15 4 16 4>;' >> ${DOMU1_PFDT_PATH}
         echo '            xen,reg = <0x0 0xe000000 0x0 0x1000 0x0 0xe000000>;' >> ${DOMU1_PFDT_PATH}
+        echo '            xen,path = "/soc/fakedev-irq@e000000";' >> ${DOMU1_PFDT_PATH}
         echo '            xen,force-assign-without-iommu;' >> ${DOMU1_PFDT_PATH}
         echo '        };' >> ${DOMU1_PFDT_PATH}
         echo '    };' >> ${DOMU1_PFDT_PATH}
@@ -686,7 +689,7 @@ case "${TEST_CASE}" in
         echo '    #address-cells = <2>;' >> ${DOMU1_PFDT_PATH}
         echo '    #size-cells = <2>;' >> ${DOMU1_PFDT_PATH}
         echo '' >> ${DOMU1_PFDT_PATH}
-        echo '    gic: gic {' >> ${DOMU1_PFDT_PATH}
+        echo '    intc: intc {' >> ${DOMU1_PFDT_PATH}
         echo '        /* add adress and size cells to make DTC happy */' >> ${DOMU1_PFDT_PATH}
         echo '        #interrupt-cells = <2>;' >> ${DOMU1_PFDT_PATH}
         echo '        #address-cells = <2>;' >> ${DOMU1_PFDT_PATH}
@@ -703,9 +706,10 @@ case "${TEST_CASE}" in
         echo '        fakedev-irq@e000000 {' >> ${DOMU1_PFDT_PATH}
         echo '            compatible = "mchp,fakedev-irq";' >> ${DOMU1_PFDT_PATH}
         echo '            reg = <0x0 0xe000000 0x0 0x1000>;' >> ${DOMU1_PFDT_PATH}
-        echo '            interrupt-parent = <&gic>;' >> ${DOMU1_PFDT_PATH}
+        echo '            interrupt-parent = <&intc>;' >> ${DOMU1_PFDT_PATH}
         echo '            interrupts = <15 4 16 4>;' >> ${DOMU1_PFDT_PATH}
         echo '            xen,reg = <0x0 0xe000000 0x0 0x1000 0x0 0xe000000>;' >> ${DOMU1_PFDT_PATH}
+        echo '            xen,path = "/soc/fakedev-irq@e000000";' >> ${DOMU1_PFDT_PATH}
         echo '            xen,force-assign-without-iommu;' >> ${DOMU1_PFDT_PATH}
         echo '        };' >> ${DOMU1_PFDT_PATH}
         echo '    };' >> ${DOMU1_PFDT_PATH}
@@ -756,7 +760,7 @@ case "${TEST_CASE}" in
         echo '    #address-cells = <2>;' >> ${DOMU1_PFDT_PATH}
         echo '    #size-cells = <2>;' >> ${DOMU1_PFDT_PATH}
         echo '' >> ${DOMU1_PFDT_PATH}
-        echo '    gic: gic {' >> ${DOMU1_PFDT_PATH}
+        echo '    intc: intc {' >> ${DOMU1_PFDT_PATH}
         echo '        /* add adress and size cells to make DTC happy */' >> ${DOMU1_PFDT_PATH}
         echo '        #interrupt-cells = <2>;' >> ${DOMU1_PFDT_PATH}
         echo '        #address-cells = <2>;' >> ${DOMU1_PFDT_PATH}
@@ -773,9 +777,10 @@ case "${TEST_CASE}" in
         echo '        fakedev-irq@e000000 {' >> ${DOMU1_PFDT_PATH}
         echo '            compatible = "mchp,fakedev-irq";' >> ${DOMU1_PFDT_PATH}
         echo '            reg = <0x0 0xe000000 0x0 0x1000>;' >> ${DOMU1_PFDT_PATH}
-        echo '            interrupt-parent = <&gic>;' >> ${DOMU1_PFDT_PATH}
+        echo '            interrupt-parent = <&intc>;' >> ${DOMU1_PFDT_PATH}
         echo '            interrupts = <15 4 16 4>;' >> ${DOMU1_PFDT_PATH}
         echo '            xen,reg = <0x0 0xe000000 0x0 0x1000 0x0 0xe000000>;' >> ${DOMU1_PFDT_PATH}
+        echo '            xen,path = "/soc/fakedev-irq@e000000";' >> ${DOMU1_PFDT_PATH}
         echo '            xen,force-assign-without-iommu;' >> ${DOMU1_PFDT_PATH}
         echo '        };' >> ${DOMU1_PFDT_PATH}
         echo '    };' >> ${DOMU1_PFDT_PATH}
@@ -787,7 +792,7 @@ case "${TEST_CASE}" in
         echo '    #address-cells = <2>;' >> ${DOMU2_PFDT_PATH}
         echo '    #size-cells = <2>;' >> ${DOMU2_PFDT_PATH}
         echo '' >> ${DOMU2_PFDT_PATH}
-        echo '    gic: gic {' >> ${DOMU2_PFDT_PATH}
+        echo '    intc: intc {' >> ${DOMU2_PFDT_PATH}
         echo '        /* add adress and size cells to make DTC happy */' >> ${DOMU2_PFDT_PATH}
         echo '        #interrupt-cells = <2>;' >> ${DOMU2_PFDT_PATH}
         echo '        #address-cells = <2>;' >> ${DOMU2_PFDT_PATH}
@@ -804,9 +809,10 @@ case "${TEST_CASE}" in
         echo '    fakedev-irq@e001000  {' >> ${DOMU2_PFDT_PATH}
         echo '            compatible = "mchp,fakedev-irq";' >> ${DOMU2_PFDT_PATH}
         echo '            reg = <0x0 0xe001000 0x0 0x1000>;' >> ${DOMU2_PFDT_PATH}
-        echo '            interrupt-parent = <&gic>;' >> ${DOMU2_PFDT_PATH}
+        echo '            interrupt-parent = <&intc>;' >> ${DOMU2_PFDT_PATH}
         echo '            interrupts = <17 4 18 4>;' >> ${DOMU2_PFDT_PATH}
         echo '            xen,reg = <0x0 0xe001000 0x0 0x1000 0x0 0xe001000>;' >> ${DOMU2_PFDT_PATH}
+        echo '            xen,path = "/soc/fakedev-irq@e001000";' >> ${DOMU1_PFDT_PATH}
         echo '            xen,force-assign-without-iommu;' >> ${DOMU2_PFDT_PATH}
         echo '        };' >> ${DOMU2_PFDT_PATH}
         echo '    };' >> ${DOMU2_PFDT_PATH}
