@@ -14,6 +14,7 @@ struct dt_device_node;
 
 enum intc_variant {
     INTC_APLIC,
+    INTC_PLIC,
 };
 
 struct cpu_user_regs;

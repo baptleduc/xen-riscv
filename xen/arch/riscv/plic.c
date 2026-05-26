@@ -1,0 +1,301 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+
+#include <xen/bug.h>
+#include <xen/cpu.h>
+#include <xen/device_tree.h>
+#include <xen/errno.h>
+#include <xen/init.h>
+#include <xen/irq.h>
+#include <xen/mm.h>
+#include <xen/notifier.h>
+#include <xen/percpu.h>
+#include <xen/spinlock.h>
+#include <xen/vmap.h>
+#include <xen/xvmalloc.h>
+
+#include <asm/intc.h>
+#include <asm/io.h>
+#include <asm/plic.h>
+#include <asm/riscv_encoding.h>
+
+struct plic_context {
+    void __iomem *reg_base;
+    spinlock_t reg_enable_lock;
+    void __iomem *reg_enable_base;
+};
+
+struct plic_hw {
+    cpumask_t lmask;
+    void __iomem *reg_priority_base;
+};
+
+static struct plic_hw plic_priv;
+
+static struct plic_context *plic_cpu_context[NR_CPUS];
+
+static struct intc_info __ro_after_init plic_info = {
+    .hw_variant = INTC_PLIC,
+};
+
+static void cf_check plic_context_disable_irq(struct plic_context *cntx,
+                                              unsigned int hwirq)
+{
+    void __iomem *reg;
+    uint32_t mask;
+    unsigned long flags;
+
+    reg = cntx->reg_enable_base + (PLIC_IRQ_WORD(hwirq) << PLIC_WORD_SHIFT);
+    mask = ~PLIC_IRQ_MASK(hwirq);
+
+    spin_lock_irqsave(&cntx->reg_enable_lock, flags);
+    writel(readl(reg) & mask, reg);
+    spin_unlock_irqrestore(&cntx->reg_enable_lock, flags);
+}
+
+static inline void plic_context_init(struct plic_context *cntx)
+{
+    /*
+     * Set priority threshold to 0 so any enabled IRQ (priority >= 1) can
+     * interrupt this context.
+     */
+    writel(0, cntx->reg_base + CONTEXT_THRESHOLD);
+}
+
+static int plic_cpu_init(unsigned int cpu)
+{
+    struct plic_context *cntx = plic_cpu_context[cpu];
+
+    if ( !cntx )
+    {
+        printk(XENLOG_ERR "PLIC: no S-mode context for CPU%u\n", cpu);
+
+        return -EINVAL;
+    }
+
+    plic_context_init(cntx);
+
+    return 0;
+}
+
+static int cf_check cpu_callback(struct notifier_block *nfb, unsigned long action,
+                        void *hcpu)
+{
+    unsigned int cpu = (unsigned long)hcpu;
+    int rc = 0;
+
+    switch ( action )
+    {
+    case CPU_UP_PREPARE:
+        if ( (rc = plic_cpu_init(cpu)) )
+            printk(XENLOG_ERR "PLIC: failed to init CPU%u context\n", cpu);
+
+        break;
+
+    case CPU_STARTING:
+        /*
+         * OpenSBI's secondary-hart init (SBI HSM start) sets the S-mode
+         * PLIC threshold to MAX after CPU_UP_PREPARE runs. Reset it here,
+         * which enable irqs after OpenSBI hands off to Xen on this CPU.
+         */
+        plic_context_init(plic_cpu_context[cpu]);
+
+        /* CSR write must execute on the target CPU itself. */
+        csr_set(CSR_SIE, BIT(IRQ_S_EXT, UL));
+
+        break;
+
+    default:
+        printk("%s: unhandled action(%lu)\n", __func__, action);
+        break;
+    }
+
+    return notifier_from_errno(rc);
+}
+
+static struct notifier_block cpu_nfb = {
+    .notifier_call = cpu_callback,
+};
+
+static int __init cf_check plic_init(void)
+{
+    const struct dt_device_node *node = plic_info.node;
+    unsigned int cpu, nr_plic_irqs, nr_contexts;
+    unsigned int hwirq;
+    int i, rc;
+    paddr_t reg_phys;
+    unsigned long reg_size;
+    void __iomem *reg_base;
+    struct plic_context *contexts, *cntx;
+    unsigned long hart_id;
+
+    rc = dt_property_read_u32(node, "riscv,ndev", &nr_plic_irqs);
+    if ( !rc )
+    {
+        printk(XENLOG_ERR "%s: riscv,ndev property not available\n",
+               node->full_name);
+        return -EINVAL;
+    }
+
+    plic_info.num_irqs = nr_plic_irqs;
+
+    dprintk(XENLOG_DEBUG, "PLIC: %u interrupt sources\n", nr_plic_irqs);
+
+    nr_contexts = dt_number_of_irq(node);
+
+    contexts = xvmalloc_array(struct plic_context, nr_contexts);
+    if ( !contexts )
+    {
+        printk(XENLOG_ERR "%s: failed to allocate contexts\n", node->name);
+        return -ENOMEM;
+    }
+
+    /*
+     * Map only what we need: priority array + enable bitmap +
+     * per-context threshold/claim registers.  The DT reg size covers the
+     * full PLIC address space which is larger.
+     */
+    rc = dt_device_get_address(node, 0, &reg_phys, NULL);
+    if ( rc )
+    {
+        printk(XENLOG_ERR "%s: failed to get register base address\n",
+               node->full_name);
+        xvfree(contexts);
+        return rc;
+    }
+
+    reg_size = CONTEXT_BASE + nr_contexts * CONTEXT_SIZE;
+
+    dprintk(XENLOG_DEBUG, "PLIC reg_phys=%#lx reg_size=%#lx\n",
+            reg_phys, reg_size);
+
+    reg_base = ioremap(reg_phys, reg_size);
+    if ( !reg_base )
+    {
+        xvfree(contexts);
+        return -ENOMEM;
+    }
+
+    /* reg_base is permanently mapped; there is no teardown path for the PLIC. */
+    plic_priv.reg_priority_base = reg_base + PRIORITY_BASE;
+
+    for ( i = 0; i < nr_contexts; i++ )
+    {
+        struct dt_phandle_args args;
+
+        cntx = &contexts[i];
+        spin_lock_init(&cntx->reg_enable_lock);
+        cntx->reg_base = reg_base + CONTEXT_BASE +
+                         CONTEXT_SIZE * i;
+        cntx->reg_enable_base = reg_base + ENABLE_BASE +
+                                CONTEXT_ENABLE_BASE * i;
+
+        rc = dt_parse_phandle_with_args(node, "interrupts-extended",
+                                        "#interrupt-cells", i, &args);
+        if ( rc || !args.np || !args.np->parent || !args.args_count )
+        {
+            dprintk(XENLOG_ERR, "%s: failed to parse irq for context %d\n",
+                    node->name, i);
+            continue;
+        }
+
+        /* Skip machine-mode contexts; only wire up supervisor-mode ones. */
+        if ( args.args[0] != IRQ_S_EXT )
+            continue;
+
+        rc = dt_processor_hartid(args.np->parent, &hart_id);
+        if ( rc )
+        {
+            dprintk(XENLOG_ERR, "%s: failed to get hart id for context %d\n",
+                    node->name, i);
+            continue;
+        }
+        cpu = hartid_to_cpuid(hart_id);
+        if ( cpu >= NR_CPUS )
+        {
+            dprintk(XENLOG_ERR, "%s: hart %lu has no CPU for context %d\n",
+                    node->name, hart_id, i);
+            continue;
+        }
+
+        dprintk(XENLOG_DEBUG, "%s: context %d hart %lu -> CPU %u\n",
+                node->name, i, hart_id, cpu);
+
+        plic_cpu_context[cpu] = cntx;
+        cpumask_set_cpu(cpu, &plic_priv.lmask);
+
+        for ( hwirq = 1; hwirq <= nr_plic_irqs; hwirq++ )
+            plic_context_disable_irq(cntx, hwirq);
+    }
+
+    if ( cpumask_empty(&plic_priv.lmask) )
+    {
+        printk(XENLOG_ERR "%s: no S-mode contexts found\n", node->full_name);
+        iounmap(reg_base);
+        xvfree(contexts);
+        return -ENODEV;
+    }
+
+    rc = plic_cpu_init(smp_processor_id());
+    if ( rc )
+    {
+        iounmap(reg_base);
+        xvfree(contexts);
+        return rc;
+    }
+
+    register_cpu_notifier(&cpu_nfb);
+
+    /* Enable supervisor external interrupt */
+    csr_set(CSR_SIE, BIT(IRQ_S_EXT, UL));
+
+    return 0;
+}
+
+static int __init cf_check plic_irq_xlate(const uint32_t *intspec,
+                                          unsigned int intsize,
+                                          unsigned int *out_hwirq,
+                                          unsigned int *out_type)
+{
+    if ( intsize < 1 )
+        return -EINVAL;
+
+    *out_hwirq = intspec[0];
+    if ( out_type )
+        *out_type = IRQ_TYPE_LEVEL_HIGH;
+
+    return 0;
+}
+
+static const struct intc_hw_init_ops __initconst plic_init_ops = {
+    .init             = plic_init,
+};
+
+static int __init cf_check plic_preinit(struct dt_device_node *node,
+                                        const void *dat)
+{
+    if ( plic_info.node )
+    {
+        printk(XENLOG_ERR "Xen does not support more than one PLIC\n");
+
+        return -ENODEV;
+    }
+
+    plic_info.node = node;
+    dt_irq_xlate = plic_irq_xlate;
+
+    register_intc_ops(&plic_init_ops);
+
+    return 0;
+}
+
+static const struct dt_device_match __initconstrel plic_dt_match[] =
+{
+    DT_MATCH_COMPATIBLE("riscv,plic0"),
+    DT_MATCH_COMPATIBLE("sifive,plic-1.0.0"),
+    { /* sentinel */ },
+};
+
+DT_DEVICE_START(plic, "PLIC", DEVICE_INTERRUPT_CONTROLLER)
+    .dt_match = plic_dt_match,
+    .init = plic_preinit,
+DT_DEVICE_END
