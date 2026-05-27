@@ -1,13 +1,46 @@
 #!/bin/sh
+# Test that the RISC-V AIA works correctly
+# by triggering fakedev-irq and verifying both lines fired exactly once.
+
 echo "Hello RISC-V World"
+
 mountpoint -q /proc || mount -t proc proc /proc
 mountpoint -q /sys  || mount -t sysfs sysfs /sys
-echo 0 > /sys/devices/platform/passthrough/e000000.fakedev-irq/trigg
-echo 1 > /sys/devices/platform/passthrough/e000000.fakedev-irq/trigg
+
+FAKEDEV=$(echo /sys/devices/platform/passthrough/*.fakedev-irq)
+echo 0 > "$FAKEDEV/trigg"
+echo 1 > "$FAKEDEV/trigg"
+
 cat /proc/interrupts
-if [ "$(cat /proc/interrupts | grep 'fakedev-irq' | awk '{ if ($2 == 1) print }' | wc -l)" -eq 2 ]; then
+
+# Retrieve the IRQ number assigned to fakedev-irq by the kernel.
+irq=$(grep -m1 'fakedev-irq' /proc/interrupts | tr -d ' ' | cut -d: -f1)
+
+# smp_affinity_list gives the CPUs allowed to handle this IRQ (e.g. "0-3" or "0,2").
+# We use it to restrict which /proc/interrupts columns to sum, so the check is
+# correct regardless of whether the IRQ is pinned to a subset of CPUs or not.
+affinity=$(cat /proc/irq/"$irq"/smp_affinity_list)
+
+# fakedev-irq exposes two interrupt lines, each appearing as a separate row in
+# /proc/interrupts. For each row, sum only the per-CPU columns allowed by the
+# affinity mask. Count rows where that sum equals 1 (triggered exactly once).
+# A result of 2 means both interrupt lines fired exactly once -> AIA works.
+count=$(grep 'fakedev-irq' /proc/interrupts | awk -v aff="$affinity" '
+BEGIN {
+    n = split(aff, parts, ",")
+    for (i = 1; i <= n; i++) {
+        if (split(parts[i], r, "-") == 2)
+            for (j = r[1]; j <= r[2]; j++) col[j + 2] = 1
+        else
+            col[parts[i] + 2] = 1
+    }
+}
+{ s = 0; for (c in col) s += $c; if (s == 1) cnt++ }
+END { print cnt + 0 }
+')
+
+if [ "$count" -eq 2 ]; then
     echo "AIA IS OK"
 else
     echo "NOT OK"
 fi
-
