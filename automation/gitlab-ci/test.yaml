@@ -84,7 +84,8 @@
     LOGFILE: qemu-smoke-riscv64.log
   artifacts:
     paths:
-      - smoke.serial
+      - '*.serial'
+      - '*.dts'
       - '*.log'
     when: always
   tags:
@@ -735,6 +736,14 @@ qemu-smoke-riscv64-gcc-dom0less-4smp-2domu-2vcpu-aplic-msic:
   extends: .qemu-riscv64
   script:
     - ./automation/scripts/qemu-smoke-riscv64.sh qemu900-dom0less-4smp-2domu-2vcpu-aplic-msic-test 2>&1 | tee ${LOGFILE}
+  needs:
+    - debian-13-riscv64-gcc-debug
+    - *riscv64-aia-test-needs
+
+qemu-smoke-riscv64-gcc-dom0less-1smp-2domu-2vcpu-aplic-msic:
+  extends: .qemu-riscv64
+  script:
+    - ./automation/scripts/qemu-smoke-riscv64.sh qemu900-dom0less-1smp-2domu-2vcpu-aplic-msic-test 2>&1 | tee ${LOGFILE}
   needs:
     - debian-13-riscv64-gcc-debug
     - *riscv64-aia-test-needs
