@@ -72,6 +72,8 @@ static bool vsbi_get_vcpu_mask(struct cpu_user_regs *regs,
     return true;
 }
 
+static void cf_check hfence_ack(void *info) {}
+
 static int vsbi_legacy_ecall_handler(unsigned long eid, unsigned long fid,
                                      struct cpu_user_regs *regs)
 {
@@ -115,6 +117,58 @@ static int vsbi_legacy_ecall_handler(unsigned long eid, unsigned long fid,
                     break;
             }
         }
+        break;
+    }
+
+    case SBI_EXT_0_1_REMOTE_FENCE_I:
+    case SBI_EXT_0_1_REMOTE_SFENCE_VMA:
+    case SBI_EXT_0_1_REMOTE_SFENCE_VMA_ASID:
+    {
+        struct domain *d = current->domain;
+        unsigned long vcpu_mask;
+        cpumask_t pcpu_mask = { };
+
+        if ( !vsbi_get_vcpu_mask(regs, d->max_vcpus, &vcpu_mask) )
+            break;
+
+        for_each_set_bit ( i, vcpu_mask )
+        {
+            struct vcpu *rvcpu = domain_vcpu(d, i);
+            struct riscv_hfence_entry entry = {
+                .addr = regs->a1,
+                .size = regs->a2,
+            };
+
+            if ( !rvcpu )
+                continue;
+
+            switch ( eid )
+            {
+            case SBI_EXT_0_1_REMOTE_FENCE_I:
+                entry.type = RISCV_HFENCE_FENCE_I;
+                break;
+            case SBI_EXT_0_1_REMOTE_SFENCE_VMA:
+                entry.type = RISCV_HFENCE_VVMA;
+                break;
+            case SBI_EXT_0_1_REMOTE_SFENCE_VMA_ASID:
+                entry.type = RISCV_HFENCE_VVMA_ASID;
+                entry.asid = regs->a3;
+                break;
+            }
+
+            vcpu_hfence_enqueue(rvcpu, &entry);
+
+            if ( rvcpu != current && rvcpu->is_running )
+                cpumask_set_cpu(rvcpu->processor, &pcpu_mask);
+        }
+
+        if ( !cpumask_empty(&pcpu_mask) )
+        {
+            local_irq_enable();
+            on_selected_cpus(&pcpu_mask, hfence_ack, NULL, 1);
+            local_irq_disable();
+        }
+
         break;
     }
 
