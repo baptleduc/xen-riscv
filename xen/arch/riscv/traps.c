@@ -192,6 +192,8 @@ static void check_for_pcpu_work(void)
 
     vcpu_flush_interrupts(curr);
 
+    vcpu_flush_fence_ops(curr);
+
     p2m_handle_vmenter();
 }
 
