@@ -16,7 +16,7 @@ static inline int vcpu_event_delivery_is_enabled(struct vcpu *v)
 
 static inline int local_events_need_delivery(void)
 {
-    return vcpu_aia_has_interrupts(current, -1UL);
+    return vcpu_has_interrupts(current, -1UL);
 }
 
 static inline void local_event_delivery_enable(void)

@@ -603,6 +603,17 @@ bool vcpu_has_interrupts(const struct vcpu *v, uint64_t mask)
 {
     unsigned long ie;
 
+    /*
+     * This handles the asymmetric layout of RISC-V interrupt registers where
+     * local interrupt bits occupy different bit positions in vsie/vsip versus
+     * hvip.
+     * The shift is a register-layout translation: converting interrupt enable
+     * bits from guest-visible (vsip) positions into hypervisor-injection (hvip)
+     * positions, so the pending-interrupt bitmap can be checked with a single
+     * bitwise AND regardless of which view the bit came from. This produces a
+     * mask in hvip-space, which can then be compared against irqs_pending[0]
+     * which tracks pending interrupts in the hypervisor's view of the world.
+     */
     ie = ((v->arch.vsie & VSIP_VALID_MASK) << VSIP_TO_HVIP_SHIFT) &
          (unsigned long)mask;
     ie |= v->arch.vsie & ~IRQ_LOCAL_MASK & (unsigned long)mask;
