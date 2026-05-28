@@ -17,10 +17,13 @@
 #include <asm/cpufeature.h>
 #include <asm/csr.h>
 #include <asm/current.h>
+#include <asm/flushtlb.h>
 #include <asm/gpr-num.h>
 #include <asm/imsic.h>
+#include <asm/insn-defs.h>
 #include <asm/intc.h>
 #include <asm/mmio.h>
+#include <asm/page.h>
 #include <asm/processor.h>
 #include <asm/riscv_encoding.h>
 #include <asm/vtimer.h>
@@ -313,6 +316,8 @@ int arch_vcpu_create(struct vcpu *v)
 
     v->arch.last_cpu = CPU_NONE;
 
+    spin_lock_init(&v->arch.hfence.lock);
+
     vcpu_csr_init(v);
 
     if ( (rc = vcpu_vtimer_init(v)) )
@@ -427,6 +432,82 @@ void vcpu_flush_interrupts(struct vcpu *curr)
     vcpu_aia_flush_interrupts(curr);
 
     vcpu_aia_update_hvip(curr);
+}
+
+void vcpu_hfence_enqueue(struct vcpu *v, const struct riscv_hfence_entry *entry)
+{
+    struct riscv_hfence_queue *q = &v->arch.hfence;
+    unsigned int next_tail;
+
+    spin_lock(&q->lock);
+
+    next_tail = q->tail + 1;
+    if ( next_tail == RISCV_VCPU_MAX_HFENCE )
+        next_tail = 0;
+
+    if ( next_tail != q->head )
+    {
+        q->entries[q->tail] = *entry;
+        q->tail = next_tail;
+    }
+    else
+        q->full_flush = true;
+
+    spin_unlock(&q->lock);
+}
+
+void vcpu_flush_fence_ops(struct vcpu *v)
+{
+    struct riscv_hfence_queue *q = &v->arch.hfence;
+    bool full_flush;
+
+    spin_lock(&q->lock);
+    full_flush = q->full_flush;
+    q->full_flush = false;
+    if ( full_flush )
+        /* Reset in O(1): no loop needed to clear entries */
+        q->head = q->tail;
+    spin_unlock(&q->lock);
+
+    if ( full_flush )
+    {
+        invalidate_icache();
+        flush_tlb_guest_local();
+        return;
+    }
+
+    spin_lock(&q->lock);
+
+    while ( q->head != q->tail )
+    {
+        struct riscv_hfence_entry e = q->entries[q->head];
+
+        q->head++;
+        if ( q->head == RISCV_VCPU_MAX_HFENCE )
+            q->head = 0;
+
+        spin_unlock(&q->lock);
+
+        switch ( e.type )
+        {
+        case RISCV_HFENCE_FENCE_I:
+            invalidate_icache();
+            break;
+        case RISCV_HFENCE_VVMA:
+            flush_tlb_guest_local();
+            break;
+        case RISCV_HFENCE_VVMA_ASID:
+            HFENCE_VVMA(0, e.asid);
+            break;
+        default:
+            ASSERT_UNREACHABLE();
+            break;
+        }
+
+        spin_lock(&q->lock);
+    }
+
+    spin_unlock(&q->lock);
 }
 
 void vcpu_kick(struct vcpu *v)
@@ -582,6 +663,20 @@ static void ctxt_switch_from(struct vcpu *p)
      */
     if ( is_idle_vcpu(p) )
         return;
+
+    /*
+     * Drain the hfence queue while HGATP still holds p's VMID.  Needed for
+     * the migration case: if this vCPU moves to a different pCPU,
+     * vcpu_flush_fence_ops() will drain the queue there under a fresh VMID
+     * (no stale TLBs on the new pCPU), but the OLD pCPU's VS-stage TLBs
+     * (tagged with the old VMID) would never get flushed.  Draining here
+     * ensures they are clean before the VMID is potentially reassigned.
+     * If the queue is already empty the function returns immediately.
+     *
+     * Must precede p2m_ctxt_switch_from(): that zeros VSATP but leaves HGATP
+     * intact, so HFENCE_VVMA still uses the correct VMID.
+     */
+    vcpu_flush_fence_ops(p);
 
     p2m_ctxt_switch_from(p);
 

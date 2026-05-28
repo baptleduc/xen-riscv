@@ -77,6 +77,40 @@ static bool vsbi_get_vcpu_mask(struct cpu_user_regs *regs,
     return true;
 }
 
+static void cf_check hfence_ack(void *info) {}
+
+static void vsbi_remote_hfence(struct cpu_user_regs *regs,
+                               unsigned long max_vcpus,
+                               struct riscv_hfence_entry *entry)
+{
+    struct domain *d = current->domain;
+    unsigned long vcpu_mask;
+    cpumask_t pcpu_mask = { };
+
+    if ( !vsbi_get_vcpu_mask(regs, max_vcpus, &vcpu_mask) )
+        return;
+
+    for_each_set_bit ( i, vcpu_mask )
+    {
+        struct vcpu *rvcpu = domain_vcpu(d, i);
+
+        if ( !rvcpu )
+            continue;
+
+        vcpu_hfence_enqueue(rvcpu, entry);
+
+        if ( rvcpu != current && rvcpu->is_running )
+            cpumask_set_cpu(rvcpu->processor, &pcpu_mask);
+    }
+
+    if ( !cpumask_empty(&pcpu_mask) )
+    {
+        local_irq_enable();
+        on_selected_cpus(&pcpu_mask, hfence_ack, NULL, 1);
+        local_irq_disable();
+    }
+}
+
 static int vsbi_legacy_ecall_handler(unsigned long eid, unsigned long fid,
                                      struct cpu_user_regs *regs)
 {
@@ -120,6 +154,43 @@ static int vsbi_legacy_ecall_handler(unsigned long eid, unsigned long fid,
                     break;
             }
         }
+        break;
+    }
+
+    case SBI_EXT_0_1_REMOTE_FENCE_I:
+    {
+        struct riscv_hfence_entry entry = {
+            .type = RISCV_HFENCE_FENCE_I,
+            .addr = regs->a1,
+            .size = regs->a2,
+        };
+
+        vsbi_remote_hfence(regs, current->domain->max_vcpus, &entry);
+        break;
+    }
+
+    case SBI_EXT_0_1_REMOTE_SFENCE_VMA:
+    {
+        struct riscv_hfence_entry entry = {
+            .type = RISCV_HFENCE_VVMA,
+            .addr = regs->a1,
+            .size = regs->a2,
+        };
+
+        vsbi_remote_hfence(regs, current->domain->max_vcpus, &entry);
+        break;
+    }
+
+    case SBI_EXT_0_1_REMOTE_SFENCE_VMA_ASID:
+    {
+        struct riscv_hfence_entry entry = {
+            .type = RISCV_HFENCE_VVMA_ASID,
+            .addr = regs->a1,
+            .size = regs->a2,
+            .asid = regs->a3,
+        };
+
+        vsbi_remote_hfence(regs, current->domain->max_vcpus, &entry);
         break;
     }
 

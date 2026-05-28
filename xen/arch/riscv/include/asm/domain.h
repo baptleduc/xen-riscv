@@ -26,6 +26,36 @@ struct hvm_domain
 struct arch_vcpu_io {
 };
 
+/* Fence operation types for the deferred hfence queue */
+enum riscv_hfence_type {
+    RISCV_HFENCE_FENCE_I,
+    RISCV_HFENCE_VVMA,
+    RISCV_HFENCE_VVMA_ASID,
+};
+
+struct riscv_hfence_entry {
+    enum riscv_hfence_type type;
+    unsigned long          addr;
+    size_t                 size;
+    unsigned long          asid;
+};
+
+#define RISCV_VCPU_MAX_HFENCE 64
+
+struct riscv_hfence_queue {
+    spinlock_t                lock;
+    struct riscv_hfence_entry entries[RISCV_VCPU_MAX_HFENCE];
+    unsigned int              head;
+    unsigned int              tail;
+    /*
+     * Set when entries[] is full and a request could not be queued.
+     * Causes vcpu_flush_fence_ops() to perform a full conservative flush
+     * (invalidate_icache() + flush_tlb_guest_local()) when the queue is
+     * processed.
+     */
+    bool                      full_flush;
+};
+
 struct arch_vcpu {
     struct vcpu_vmid vmid;
 
@@ -96,6 +126,9 @@ struct arch_vcpu {
 #define RISCV_VCPU_NR_IRQS MAX(BITS_PER_LONG, 64)
     DECLARE_BITMAP(irqs_pending, RISCV_VCPU_NR_IRQS);
     DECLARE_BITMAP(irqs_pending_mask, RISCV_VCPU_NR_IRQS);
+
+    /* Queue of deferred fence operations requested by remote vCPUs */
+    struct riscv_hfence_queue hfence;
 };
 
 struct paging_domain {
@@ -148,6 +181,10 @@ bool vcpu_has_interrupts(const struct vcpu *v, uint64_t mask);
 
 void vcpu_sync_interrupts(struct vcpu *curr);
 void vcpu_flush_interrupts(struct vcpu *curr);
+void vcpu_flush_fence_ops(struct vcpu *v);
+
+void vcpu_hfence_enqueue(struct vcpu *v,
+                         const struct riscv_hfence_entry *entry);
 
 bool hstatus_vsxl_settable(unsigned int vsxl);
 unsigned int domain_vsxl(const struct domain *d);
