@@ -730,8 +730,9 @@ case "${TEST_CASE}" in
         DOMU1_RAMDISK_PATH=\"${DOMU1_RAMDISK_PATH}\"
         DOMU1_PFDT_PATH=\"${DOMU1_PFDT_PATH}\"
         DOMU1_PFDT_ADDR=\"${DOMU1_PFDT_ADDR}\"
+        DOMU1_MMU_TYPE=\"sv48\"
         DOMU1_CPUS_NUM=2
-        DOMU1_BOOTARGS=\"console=hvc0\"" > ${CONFIG_FILE}
+        DOMU1_BOOTARGS=\"rw root=/dev/ram console=hvc0\"" > ${CONFIG_FILE}
         ;;
     "qemu900-dom0less-4smp-2domu-2vcpu-aplic-msic-test")
         PLATFORM_PCPU_NUM=4
