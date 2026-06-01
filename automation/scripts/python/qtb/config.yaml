@@ -15,7 +15,7 @@ tests:
     domus:
       - kernel:   { addr: 0x808ef000, path: ./binaries/Image.gz }
         initrd:   { addr: 0x90400000, path: ./binaries/initrd.img }
-        fdt:      { addr: 0x9A000000, path: ./binaries/pfdt-domu1.dtb }
+        fdt:      { addr: 0x9A000000, path: ./binaries/domu1.dts }
         vcpu:     1
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
@@ -29,7 +29,7 @@ tests:
     domus:
       - kernel:   { addr: 0x808ef000, path: ./binaries/Image.gz }
         initrd:   { addr: 0x90400000, path: ./binaries/initrd.img }
-        fdt:      { addr: 0x9A000000, path: ./binaries/pfdt-domu1.dtb }
+        fdt:      { addr: 0x9A000000, path: ./binaries/domu1.dts }
         vcpu:     2
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
@@ -43,13 +43,13 @@ tests:
     domus:
       - kernel:   { addr: 0x808ef000, path: ./binaries/Image.gz }
         initrd:   { addr: 0x90400000, path: ./binaries/initrd.img }
-        fdt:      { addr: 0x9A000000, path: ./binaries/pfdt-domu1.dtb }
+        fdt:      { addr: 0x9A000000, path: ./binaries/domu1.dts }
         vcpu:     2
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
       - kernel:   { addr: 0xa0000000, path: ./binaries/Image.gz }
         initrd:   { addr: 0xb0000000, path: ./binaries/initrd.img }
-        fdt:      { addr: 0xC0000000, path: ./binaries/pfdt-domu2.dtb }
+        fdt:      { addr: 0xC0000000, path: ./binaries/domu2.dts }
         vcpu:     2
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
@@ -62,13 +62,13 @@ tests:
     domus:
       - kernel:   { addr: 0x808ef000, path: ./binaries/Image.gz }
         initrd:   { addr: 0x90400000, path: ./binaries/initrd.img }
-        fdt:      { addr: 0x9A000000, path: ./binaries/pfdt-domu1.dtb }
+        fdt:      { addr: 0x9A000000, path: ./binaries/domu1.dts }
         vcpu:     1
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
       - kernel:   { addr: 0xa0000000, path: ./binaries/Image.gz }
         initrd:   { addr: 0xb0000000, path: ./binaries/initrd.img }
-        fdt:      { addr: 0xC0000000, path: ./binaries/pfdt-domu2.dtb }
+        fdt:      { addr: 0xC0000000, path: ./binaries/domu2.dts }
         vcpu:     1
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"

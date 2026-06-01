@@ -22,29 +22,37 @@ class RiscvTestMachine(QtbMachine):
 
     @staticmethod
     def _to_domu_qemu_args(domu_conf: DomuConfig) -> Sequence[str]:
-        return [
+        args = [
             "-device",
             f"loader,file={domu_conf.kernel.path},addr=0x{domu_conf.kernel.addr:x}",
             "-device",
             f"loader,file={domu_conf.initrd.path},addr=0x{domu_conf.initrd.addr:x}",
+            "-device",
+            f"loader,file={domu_conf.fdt.dtb},addr=0x{domu_conf.fdt.addr:x}",
         ]
+        return args
 
     def _machine_args(self, memory: int, cpus: int) -> Sequence[str]:
-        tc = self._test_conf
+        tc = self.test_conf
         args = [
             "-M",
             "virt,aclint=off,aia=aplic-imsic,aia-guests=7",
             "-cpu",
             "rv64,svpbmt=on,smstateen=on,sstc=off",
-            f"-bios={tc.firmware}",
-            f"-smp={cpus}",
-            f"-m={memory}",
-            f"-kernel{tc.binaries.xen}"
-            f"-dtb{tc.dtb_path}"
             # QtbMachine strips the inherited "-accel qtest"; supply the
             # real (TCG) accelerator so the guest actually runs.
             "-accel",
             "tcg",
+            "-smp",
+            str(cpus),
+            "-m",
+            str(memory),
+            "-bios",
+            tc.binaries.firmware,
+            "-kernel",
+            tc.binaries.xen,
+            "-dtb",
+            tc.dtb_path,
         ]
         for domu in tc.domus:
             args += self._to_domu_qemu_args(domu)
