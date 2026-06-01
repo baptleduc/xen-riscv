@@ -306,3 +306,43 @@ void __init smp_prepare_cpus(void)
     if ( rc )
         panic("Unable to allocate CPU sibling/core maps\n");
 }
+
+static int cf_check cpu_smpboot_callback(struct notifier_block *nfb,
+                                         unsigned long action,
+                                         void *hcpu)
+{
+    unsigned int cpu = (unsigned long)hcpu;
+    unsigned int rc = 0;
+
+    switch ( action )
+    {
+    case CPU_UP_PREPARE:
+        rc = setup_cpu_sibling_map(cpu);
+        if ( rc )
+            printk(XENLOG_ERR
+                   "Unable to allocate CPU sibling/core map  for CPU%u\n",
+                   cpu);
+        break;
+
+    case CPU_DEAD:
+        printk("%s: CPU_DEAD case is unimplemented\n", __func__);
+        break;
+
+    default:
+        break;
+    }
+
+    return notifier_from_errno(rc);
+}
+
+static struct notifier_block cpu_smpboot_nfb = {
+    .notifier_call = cpu_smpboot_callback,
+};
+
+static int __init cpu_smpboot_notifier_init(void)
+{
+    register_cpu_notifier(&cpu_smpboot_nfb);
+
+    return 0;
+}
+presmp_initcall(cpu_smpboot_notifier_init);
