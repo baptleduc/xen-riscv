@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Device tree (FDT) handling: compile a .dts source into a .dtb.
 
-A single FDT type backs both the per-DomU partial device trees and the
-generated Xen host device tree: each is ultimately a .dts source (or a
-prebuilt .dtb) that dtc turns into a loadable .dtb. Higher layers build
-the source text; this module owns the compile step and the dtc wrapper
-and depends on nothing else in the package.
+A single compile path backs both the per-DomU partial device trees and
+the generated Xen host device tree: each is a .dts source (or a prebuilt
+.dtb) that dtc turns into a loadable .dtb. Higher layers build the source
+text; this module owns the compile step and the dtc wrapper and depends
+on nothing else in the package.
 """
 
 from __future__ import annotations
 
 import subprocess
-from dataclasses import dataclass, field
 from pathlib import Path
 
 DTB_OUT_DIR = "./binaries"
@@ -37,47 +36,29 @@ def compile_dts(src: Path, dtb: Path) -> None:
         ) from e
 
 
-@dataclass
-class FDT:
-    """A device tree file: a .dts source (or prebuilt .dtb) and its blob.
+def compile_to_dtb(source: str, out_dir: str = DTB_OUT_DIR) -> str:
+    """Compile a .dts source to a .dtb under out_dir; return the .dtb path.
 
-    On construction the source is compiled to a .dtb under DTB_OUT_DIR
-    (a prebuilt .dtb passes through unchanged); the loadable blob path
-    is `dtb`. An FDT carries no load address: where it is loaded (a
-    `-device loader` module vs `-dtb`) is the caller's concern.
+    A prebuilt .dtb passes through unchanged. The result carries no load
+    address: where it is loaded (a `-device loader` module vs `-dtb`) is
+    the caller's concern.
     """
+    src = Path(source)
+    if not src.exists():
+        raise FileNotFoundError(
+            f"Device tree {str(src)!r} not found "
+            "(expected a .dts source or prebuilt .dtb)"
+        )
+    if src.suffix == ".dtb":  # already compiled, nothing to do
+        return source
+    dtb = Path(out_dir) / (src.stem + ".dtb")
+    compile_dts(src, dtb)
+    return str(dtb)
 
-    source: str
-    dtb: str = field(init=False)
 
-    def __post_init__(self) -> None:
-        self.dtb = self._compile(self.source)
-
-    @classmethod
-    def from_file(cls, path: str) -> "FDT":
-        """Build from an existing .dts source or prebuilt .dtb on disk."""
-        return cls(source=path)
-
-    @classmethod
-    def from_text(cls, text: str, name: str, *,
-                  out_dir: str = DTB_OUT_DIR) -> "FDT":
-        """Build from generated .dts text, written to <out_dir>/<name>.dts."""
-        src = Path(out_dir) / f"{name}.dts"
-        src.parent.mkdir(parents=True, exist_ok=True)
-        src.write_text(text)
-        return cls(source=str(src))
-
-    @staticmethod
-    def _compile(source: str, out_dir: str = DTB_OUT_DIR) -> str:
-        """Compile source to a .dtb under out_dir; pass prebuilt .dtb through."""
-        dts = Path(source)
-        if not dts.exists():
-            raise FileNotFoundError(
-                f"Device tree {str(dts)!r} not found "
-                "(expected a .dts source or prebuilt .dtb)"
-            )
-        if dts.suffix == ".dtb":  # already compiled, nothing to do
-            return source
-        dtb = Path(out_dir) / (dts.stem + ".dtb")
-        compile_dts(dts, dtb)
-        return str(dtb)
+def write_dts(text: str, name: str, out_dir: str = DTB_OUT_DIR) -> str:
+    """Write generated .dts text to <out_dir>/<name>.dts; return its path."""
+    src = Path(out_dir) / f"{name}.dts"
+    src.parent.mkdir(parents=True, exist_ok=True)
+    src.write_text(text)
+    return str(src)
