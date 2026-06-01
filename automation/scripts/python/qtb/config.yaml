@@ -10,6 +10,7 @@ tests:
     pcpu:     1
     memory: 2048
     interrupt_controller: aplic-imsic
+    mmu_type: sv48
     xen_bootargs: "com1=poll sched=null"
     timeout: 120
     domus:
@@ -24,6 +25,7 @@ tests:
     pcpu:     4
     memory: 2048
     interrupt_controller: aplic-imsic
+    mmu_type: sv48
     xen_bootargs: "com1=poll sched=null"
     timeout: 120
     domus:
@@ -38,6 +40,7 @@ tests:
     pcpu:     4
     memory: 2048
     interrupt_controller: aplic-imsic
+    mmu_type: sv48
     xen_bootargs: "com1=poll sched=null"
     timeout: 120
     domus:
@@ -58,6 +61,7 @@ tests:
     pcpu:     1
     memory: 2048
     interrupt_controller: aplic-imsic
+    mmu_type: sv48
     xen_bootargs: "com1=poll sched=null"
     domus:
       - kernel:   { addr: 0x808ef000, path: ./binaries/Image.gz }

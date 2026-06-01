@@ -32,7 +32,7 @@ XEN_CONSOLE_INDEX = 0
 DOMU1_CONSOLE_INDEX = 1
 
 
-def run_test(tc: TestConfig, *, console_index: int = XEN_CONSOLE_INDEX) -> None:
+def run_test(tc: TestConfig, *, console_index: int = DOMU1_CONSOLE_INDEX) -> None:
     """Boot `tc` and raise unless the DomU prints the success marker."""
     vm = RiscvTestMachine.from_testconfig(tc)
     vm.set_console(console_index=console_index)

@@ -19,6 +19,7 @@ import yaml
 from blob import Blob
 
 MMU_TYPE_DEFAULT: str = "sv48"
+XEN_MMU_TYPE_DEFAULT: str = MMU_TYPE_DEFAULT
 INTERRUPT_CONTROLLER_DEFAULT: str = "aplic-imsic"
 XEN_BOOTARGS_DEFAULT: str = ""
 DOMU_BOOTARGS_DEFAULT: str = "rw root=/dev/ram"
@@ -62,6 +63,7 @@ class TestConfig:
     domus: List[DomuConfig]
     binaries: BinariesConfig
     interrupt_controller: str
+    mmu_type: str  # Xen (host) MMU type, injected into the host dts cpus.
     xen_bootargs: str
     mirror_console: bool
     timeout: int
@@ -109,6 +111,7 @@ class Config:
                 interrupt_controller=tc.get(
                     "interrupt_controller", INTERRUPT_CONTROLLER_DEFAULT
                 ),
+                mmu_type=tc.get("mmu_type", XEN_MMU_TYPE_DEFAULT),
                 xen_bootargs=tc.get("xen_bootargs", XEN_BOOTARGS_DEFAULT),
             )
 

@@ -27,6 +27,10 @@ DTS_DIR = Path(__file__).resolve().parent / "dts"
 # Marker in the base dts where the dom0less domains are injected.
 _DOMAINS_MARKER = "/* @DOMAINS@ */"
 
+# Token in the base dts cpu nodes' mmu-type, replaced by the Xen
+# (host) MMU type from the TestConfig.
+_MMU_TYPE_MARKER = "@MMU_TYPE@"
+
 # Per-domain RAM, in KiB pairs <hi lo>; matches the shell port's
 # fixed `memory = <0 0x40000>` (256 MiB).
 _DOMU_MEMORY = "<0x0 0x40000>"
@@ -78,8 +82,11 @@ def render_xen_dts(tc: TestConfig) -> str:
         )
 
     text = base.read_text()
-    if _DOMAINS_MARKER not in text:
-        raise RuntimeError(f"{base} is missing the {_DOMAINS_MARKER} marker")
+    for marker in (_DOMAINS_MARKER, _MMU_TYPE_MARKER):
+        if marker not in text:
+            raise RuntimeError(f"{base} is missing the {marker} marker")
+
+    text = text.replace(_MMU_TYPE_MARKER, tc.mmu_type)
 
     chosen = [f'xen,xen-bootargs = "{tc.xen_bootargs}";']
     chosen += [_domain_node(i + 1, d) for i, d in enumerate(tc.domus)]
