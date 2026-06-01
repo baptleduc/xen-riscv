@@ -16,7 +16,7 @@ import textwrap
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fdt import FDT
+from fdt import compile_to_dtb, write_dts
 
 if TYPE_CHECKING:
     from config import DomuConfig, TestConfig
@@ -86,6 +86,16 @@ def render_xen_dts(tc: TestConfig) -> str:
     return text.replace(_DOMAINS_MARKER, "\n".join(chosen))
 
 
-def build_xen_fdt(tc: TestConfig) -> FDT:
-    """Generate and compile the Xen host device tree; return it as an FDT."""
-    return FDT.from_text(render_xen_dts(tc), name=tc.name)
+def build_device_trees(tc: TestConfig) -> str:
+    """Compile every device tree for `tc`; return the Xen host .dtb path.
+
+    Compiles each DomU's partial tree in place (its `fdt.path` moves from
+    .dts source to the built .dtb), then renders and compiles the Xen
+    host tree from the now-known module sizes. Also stored on
+    `tc.host_fdt`.
+    """
+    for domu in tc.domus:
+        domu.fdt.path = compile_to_dtb(domu.fdt.path)
+    src = write_dts(render_xen_dts(tc), name=tc.name)
+    tc.host_fdt = compile_to_dtb(src)
+    return tc.host_fdt
