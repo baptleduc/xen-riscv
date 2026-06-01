@@ -33,6 +33,7 @@ def _testconfig(domus, *, ic="aplic-imsic", xen_bootargs="com1=poll"):
         interrupt_controller=ic,
         xen_bootargs=xen_bootargs,
         mirror_console=False,
+        timeout=120,
     )
 
 
@@ -109,16 +110,24 @@ def test_render_missing_marker_raises(make_file, tmp_path, monkeypatch):
         host_dtb.render_xen_dts(tc)
 
 
-# ---- build_xen_fdt ----
+# ---- build_device_trees ----
 
-def test_build_xen_fdt_compiles_rendered_source(make_file):
-    tc = _testconfig([_domu(make_file)])
-    rendered = host_dtb.render_xen_dts(tc)
+def test_build_device_trees_compiles_domus_and_host(make_file):
+    domu = _domu(make_file)  # fdt is a .dtb -> compile_to_dtb passes through
+    tc = _testconfig([domu])
+    host_src = str(domu.fdt.path)  # reuse a real file so write_dts's path exists
 
-    sentinel = object()
-    with mock.patch.object(host_dtb.FDT, "from_text",
-                           return_value=sentinel) as from_text:
-        result = host_dtb.build_xen_fdt(tc)
+    # Identity compile keeps the DomU .dtb path real so render_xen_dts can
+    # stat it; the host source is written for real then "compiled".
+    with mock.patch.object(host_dtb, "write_dts",
+                           return_value=host_src) as write_dts, \
+         mock.patch.object(host_dtb, "compile_to_dtb",
+                           side_effect=lambda src: src) as compile_to_dtb:
+        result = host_dtb.build_device_trees(tc)
 
-    assert result is sentinel
-    from_text.assert_called_once_with(rendered, name=tc.name)
+    # DomU tree compiled in place, then the rendered host tree.
+    assert compile_to_dtb.call_count == len(tc.domus) + 1
+    write_dts.assert_called_once()
+    assert write_dts.call_args.kwargs["name"] == tc.name
+    assert compile_to_dtb.call_args_list[-1].args == (host_src,)
+    assert result == tc.host_fdt == host_src

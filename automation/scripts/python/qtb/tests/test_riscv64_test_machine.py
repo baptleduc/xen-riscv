@@ -42,7 +42,8 @@ def test_to_domu_qemu_args_emits_three_loaders():
 def test_machine_args_wires_firmware_kernel_and_dtb():
     tc = types.SimpleNamespace(
         binaries=types.SimpleNamespace(firmware="/b/fw.bin", xen="/b/xen"),
-        host_fdt=types.SimpleNamespace(dtb="/b/host.dtb"),
+        host_fdt="/b/host.dtb",
+        interrupt_controller="aplic-imsic",
         domus=[_domu(), _domu(0xA0000000)],
     )
     # Bypass QtbMachine.__init__; _machine_args only reads self.test_conf.
@@ -61,19 +62,24 @@ def test_machine_args_wires_firmware_kernel_and_dtb():
     assert "loader,file=/b/Image.gz,addr=0xa0000000" in args
 
 
-def test_from_testconfig_builds_host_fdt_and_instance(monkeypatch):
+def test_from_testconfig_builds_device_trees_and_instance(monkeypatch):
     built = []
-    fake_fdt = types.SimpleNamespace(dtb="/b/host.dtb")
-    monkeypatch.setattr(rtm, "build_xen_fdt",
-                        lambda tc: built.append(tc) or fake_fdt)
+
+    def fake_build(tc):
+        built.append(tc)
+        tc.host_fdt = "/b/host.dtb"
+        return tc.host_fdt
+
+    monkeypatch.setattr(rtm, "build_device_trees", fake_build)
 
     captured = {}
 
+    # Replace QtbMachine.__init__ (the super) so no real QEMU machine is
+    # created; RiscvTestMachine.__init__ still runs and sets test_conf.
     def fake_init(self, *, memory, cpus, mirror_console, timeout):
         captured.update(memory=memory, cpus=cpus,
                         mirror_console=mirror_console, timeout=timeout)
 
-    # Replace QtbMachine.__init__ so no real QEMU machine is created.
     monkeypatch.setattr(rtm.QtbMachine, "__init__", fake_init)
 
     tc = types.SimpleNamespace(
@@ -83,7 +89,8 @@ def test_from_testconfig_builds_host_fdt_and_instance(monkeypatch):
     vm = rtm.RiscvTestMachine.from_testconfig(tc)
 
     assert isinstance(vm, rtm.RiscvTestMachine)
-    assert tc.host_fdt is fake_fdt        # built up front
+    assert vm.test_conf is tc             # set on the instance
+    assert tc.host_fdt == "/b/host.dtb"   # built up front
     assert built == [tc]
     assert captured == dict(memory=2048, cpus=4,
                             mirror_console=False, timeout=120)

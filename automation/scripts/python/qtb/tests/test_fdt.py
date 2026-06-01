@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Tests for fdt.compile_dts and fdt.FDT."""
+"""Tests for fdt.compile_dts, fdt.compile_to_dtb and fdt.write_dts."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from unittest import mock
 import pytest
 
 import fdt
-from fdt import FDT, compile_dts
+from fdt import compile_dts, compile_to_dtb, write_dts
 
 _HAS_DTC = shutil.which("dtc") is not None
 _MINIMAL_DTS = "/dts-v1/;\n/ { };\n"
@@ -57,53 +57,45 @@ def test_compile_dts_propagates_dtc_failure_with_stderr(tmp_path):
             compile_dts(src, dtb)
 
 
-# ---- FDT._compile path handling ----
+# ---- compile_to_dtb path handling ----
 
-def test_compile_passes_prebuilt_dtb_through_unchanged(tmp_path):
+def test_compile_to_dtb_passes_prebuilt_dtb_through_unchanged(tmp_path):
     prebuilt = tmp_path / "tree.dtb"
     prebuilt.write_bytes(b"\xd0\x0d\xfe\xed")
 
-    assert FDT._compile(str(prebuilt)) == str(prebuilt)
+    assert compile_to_dtb(str(prebuilt)) == str(prebuilt)
 
 
-def test_compile_missing_source_raises_filenotfound(tmp_path):
+def test_compile_to_dtb_missing_source_raises_filenotfound(tmp_path):
     with pytest.raises(FileNotFoundError, match="not found"):
-        FDT._compile(str(tmp_path / "nope.dts"))
+        compile_to_dtb(str(tmp_path / "nope.dts"))
 
 
-def test_compile_dts_source_goes_to_out_dir_with_dtb_suffix(tmp_path):
+def test_compile_to_dtb_source_goes_to_out_dir_with_dtb_suffix(tmp_path):
     src = tmp_path / "domu1.dts"
     src.write_text(_MINIMAL_DTS)
     out = tmp_path / "binaries"
 
     with mock.patch.object(fdt, "compile_dts") as compile_mock:
-        result = FDT._compile(str(src), out_dir=str(out))
+        result = compile_to_dtb(str(src), out_dir=str(out))
 
     assert result == str(out / "domu1.dtb")
     compile_mock.assert_called_once_with(src, out / "domu1.dtb")
 
 
-# ---- FDT constructors ----
+# ---- write_dts ----
 
-def test_from_file_with_prebuilt_dtb(tmp_path):
-    prebuilt = tmp_path / "host.dtb"
-    prebuilt.write_bytes(b"\xd0\x0d\xfe\xed")
+def test_write_dts_writes_source_under_out_dir(tmp_path):
+    src = write_dts(_MINIMAL_DTS, name="unit", out_dir=str(tmp_path))
 
-    obj = FDT.from_file(str(prebuilt))
-
-    assert obj.source == str(prebuilt)
-    assert obj.dtb == str(prebuilt)
+    assert src == str(tmp_path / "unit.dts")
+    assert Path(src).read_text() == _MINIMAL_DTS
 
 
 @pytest.mark.skipif(not _HAS_DTC, reason="dtc not installed")
-def test_from_text_writes_source_and_compiles(tmp_path, monkeypatch):
-    # FDT writes the compiled .dtb under DTB_OUT_DIR ("./binaries"),
-    # relative to cwd; run inside tmp_path to avoid touching the repo.
-    monkeypatch.chdir(tmp_path)
+def test_write_then_compile_produces_dtb(tmp_path):
+    src = write_dts(_MINIMAL_DTS, name="unit", out_dir=str(tmp_path))
+    dtb = compile_to_dtb(src, out_dir=str(tmp_path))
 
-    obj = FDT.from_text(_MINIMAL_DTS, name="unit", out_dir=str(tmp_path))
-
-    assert Path(obj.source).read_text() == _MINIMAL_DTS
-    assert obj.source == str(tmp_path / "unit.dts")
-    assert Path(obj.dtb).is_file()
-    assert Path(obj.dtb).suffix == ".dtb"
+    assert Path(dtb).is_file()
+    assert Path(dtb).suffix == ".dtb"

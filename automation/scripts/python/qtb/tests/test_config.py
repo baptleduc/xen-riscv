@@ -3,8 +3,6 @@
 
 from __future__ import annotations
 
-import types
-
 import pytest
 import yaml
 
@@ -28,14 +26,6 @@ def binaries(make_file):
         "xen": make_file("xen"),
     }
     return raw
-
-
-@pytest.fixture(autouse=True)
-def stub_fdt_from_file(monkeypatch):
-    """Avoid invoking dtc: FDT.from_file just echoes a .dtb path."""
-    monkeypatch.setattr(
-        config.FDT, "from_file",
-        lambda path: types.SimpleNamespace(dtb=path + ".dtb"))
 
 
 # ---- _parse_blob ----
@@ -78,8 +68,8 @@ def test_parse_domu_applies_defaults(make_file):
     assert domu.vcpu == 1
     assert domu.mmu_type == MMU_TYPE_DEFAULT
     assert domu.bootargs == DOMU_BOOTARGS_DEFAULT
-    # fdt path is routed through FDT.from_file (.dtb), stub appends suffix.
-    assert domu.fdt.path.endswith(".dtb")
+    # Parsing is pure: fdt path is the .dts source, compiled later.
+    assert domu.fdt.path.endswith(".dts")
     assert domu.fdt.addr == 0x9A000000
 
 
