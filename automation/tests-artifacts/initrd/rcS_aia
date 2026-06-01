@@ -8,9 +8,9 @@ mountpoint -q /proc || mount -t proc proc /proc
 mountpoint -q /sys  || mount -t sysfs sysfs /sys
 
 FAKEDEV=$(echo /sys/devices/platform/passthrough/*.fakedev-irq)
-echo 0 > "$FAKEDEV/trigg"
-echo 1 > "$FAKEDEV/trigg"
-
+# echo 0 > "$FAKEDEV/trigg"
+# echo 1 > "$FAKEDEV/trigg"
+sleep 10
 cat /proc/interrupts
 
 # Retrieve the IRQ number assigned to fakedev-irq by the kernel.

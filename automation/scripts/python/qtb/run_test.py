@@ -26,6 +26,10 @@ from riscv64_test_machine import RiscvTestMachine
 # DomU console markers, matching qemu-smoke-riscv64.sh: success is
 # "AIA IS OK" on domu1.serial. serial0 is the Xen hypervisor console;
 # serial1 is the DomU1 console we watch.
+HELLO = b"Hello RISC-V World"
+# Printed by rcS_aia once the fakedev-irq driver is armed (request_irq
+# done); the host injects the APLIC lines during the guest's wait window.
+READY = b"AIA is READY"
 PASS = b"AIA IS OK"
 FAIL = b"NOT OK"
 XEN_CONSOLE_INDEX = 0
@@ -39,6 +43,12 @@ def run_test(tc: TestConfig, *, console_index: int = DOMU1_CONSOLE_INDEX) -> Non
     with vm:
         vm.launch()
         assert vm.console is not None
+        vm.console.expect(HELLO, timeout=tc.timeout)
+        if tc.aia_inject is not None:
+            # Wait until the guest driver is armed, then inject within its
+            # wait window so the APLIC lines are configured before pulsing.
+            vm.console.expect(READY, timeout=tc.timeout)
+            vm.inject_fakedev_irq()
         index = vm.console.expect([PASS, FAIL], timeout=tc.timeout)
         if index != 0:
             raise RuntimeError(

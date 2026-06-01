@@ -13,6 +13,7 @@ class RiscvTestMachine(QtbMachine):
     def __init__(self, test_conf: TestConfig, *, memory: int, cpus: int,
                  mirror_console: bool, timeout: float) -> None:
         self.test_conf = test_conf
+        self._aplic_s_path: str | None = None
         super().__init__(memory=memory, cpus=cpus,
                          mirror_console=mirror_console, timeout=timeout)
 
@@ -67,3 +68,46 @@ class RiscvTestMachine(QtbMachine):
 
     def _resolve_binary(self) -> str:
         return self.test_conf.binaries.qemu
+
+    def _resolve_aplic_s_path(self) -> str:
+        """Locate the S-mode riscv.aplic QOM path via QMP.
+
+        riscv_aplic_create() builds the APLIC with qdev_new() +
+        sysbus_realize_and_unref() and no QOM child name, so it lands at
+        /machine/unattached/device[N] rather than a friendly path. Walk
+        that container and pick the riscv.aplic with mmode == false (the
+        S-mode controller that forwards guest interrupts).
+        """
+        if self._aplic_s_path is not None:
+            return self._aplic_s_path
+
+        entries = self.qmp("qom-list",
+                           path="/machine/unattached")["return"]
+        for entry in entries:
+            if "riscv.aplic" not in entry.get("type", ""):
+                continue
+            path = "/machine/unattached/" + entry["name"]
+            mmode = self.qmp("qom-get", path=path,
+                            property="mmode")["return"]
+            if not mmode:
+                self._aplic_s_path = path
+                return path
+        raise RuntimeError(
+            "could not locate S-mode riscv.aplic under /machine/unattached")
+
+    def inject_fakedev_irq(self) -> None:
+        """Pulse the fakedev-irq input lines from the host over qtest.
+
+        Host equivalent of rcS_aia's `echo 1 > .../trigg`: drive each
+        configured APLIC input line high then low so the S-mode APLIC
+        latches one edge per line, exactly as the guest-side trigger
+        would. Requires test_conf.aia_inject to be set.
+        """
+        inj = self.test_conf.aia_inject
+        if inj is None:
+            raise RuntimeError(
+                "inject_fakedev_irq() called but test has no aia_inject config")
+        aplic_path = self._resolve_aplic_s_path()
+        for irq in inj.aia_irqs:
+            self.qtest.set_irq_in(aplic_path, irq=irq, level=1)
+            self.qtest.set_irq_in(aplic_path, irq=irq, level=0)

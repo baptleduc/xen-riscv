@@ -64,7 +64,7 @@ new file mode 100644
 index 000000000..abf7d3f01
 --- /dev/null
 +++ b/drivers/misc/fakedev-irq.c
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,127 @@
 +#include <linux/err.h>
 +#include <linux/io.h>
 +#include <linux/interrupt.h>
