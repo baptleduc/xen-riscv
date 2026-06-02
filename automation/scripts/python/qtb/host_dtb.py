@@ -13,6 +13,7 @@ per-DomU trees share the same compile path. No QEMU invocation needed.
 from __future__ import annotations
 
 import textwrap
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -40,8 +41,7 @@ def _file_size(path: str) -> int:
     return Path(path).stat().st_size
 
 
-def _module_node(addr: int, size: int, *compatible: str,
-                 bootargs: str = "") -> str:
+def _module_node(addr: int, size: int, *compatible: str, bootargs: str = "") -> str:
     """A multiboot module node (kernel/ramdisk/device-tree)."""
     compat = ", ".join(f'"{c}"' for c in compatible)
     body = [f"compatible = {compat};", f"reg = <0x{addr:x} 0x{size:x}>;"]
@@ -60,13 +60,25 @@ def _domain_node(index: int, domu: DomuConfig) -> str:
         f"memory = {_DOMU_MEMORY};",
         f"cpus = <{domu.vcpu}>;",
         f'mmu-type = "riscv,{domu.mmu_type}";',
-        _module_node(domu.kernel.addr, _file_size(domu.kernel.path),
-                     "multiboot,kernel", "multiboot,module",
-                     bootargs=domu.bootargs),
-        _module_node(domu.initrd.addr, _file_size(domu.initrd.path),
-                     "multiboot,ramdisk", "multiboot,module"),
-        _module_node(domu.fdt.addr, _file_size(domu.fdt.path),
-                     "multiboot,device-tree", "multiboot,module"),
+        _module_node(
+            domu.kernel.addr,
+            _file_size(domu.kernel.path),
+            "multiboot,kernel",
+            "multiboot,module",
+            bootargs=domu.bootargs,
+        ),
+        _module_node(
+            domu.initrd.addr,
+            _file_size(domu.initrd.path),
+            "multiboot,ramdisk",
+            "multiboot,module",
+        ),
+        _module_node(
+            domu.fdt.addr,
+            _file_size(domu.fdt.path),
+            "multiboot,device-tree",
+            "multiboot,module",
+        ),
     ]
     inner = textwrap.indent("\n".join(body), "\t")
     return f"DOMU{index} {{\n{inner}\n}};"
@@ -74,10 +86,10 @@ def _domain_node(index: int, domu: DomuConfig) -> str:
 
 def _render_xen_dts(tc: TestConfig) -> str:
     """Render the Xen host device tree source text for `tc`."""
-    base = DTS_DIR / f"host-{tc.interrupt_controller}.dts"
+    base = DTS_DIR / f"host-{tc.pcpu}smp-{tc.interrupt_controller}.dts"
     if not base.exists():
         raise FileNotFoundError(
-            f"No frozen platform device tree for interrupt controller "
+            f"No frozen platform device tree for {tc.pcpu}smp "
             f"{tc.interrupt_controller!r}: {base} not found"
         )
 
@@ -93,16 +105,36 @@ def _render_xen_dts(tc: TestConfig) -> str:
     return text.replace(_DOMAINS_MARKER, "\n".join(chosen))
 
 
-def build_device_trees(tc: TestConfig) -> str:
-    """Compile every device tree for `tc`; return the Xen host .dtb path.
+def build_device_trees(tc: TestConfig):
+    """Compile every device tree for `tc`, storing results on `tc`.
 
-    Compiles each DomU's partial tree in place (its `fdt.path` moves from
-    .dts source to the built .dtb), then renders and compiles the Xen
-    host tree from the now-known module sizes. Also stored on
-    `tc.host_fdt`.
+    Compiles each DomU's partial tree, then renders and compiles the Xen
+    host tree from the now-known module sizes.
+
+    Args:
+        tc: test config; mutated in place. Each DomU gets `aia_irqs` filled
+            from its .dts and `fdt.path` rewritten from .dts source to the
+            built .dtb, and `tc.host_fdt` is set to the compiled host .dtb.
     """
     for domu in tc.domus:
+        domu.aia_irqs = _aia_irqs_from_dts(domu.fdt.path)
         domu.fdt.path = compile_to_dtb(domu.fdt.path)
     src = write_dts(_render_xen_dts(tc), name=tc.name)
     tc.host_fdt = compile_to_dtb(src)
-    return tc.host_fdt
+
+
+def _aia_irqs_from_dts(source: str, node: str = "fakedev-irq") -> tuple[int, ...]:
+    """Read IRQ numbers from a node's `interrupts` (cells = <irq flags ...>)."""
+    text = Path(source).read_text()
+    # Grab the node block, then its interrupts = <...>;. Anchor the node name
+    # to the start of a line (only whitespace before the `name@unit {` header)
+    # so mentions in comments or property strings don't match.
+    m = re.search(rf"^\s*{re.escape(node)}[^\n{{]*{{(.*?)}}",
+                  text, re.S | re.M)
+    if not m:
+        raise ValueError(f"node {node!r} not found in {source!r}")
+    irqm = re.search(r"interrupts\s*=\s*<([^>]+)>", m.group(1))
+    if not irqm:
+        raise ValueError(f"no interrupts in node {node!r}")
+    cells = [int(x, 0) for x in irqm.group(1).split()]
+    return tuple(cells[::2])  # every other cell = irq number
