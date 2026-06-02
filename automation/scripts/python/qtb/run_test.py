@@ -19,22 +19,14 @@ import argparse
 import sys
 from typing import Optional, Sequence
 
-# pylint: disable=import-error,no-name-in-module
-from config import Config, TestConfig, DomuConfig
+from config import Config, DomuConfig
 from riscv64_test_machine import RiscvTestMachine
 
-# DomU console markers, matching qemu-smoke-riscv64.sh: success is
-# "AIA IS OK" on domu1.serial. serial0 is the Xen hypervisor console;
-# serial1 is the DomU1 console we watch.
+# DomU console markers printed by rcS_aia
 HELLO = b"Hello RISC-V World"
-# Printed by rcS_aia once the fakedev-irq driver is armed (request_irq
-# done); the host injects the APLIC lines during the guest's wait window.
 READY = b"AIA is READY"
 PASS = b"AIA IS OK"
 FAIL = b"NOT OK"
-XEN_CONSOLE_INDEX = 0
-DOMU1_CONSOLE_INDEX = 1
-DOMU2_CONSOLE_INDEX = 2
 
 
 def run_test(
@@ -77,15 +69,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="List the test cases in the config and exit.",
     )
     parser.add_argument(
-        "--console-index",
-        type=int,
-        default=XEN_CONSOLE_INDEX,
-        choices=(XEN_CONSOLE_INDEX, DOMU1_CONSOLE_INDEX, DOMU2_CONSOLE_INDEX),
-        metavar="N",
-        help="Console to watch for test markers: "
-        "0=Xen, 1=domu1, 2=domu2 (default %(default)s).",
-    )
-    parser.add_argument(
         "--mirror-console",
         action=argparse.BooleanOptionalAction,
         default=True,
@@ -110,14 +93,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     tc = cfg.tests[ns.test]
     vm = RiscvTestMachine.from_testconfig(tc)
 
-    console_index = DOMU1_CONSOLE_INDEX
-    for domu in tc.domus:
+    for i,domu in enumerate(tc.domus):
         try:
-            run_test(vm, domu, tc.timeout, console_index, ns.mirror_console)
-        except Exception as exc:  # noqa: BLE001 - top-level test reporter
+            run_test(vm, domu, tc.timeout, i+1, ns.mirror_console)
+        except Exception as exc:
             print(f"FAIL: {tc.name}{exc}", file=sys.stderr, flush=True)
             return 1
-    console_index += 1
 
     print(f"PASS: {tc.name}", flush=True)
     return 0
