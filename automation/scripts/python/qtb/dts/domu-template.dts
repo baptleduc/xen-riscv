@@ -10,7 +10,11 @@
  *
  * Each device is 1:1 mapped into the guest: xen,reg is
  * <host-base host-size guest-base> with guest-base == host-base, and
- * xen,path points at the node in the host tree.
+ * xen,path points at the node in the host tree. 
+ *
+ * For fakedev the MMIO window is never accessed (host injects the IRQ over qtest), so the
+ * address is arbitrary and any value works; reg/xen,reg only exist to
+ * satisfy Xen's passthrough requirements.
  */
 
 / {
@@ -34,10 +38,10 @@
 
         fakedev-irq@e000000 {
             compatible = "mchp,fakedev-irq";
-            reg = <0x0 0xe000000 0x0 0x1000>;
+            reg = <0x0 0xe000000 0x0 0x1000>; /* unmapped, here only to satisfy Xen */
             interrupt-parent = <&intc>;
             interrupts = <15 4 16 4>;
-            xen,reg = <0x0 0xe000000 0x0 0x1000 0x0 0xe000000>;
+            xen,reg = <0x0 0xe000000 0x0 0x1000 0x0 0xe000000>; /* unmapped, here only to satisfy Xen */
             xen,path = "/soc/fakedev-irq@e000000";
             xen,force-assign-without-iommu;
         };

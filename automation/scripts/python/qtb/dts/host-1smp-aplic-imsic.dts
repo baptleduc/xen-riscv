@@ -116,16 +116,16 @@
         };
 
         fakedev-irq@e001000 {
-            interrupts = <0x11 0x04 0x12 0x04>;
+            interrupts = <0x11 0x01 0x12 0x01>;
             interrupt-parent = <0x06>;
-            reg = <0x00 0xe001000 0x00 0x1000>;
+            reg = <0x00 0xe001000 0x00 0x1000>; /* unmapped, here only to satisfy Xen */
             compatible = "mchp,fakedev-irq";
         };
 
         fakedev-irq@e000000 {
-            interrupts = <0x0f 0x04 0x10 0x04>;
+            interrupts = <0x0f 0x01 0x10 0x01>;
             interrupt-parent = <0x06>;
-            reg = <0x00 0xe000000 0x00 0x1000>;
+            reg = <0x00 0xe000000 0x00 0x1000>; /* unmapped, here only to satisfy Xen */
             compatible = "mchp,fakedev-irq";
         };
 

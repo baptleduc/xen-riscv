@@ -1,178 +1,28 @@
 From ada705349e9bc5713a38e7bf7ec5bf86efe0166f Mon Sep 17 00:00:00 2001
 From: Oleksii Kurochko <oleksii.kurochko@gmail.com>
 Date: Thu, 1 Aug 2024 18:35:06 +0200
-Subject: [PATCH] add second uart + fakedev for IMSIC testing
+Subject: [PATCH] add virtuals uarts
 
-Co-authored-by: Romain Caritey <romain.caritey@microship.com>
+Add a fakedev device as an unimplemented MMIO device to let the host
+inject IRQs.
+
+Add 3 additional virtual ns16550a UARTs to test the DomU console
+output.
+
+Co-authored-by: Baptiste Le Duc <baptiste.le-duc@vates.tech>
+Co-authored-by: Romain Caritey <romain.caritey@microchip.com>
 Signed-off-by: Oleksii Kurochko <oleksii.kurochko@gmail.com>
 ---
- hw/misc/Kconfig               |   3 +
- hw/misc/fakedev-irq.c         | 101 ++++++++++++++++++++++++++++++++++
- hw/misc/meson.build           |   3 +
- hw/riscv/Kconfig              |   1 +
- hw/riscv/virt.c               |  74 ++++++++++++++++++++++---
- include/hw/misc/fakedev-irq.h |  32 +++++++++++
- include/hw/riscv/virt.h       |  22 ++++++--
- target/riscv/cpu_helper.c     |   2 +
- 8 files changed, 225 insertions(+), 13 deletions(-)
- create mode 100644 hw/misc/fakedev-irq.c
- create mode 100644 include/hw/misc/fakedev-irq.h
-
-diff --git a/hw/misc/Kconfig b/hw/misc/Kconfig
-index 1e08785b8328..c79fd6f657e0 100644
---- a/hw/misc/Kconfig
-+++ b/hw/misc/Kconfig
-@@ -30,6 +30,9 @@ config EDU
-     default y if TEST_DEVICES
-     depends on PCI && MSI_NONBROKEN
- 
-+config FAKEDEV_IRQ
-+    bool
-+
- config PCA9552
-     bool
-     depends on I2C
-diff --git a/hw/misc/fakedev-irq.c b/hw/misc/fakedev-irq.c
-new file mode 100644
-index 000000000000..a96bf3433f41
---- /dev/null
-+++ b/hw/misc/fakedev-irq.c
-@@ -0,0 +1,101 @@
-+#include "qemu/osdep.h"
-+#include "hw/hw.h"
-+#include "hw/irq.h"
-+#include "hw/sysbus.h"
-+#include "qemu/log.h"
-+
-+#include "hw/misc/fakedev-irq.h"
-+
-+static uint64_t fakedev_irq_read(void *opaque, hwaddr offset, unsigned size)
-+{
-+    FakeDevIrqState *s = (FakeDevIrqState *)opaque;
-+
-+    if(size != sizeof(uint32_t)) {
-+        fprintf(stderr, "wrong read access size %u\n", size);
-+        return ~(0ULL);
-+    }
-+
-+    switch (offset) {
-+        case REG_IRQ_ENABLE:
-+            return s->enabled;
-+
-+        default:
-+            break;
-+    }
-+    return ~(0ULL);
-+}
-+
-+static void fakedev_irq_write(void *opaque, hwaddr offset, uint64_t value, unsigned size)
-+{
-+    FakeDevIrqState *s = (FakeDevIrqState *)opaque;
-+
-+    if(size == sizeof(uint32_t)) {
-+        switch (offset) {
-+            case REG_IRQ_TRIGG:
-+                if (value < FAKEDEV_NB_IRQS) {
-+                    if((s->enabled & (1 << value))) {
-+                        qemu_irq_pulse(s->irqs[value]);
-+                    }
-+                }
-+                break;
-+
-+            case REG_IRQ_ENABLE:
-+                    s->enabled = value;
-+                break;
-+
-+            default:
-+                fprintf(stderr, "wrong register access at offset 0x%lx\n", offset);
-+                break;
-+        }
-+    } else {
-+        fprintf(stderr, "wrong write access size %u\n", size);
-+    }
-+}
-+
-+static const MemoryRegionOps fakedev_irq_ops = {
-+    .read = fakedev_irq_read,
-+    .write = fakedev_irq_write,
-+    .endianness = DEVICE_NATIVE_ENDIAN,
-+    .impl = {
-+        .min_access_size = 4,
-+        .max_access_size = 4,
-+    },
-+    .valid = {
-+        .min_access_size = 4,
-+        .max_access_size = 4,
-+    }
-+};
-+
-+static void fakedev_irq_init(Object *obj)
-+{
-+    FakeDevIrqState *s = FAKEDEV_IRQ(obj);
-+    SysBusDevice    *d = SYS_BUS_DEVICE(obj);
-+
-+    memory_region_init_io(&s->regs, obj, &fakedev_irq_ops, s,
-+                          FAKEDEV_IRQ_NAME, FAKEDEV_IRQ_REG_SIZE);
-+    sysbus_init_mmio(d, &s->regs);
-+
-+    for(int i =0; i < FAKEDEV_NB_IRQS; i++)
-+        sysbus_init_irq(d, &s->irqs[i]);
-+}
-+
-+static void fakedev_irq_class_init(ObjectClass *klass, void *data)
-+{
-+    DeviceClass *dc = DEVICE_CLASS(klass);
-+    dc->desc = FAKEDEV_IRQ_NAME;
-+}
-+
-+static const TypeInfo fakedev_irq_info = {
-+    .name = FAKEDEV_IRQ_NAME,
-+    .parent = TYPE_SYS_BUS_DEVICE,
-+    .instance_size = sizeof(FakeDevIrqState),
-+    .instance_init = fakedev_irq_init,
-+    .class_init = fakedev_irq_class_init,
-+};
-+
-+static void fakedev_irq_register_types(void)
-+{
-+    type_register_static(&fakedev_irq_info);
-+}
-+
-+type_init(fakedev_irq_register_types)
-\ No newline at end of file
-diff --git a/hw/misc/meson.build b/hw/misc/meson.build
-index 86596a388812..0b2644db2329 100644
---- a/hw/misc/meson.build
-+++ b/hw/misc/meson.build
-@@ -156,3 +156,6 @@ system_ss.add(when: 'CONFIG_SBSA_REF', if_true: files('sbsa_ec.c'))
- 
- # HPPA devices
- system_ss.add(when: 'CONFIG_LASI', if_true: files('lasi.c'))
-+
-+# Fakedev-irq device
-+system_ss.add(when: 'CONFIG_FAKEDEV_IRQ', if_true: files('fakedev-irq.c'))
-diff --git a/hw/riscv/Kconfig b/hw/riscv/Kconfig
-index 5d644eb7b16a..7a56dff7e678 100644
---- a/hw/riscv/Kconfig
-+++ b/hw/riscv/Kconfig
-@@ -47,6 +47,7 @@ config RISCV_VIRT
-     select PLATFORM_BUS
-     select ACPI
-     select ACPI_PCI
-+    select FAKEDEV_IRQ
- 
- config SHAKTI_C
-     bool
 diff --git a/hw/riscv/virt.c b/hw/riscv/virt.c
-index d171e74f7b81..533aeedf5d2b 100644
+index d171e74f7b..15ab4b4afd 100644
 --- a/hw/riscv/virt.c
 +++ b/hw/riscv/virt.c
 @@ -55,6 +55,7 @@
  #include "hw/acpi/aml-build.h"
  #include "qapi/qapi-visit-common.h"
  #include "hw/virtio/virtio-iommu.h"
-+#include "hw/misc/fakedev-irq.h"
-
++#include "hw/misc/unimp.h"
+ 
  /* KVM AIA only supports APLIC MSI. APLIC Wired is always emulated by QEMU. */
  static bool virt_use_kvm_aia(RISCVVirtState *s)
 @@ -80,6 +81,9 @@ static const MemMapEntry virt_memmap[] = {
@@ -185,18 +35,9 @@ index d171e74f7b81..533aeedf5d2b 100644
      [VIRT_VIRTIO] =       { 0x10001000,        0x1000 },
      [VIRT_FW_CFG] =       { 0x10100000,          0x18 },
      [VIRT_FLASH] =        { 0x20000000,     0x4000000 },
-@@ -88,6 +92,8 @@ static const MemMapEntry virt_memmap[] = {
-     [VIRT_PCIE_ECAM] =    { 0x30000000,    0x10000000 },
-     [VIRT_PCIE_MMIO] =    { 0x40000000,    0x40000000 },
-     [VIRT_DRAM] =         { 0x80000000,           0x0 },
-+    [VIRT_FAKEDEV1] = { FAKEDEV1_IRQ_BASE, FAKEDEV_IRQ_REG_SIZE },
-+    [VIRT_FAKEDEV2] = { FAKEDEV2_IRQ_BASE, FAKEDEV_IRQ_REG_SIZE },
- };
-
- /* PCIe high mmio is fixed for RV32 */
-@@ -905,28 +911,54 @@ static void create_fdt_reset(RISCVVirtState *s, const MemMapEntry *memmap,
+@@ -905,25 +909,28 @@ static void create_fdt_reset(RISCVVirtState *s, const MemMapEntry *memmap,
  }
-
+ 
  static void create_fdt_uart(RISCVVirtState *s, const MemMapEntry *memmap,
 -                            uint32_t irq_mmio_phandle)
 +                            uint32_t irq_mmio_phandle,
@@ -224,55 +65,26 @@ index d171e74f7b81..533aeedf5d2b 100644
 -        qemu_fdt_setprop_cells(ms->fdt, name, "interrupts", UART0_IRQ, 0x4);
 +        qemu_fdt_setprop_cells(ms->fdt, name, "interrupts", virt_uart_irq_num, 0x4);
      }
-
+ 
 +    if ( virt_uart_addr == VIRT_UART0 )
      qemu_fdt_setprop_string(ms->fdt, "/chosen", "stdout-path", name);
  }
-
-+static void create_fdt_fakedev(RISCVVirtState *s, const MemMapEntry *memmap,
-+                               uint32_t irq_mmio_phandle,
-+                               unsigned long virt_uart_addr,
-+                               unsigned long virt_uart_irq_num)
-+{
-+    g_autofree char *name = NULL;
-+    MachineState *ms = MACHINE(s);
-+
-+    name = g_strdup_printf("/soc/fakedev-irq@%lx", (long)memmap[virt_uart_addr].base);
-+    qemu_fdt_add_subnode(ms->fdt, name);
-+    qemu_fdt_setprop_string(ms->fdt, name, "compatible", "mchp,fakedev-irq");
-+    qemu_fdt_setprop_cells(ms->fdt, name, "reg",
-+        0x0, memmap[virt_uart_addr].base,
-+        0x0, memmap[virt_uart_addr].size);
-+    qemu_fdt_setprop_cell(ms->fdt, name, "interrupt-parent", irq_mmio_phandle);
-+    if (s->aia_type == VIRT_AIA_TYPE_NONE) {
-+        qemu_fdt_setprop_cell(ms->fdt, name, "interrupts", virt_uart_irq_num);
-+    } else {
-+        qemu_fdt_setprop_cells(ms->fdt, name, "interrupts", virt_uart_irq_num, 0x4,
-+                               virt_uart_irq_num + 1, 0x4);
-+    }
-+}
-+
- static void create_fdt_rtc(RISCVVirtState *s, const MemMapEntry *memmap,
-                            uint32_t irq_mmio_phandle)
- {
-@@ -1021,7 +1053,12 @@ static void finalize_fdt(RISCVVirtState *s)
-
+ 
+@@ -1021,7 +1028,9 @@ static void finalize_fdt(RISCVVirtState *s)
+ 
      create_fdt_reset(s, virt_memmap, &phandle);
-
+ 
 -    create_fdt_uart(s, virt_memmap, irq_mmio_phandle);
 +    create_fdt_uart(s, virt_memmap, irq_mmio_phandle, VIRT_UART0, UART0_IRQ);
 +    create_fdt_uart(s, virt_memmap, irq_mmio_phandle, VIRT_UART1, UART1_IRQ);
 +    create_fdt_uart(s, virt_memmap, irq_mmio_phandle, VIRT_UART2, UART2_IRQ);
-+
-+    create_fdt_fakedev(s, virt_memmap, irq_mmio_phandle, VIRT_FAKEDEV1, FAKEDEV1_IRQ);
-+    create_fdt_fakedev(s, virt_memmap, irq_mmio_phandle, VIRT_FAKEDEV2, FAKEDEV2_IRQ);
  
      create_fdt_rtc(s, virt_memmap, irq_mmio_phandle);
  }
-@@ -1578,6 +1615,18 @@ static void virt_machine_init(MachineState *machine)
+@@ -1578,6 +1587,18 @@ static void virt_machine_init(MachineState *machine)
          0, qdev_get_gpio_in(mmio_irqchip, UART0_IRQ), 399193,
          serial_hd(0), DEVICE_LITTLE_ENDIAN);
-
+ 
 +    serial_mm_init(system_memory, memmap[VIRT_UART1].base,
 +        0, qdev_get_gpio_in(mmio_irqchip, UART1_IRQ), 399193,
 +        serial_hd(1), DEVICE_LITTLE_ENDIAN);
@@ -287,66 +99,9 @@ index d171e74f7b81..533aeedf5d2b 100644
 +
      sysbus_create_simple("goldfish_rtc", memmap[VIRT_RTC].base,
          qdev_get_gpio_in(mmio_irqchip, RTC_IRQ));
-
-@@ -1588,6 +1637,17 @@ static void virt_machine_init(MachineState *machine)
-     }
-     virt_flash_map(s, system_memory);
-
-+    /* FAKEDEV IRQ*/
-+    sysbus_create_varargs(FAKEDEV_IRQ_NAME, FAKEDEV1_IRQ_BASE,
-+                         qdev_get_gpio_in(mmio_irqchip, FAKEDEV1_IRQ),
-+                         qdev_get_gpio_in(mmio_irqchip, FAKEDEV1_IRQ + 1),
-+                         NULL);
-+
-+    sysbus_create_varargs(FAKEDEV_IRQ_NAME, FAKEDEV2_IRQ_BASE,
-+                         qdev_get_gpio_in(mmio_irqchip, FAKEDEV2_IRQ),
-+                         qdev_get_gpio_in(mmio_irqchip, FAKEDEV2_IRQ + 1),
-+                         NULL);
-+
-     /* load/create device tree */
-     if (machine->dtb) {
-         machine->fdt = load_device_tree(machine->dtb, &s->fdt_size);
-diff --git a/include/hw/misc/fakedev-irq.h b/include/hw/misc/fakedev-irq.h
-new file mode 100644
-index 000000000000..d0e316f847c1
---- /dev/null
-+++ b/include/hw/misc/fakedev-irq.h
-@@ -0,0 +1,32 @@
-+#ifndef HW_MISC_FAKEDEV_IRQ_H
-+#define HW_MISC_FAKEDEV_IRQ_H
-+
-+#define FAKEDEV_NB_IRQS 2
-+#define FAKEDEV_IRQ_BASE 15
-+
-+#define FAKEDEV_IRQ_REG_BASE   0xe000000
-+#define FAKEDEV_IRQ_REG_SIZE   0x1000
-+
-+#define CREATE_DEV(id) (FAKEDEV_IRQ_REG_BASE + FAKEDEV_IRQ_REG_SIZE*id)
-+
-+#define FAKEDEV1_IRQ_BASE      CREATE_DEV(0)
-+#define FAKEDEV2_IRQ_BASE      CREATE_DEV(1)
-+
-+#define FAKEDEV_IRQ_NAME  "fakedev-irq"
-+#define FAKEDEV_IRQ(obj)  OBJECT_CHECK(FakeDevIrqState,(obj),FAKEDEV_IRQ_NAME)
-+
-+/* Register map */
-+#define REG_IRQ_ENABLE 0x0
-+#define REG_IRQ_TRIGG  0x4
-+
-+typedef struct
-+{
-+    SysBusDevice     parent_obj;
-+    MemoryRegion     regs;
-+    qemu_irq         irqs[FAKEDEV_NB_IRQS];
-+
-+    uint32_t enabled;
-+
-+} FakeDevIrqState;
-+
-+#endif /* HW_MISC_FAKEDEV_IRQ_H */
-\ No newline at end of file
+ 
 diff --git a/include/hw/riscv/virt.h b/include/hw/riscv/virt.h
-index 3db839160f95..7406891fb875 100644
+index 3db839160f..bf58e1ffcf 100644
 --- a/include/hw/riscv/virt.h
 +++ b/include/hw/riscv/virt.h
 @@ -75,6 +75,9 @@ enum {
@@ -359,16 +114,14 @@ index 3db839160f95..7406891fb875 100644
      VIRT_VIRTIO,
      VIRT_FW_CFG,
      VIRT_IMSIC_M,
-@@ -84,15 +87,22 @@ enum {
+@@ -84,15 +87,18 @@ enum {
      VIRT_PCIE_MMIO,
      VIRT_PCIE_PIO,
      VIRT_PLATFORM_BUS,
 -    VIRT_PCIE_ECAM
 +    VIRT_PCIE_ECAM,
-+    VIRT_FAKEDEV1,
-+    VIRT_FAKEDEV2,
  };
-
+ 
  enum {
 -    UART0_IRQ = 10,
 -    RTC_IRQ = 11,
@@ -382,31 +135,7 @@ index 3db839160f95..7406891fb875 100644
 +    UART2_IRQ             = 12,
 +    UART3_IRQ             = 13,
 +    RTC_IRQ               = 14,
-+    FAKEDEV1_IRQ          = 15, /* 15 and 16 */
-+    FAKEDEV2_IRQ          = 17, /* 17 and 18 */
 +    PCIE_IRQ              = 32, /* 32 to 35 */
      VIRT_PLATFORM_BUS_IRQ = 64, /* 64 to 95 */
  };
-
-diff --git a/target/riscv/cpu_helper.c b/target/riscv/cpu_helper.c
-index fc090d729a1b..d617fc8a5dcb 100644
---- a/target/riscv/cpu_helper.c
-+++ b/target/riscv/cpu_helper.c
-@@ -996,6 +996,7 @@ restart:
-
-         if (!(pte & PTE_V)) {
-             /* Invalid PTE */
-+            qemu_log_mask(CPU_LOG_MMU, "INVALID PTE\n");
-             return TRANSLATE_FAIL;
-         }
-         if (pte & (PTE_R | PTE_W | PTE_X)) {
-@@ -1658,6 +1659,7 @@ void riscv_cpu_do_interrupt(CPUState *cs)
-     bool async = !!(cs->exception_index & RISCV_EXCP_INT_FLAG);
-     target_ulong cause = cs->exception_index & RISCV_EXCP_INT_MASK;
-     uint64_t deleg = async ? env->mideleg : env->medeleg;
-+    // bool write_tval = false;
-     bool s_injected = env->mvip & (1 << cause) & env->mvien &&
-         !(env->mip & (1 << cause));
-     bool vs_injected = env->hvip & (1 << cause) & env->hvien &&
--- 
-2.54.0
+ 

@@ -44,11 +44,6 @@ fakedev-irq@e001000 {
 Co-authored-by: Baptiste Le Duc <baptiste.le-duc@vates.tech>
 Signed-off-by: Oleksii Kurochko <oleksii.kurochko@gmail.com>
 ---
- drivers/misc/Makefile      |  1 +
- drivers/misc/fakedev-irq.c | 49 ++++++++++++++++++++++++++++++++++++++
- 2 files changed, 50 insertions(+)
- create mode 100644 drivers/misc/fakedev-irq.c
-
 diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
 index 917b9a7183aa..78f545ef02cc 100644
 --- a/drivers/misc/Makefile
@@ -63,7 +58,7 @@ index 917b9a7183aa..78f545ef02cc 100644
  lan966x-pci-objs		:= lan966x_pci.o
 diff --git a/drivers/misc/fakedev-irq.c b/drivers/misc/fakedev-irq.c
 new file mode 100644
-index 000000000000..c41c7b561cf0
+index 000000000000..a3eefe4aec3e
 --- /dev/null
 +++ b/drivers/misc/fakedev-irq.c
 @@ -0,0 +1,49 @@
@@ -87,7 +82,7 @@ index 000000000000..c41c7b561cf0
 +            return irq;
 +
 +        ret = devm_request_irq(dev, irq, fakedev_irq_irq_handler,
-+                               IRQF_TRIGGER_HIGH, "fakedev-irq", dev);
++                               0, "fakedev-irq", dev);
 +        if (ret) {
 +            dev_err(dev, "request_irq() failed\n");
 +            return ret;
@@ -116,6 +111,3 @@ index 000000000000..c41c7b561cf0
 +
 +MODULE_DESCRIPTION("fake device interrupts test driver");
 +MODULE_LICENSE("GPL");
--- 
-2.54.0
-
