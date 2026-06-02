@@ -2,7 +2,7 @@
 # Paths are relative to the directory from which the test runner is invoked.
 binaries:
   qemu:    ./binaries/qemu-system-riscv64
-  firmware:    ./binaries/fw.bin
+  firmware:    ./binaries/opensbi-riscv64-generic-fw_dynamic.bin
   xen:     ./binaries/xen
 
 tests:
@@ -16,10 +16,10 @@ tests:
     domus:
       - kernel:   { addr: 0x808ef000, path: ./binaries/Image.gz }
         initrd:   { addr: 0x90400000, path: ./binaries/initrd.img }
-        fdt:      { addr: 0x9A000000, path: ./binaries/domu1.dts }
+        fdt:      { addr: 0x9A000000, path: ./dts/domu1.dts }
         vcpu:     1
         mmu_type: sv48
-        bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
+        bootargs: "rw root=/dev/ram console=ttyS0,115200n8 earlycon=sbi"
 
   qemu900-dom0less-4smp-1domu-2vcpu-aplic-msic-test:
     pcpu:     4
