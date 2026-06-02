@@ -20,7 +20,7 @@ import sys
 from typing import Optional, Sequence
 
 # pylint: disable=import-error,no-name-in-module
-from config import Config, TestConfig
+from config import Config, TestConfig, DomuConfig
 from riscv64_test_machine import RiscvTestMachine
 
 # DomU console markers, matching qemu-smoke-riscv64.sh: success is
@@ -34,36 +34,63 @@ PASS = b"AIA IS OK"
 FAIL = b"NOT OK"
 XEN_CONSOLE_INDEX = 0
 DOMU1_CONSOLE_INDEX = 1
+DOMU2_CONSOLE_INDEX = 2
 
 
-def run_test(tc: TestConfig, *, console_index: int = DOMU1_CONSOLE_INDEX) -> None:
+def run_test(
+    vm: RiscvTestMachine,
+    domu: DomuConfig,
+    timeout: int,
+    console_index: int,
+    mirror_console: bool,
+) -> None:
     """Boot `tc` and raise unless the DomU prints the success marker."""
-    vm = RiscvTestMachine.from_testconfig(tc)
     vm.set_console(console_index=console_index)
     with vm:
         vm.launch()
         assert vm.console is not None
-        vm.console.expect(HELLO, timeout=tc.timeout)
-        if tc.aia_inject is not None:
-            # Wait until the guest driver is armed, then inject within its
-            # wait window so the APLIC lines are configured before pulsing.
-            vm.console.expect(READY, timeout=tc.timeout)
-            vm.inject_fakedev_irq()
-        index = vm.console.expect([PASS, FAIL], timeout=tc.timeout)
+        # Console only exists once launched.
+        vm.console.set_mirror(mirror_console)
+        vm.console.expect(HELLO, timeout)
+        vm.console.expect(READY, timeout)
+        vm.inject_fakedev_irq(domu)
+        index = vm.console.expect([PASS, FAIL], timeout=timeout)
         if index != 0:
-            raise RuntimeError(
-                f"{tc.name}: DomU printed {FAIL.decode()!r}")
+            raise RuntimeError(f"DomU printed {FAIL.decode()!r}")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description=__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("-c", "--config", default="config.yaml",
-                        help="Path to the YAML config (default %(default)s).")
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "-c",
+        "--config",
+        default="config.yaml",
+        help="Path to the YAML config (default %(default)s).",
+    )
     parser.add_argument("-t", "--test", help="Name of the test case to run.")
-    parser.add_argument("-l", "--list", action="store_true",
-                        help="List the test cases in the config and exit.")
+    parser.add_argument(
+        "-l",
+        "--list",
+        action="store_true",
+        help="List the test cases in the config and exit.",
+    )
+    parser.add_argument(
+        "--console-index",
+        type=int,
+        default=XEN_CONSOLE_INDEX,
+        choices=(XEN_CONSOLE_INDEX, DOMU1_CONSOLE_INDEX, DOMU2_CONSOLE_INDEX),
+        metavar="N",
+        help="Console to watch for test markers: "
+        "0=Xen, 1=domu1, 2=domu2 (default %(default)s).",
+    )
+    parser.add_argument(
+        "--mirror-console",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Mirror the guest console to stdout (default %(default)s).",
+    )
     ns = parser.parse_args(argv)
 
     cfg = Config.from_yaml(ns.config)
@@ -74,16 +101,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
 
     if ns.test not in cfg.tests:
-        print(f"unknown test {ns.test!r}; choose from: "
-              f"{', '.join(cfg.tests)}", file=sys.stderr)
+        print(
+            f"unknown test {ns.test!r}; choose from: {', '.join(cfg.tests)}",
+            file=sys.stderr,
+        )
         return 2
 
     tc = cfg.tests[ns.test]
-    try:
-        run_test(tc)
-    except Exception as exc:  # noqa: BLE001 - top-level test reporter
-        print(f"FAIL: {exc}", file=sys.stderr, flush=True)
-        return 1
+    vm = RiscvTestMachine.from_testconfig(tc)
+
+    console_index = DOMU1_CONSOLE_INDEX
+    for domu in tc.domus:
+        try:
+            run_test(vm, domu, tc.timeout, console_index, ns.mirror_console)
+        except Exception as exc:  # noqa: BLE001 - top-level test reporter
+            print(f"FAIL: {tc.name}{exc}", file=sys.stderr, flush=True)
+            return 1
+    console_index += 1
 
     print(f"PASS: {tc.name}", flush=True)
     return 0

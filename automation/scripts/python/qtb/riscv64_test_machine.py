@@ -25,7 +25,9 @@ class RiscvTestMachine(QtbMachine):
             test_conf,
             memory=test_conf.memory,
             cpus=test_conf.pcpu,
-            mirror_console=test_conf.mirror_console,
+            # Start quiet, could be changed at runtime via
+            # GuestConsoleSession.set_mirror() once the consoles exist.
+            mirror_console=False,
             timeout=test_conf.timeout,
         )
 
@@ -95,7 +97,7 @@ class RiscvTestMachine(QtbMachine):
         raise RuntimeError(
             "could not locate S-mode riscv.aplic under /machine/unattached")
 
-    def inject_fakedev_irq(self) -> None:
+    def inject_fakedev_irq(self, domu: DomuConfig) -> None:
         """Pulse the fakedev-irq input lines from the host over qtest.
 
         Host equivalent of rcS_aia's `echo 1 > .../trigg`: drive each
@@ -103,11 +105,11 @@ class RiscvTestMachine(QtbMachine):
         latches one edge per line, exactly as the guest-side trigger
         would. Requires test_conf.aia_inject to be set.
         """
-        inj = self.test_conf.aia_inject
-        if inj is None:
+        irqs = domu.aia_irqs
+        if irqs is None:
             raise RuntimeError(
                 "inject_fakedev_irq() called but test has no aia_inject config")
         aplic_path = self._resolve_aplic_s_path()
-        for irq in inj.aia_irqs:
+        for irq in irqs:
             self.qtest.set_irq_in(aplic_path, irq=irq, level=1)
             self.qtest.set_irq_in(aplic_path, irq=irq, level=0)
