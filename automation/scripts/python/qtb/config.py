@@ -23,23 +23,7 @@ XEN_MMU_TYPE_DEFAULT: str = MMU_TYPE_DEFAULT
 INTERRUPT_CONTROLLER_DEFAULT: str = "aplic-imsic"
 XEN_BOOTARGS_DEFAULT: str = ""
 DOMU_BOOTARGS_DEFAULT: str = "rw root=/dev/ram"
-MIRROR_CONSOLE_DEFAULT: bool = True
 TIMEOUT_DEFAULT: int = 120
-
-# Host-side fakedev-irq injection defaults, taken from the host
-# platform tree (dts/host-*.dts): fakedev-irq@e000000 is wired to the
-# S-mode APLIC on input lines 15 and 16 (interrupts = <0x0f 4 0x10 4>).
-# Pulsing these over qtest is the host equivalent of the guest's
-# `echo 1 > .../trigg` in rcS_aia. The APLIC's QOM path is discovered at
-# runtime (RiscvTestMachine._resolve_aplic_s_path).
-AIA_IRQS_DEFAULT: List[int] = [15, 16]
-
-
-@dataclass
-class AiaInjectConfig:
-    """How to drive fakedev-irq input lines from the host over qtest."""
-
-    aia_irqs: List[int] = field(default_factory=lambda: list(AIA_IRQS_DEFAULT))
 
 
 @dataclass
@@ -80,11 +64,10 @@ class TestConfig:
     interrupt_controller: str
     mmu_type: str  # Xen (host) MMU type, injected into the host dts cpus.
     xen_bootargs: str
-    mirror_console: bool
     timeout: int
     # When set, the runner pulses the fakedev-irq lines from the host
     # over qtest instead of letting the guest write its trigg sysfs file.
-    aia_inject: Optional[AiaInjectConfig] = None
+    aia_irqs: Optional[tuple[int, ...]] = None
     # Compiled Xen host device tree (-dtb), set by build_device_trees();
     # not parsed from YAML.
     host_fdt: Optional[str] = None
@@ -92,14 +75,6 @@ class TestConfig:
 
 def _parse_blob(raw: dict) -> Blob:
     return Blob(path=raw["path"], addr=int(str(raw["addr"]), 0))
-
-
-def _parse_aia_inject(raw: Optional[dict]) -> Optional[AiaInjectConfig]:
-    if raw is None:
-        return None
-    return AiaInjectConfig(
-        aia_irqs=[int(str(i), 0) for i in raw.get("aia_irqs", AIA_IRQS_DEFAULT)],
-    )
 
 
 def _parse_domu(raw: dict) -> DomuConfig:
@@ -133,13 +108,11 @@ class Config:
                 binaries=binaries,
                 domus=[_parse_domu(d) for d in tc["domus"]],
                 timeout=tc.get("timeout", TIMEOUT_DEFAULT),
-                mirror_console=tc.get("mirror_console", MIRROR_CONSOLE_DEFAULT),
                 interrupt_controller=tc.get(
                     "interrupt_controller", INTERRUPT_CONTROLLER_DEFAULT
                 ),
                 mmu_type=tc.get("mmu_type", XEN_MMU_TYPE_DEFAULT),
                 xen_bootargs=tc.get("xen_bootargs", XEN_BOOTARGS_DEFAULT),
-                aia_inject=_parse_aia_inject(tc.get("aia_inject")),
             )
 
         return cls(tests=tests)
