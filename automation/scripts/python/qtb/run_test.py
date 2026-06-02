@@ -3,10 +3,13 @@
 """Config-driven runner for the qtb riscv64 dom0less tests.
 
 Loads a config.yaml, builds the RiscvTestMachine for one named test
-case, boots it under QEMU/TCG and asserts the DomU console reports
-success. Mirrors the *_aplic-msic-test cases of
-automation/scripts/qemu-smoke-riscv64.sh, but driven entirely from the
-YAML config instead of the shell here-doc.
+case and boots it under QEMU with the Qtest framework. Each DomU in
+the case is driven on its own console: the runner waits for the
+rcS_aia banners, injects the fakedev-irq over qtest, and the case
+passes only if every DomU prints the success marker. Mirrors the
+*_aplic-msic-test cases of automation/scripts/qemu-smoke-riscv64.sh,
+but driven entirely from the YAML config instead of the shell
+here-doc.
 
 Usage:
     ./run_test.py --list
@@ -36,7 +39,7 @@ def run_test(
     console_index: int,
     mirror_console: bool,
 ) -> None:
-    """Boot `tc` and raise unless the DomU prints the success marker."""
+    """Boot `domu` and raise unless its console prints the success marker."""
     vm.set_console(console_index=console_index)
     with vm:
         vm.launch()
@@ -93,9 +96,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     tc = cfg.tests[ns.test]
     vm = RiscvTestMachine.from_testconfig(tc)
 
-    for i,domu in enumerate(tc.domus):
+    for i, domu in enumerate(tc.domus):
         try:
-            run_test(vm, domu, tc.timeout, i+1, ns.mirror_console)
+            run_test(vm, domu, tc.timeout, i + 1, ns.mirror_console)
         except Exception as exc:
             print(f"FAIL: {tc.name}{exc}", file=sys.stderr, flush=True)
             return 1

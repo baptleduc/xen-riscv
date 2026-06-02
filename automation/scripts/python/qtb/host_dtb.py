@@ -15,12 +15,8 @@ from __future__ import annotations
 import textwrap
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING
-
+from config import DomuConfig, TestConfig
 from fdt import compile_to_dtb, write_dts
-
-if TYPE_CHECKING:
-    from config import DomuConfig, TestConfig
 
 # Directory holding the frozen platform base device trees.
 DTS_DIR = Path(__file__).resolve().parent / "dts"
@@ -32,7 +28,7 @@ _DOMAINS_MARKER = "/* @DOMAINS@ */"
 # (host) MMU type from the TestConfig.
 _MMU_TYPE_MARKER = "@MMU_TYPE@"
 
-# Per-domain RAM, in KiB pairs <hi lo>; matches the shell port's
+# Per-domain RAM, in KiB pairs <hi lo>
 # fixed `memory = <0 0x40000>` (256 MiB).
 _DOMU_MEMORY = "<0x0 0x40000>"
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Shared pytest fixtures"""
+"""Shared pytest fixtures for the qtb unit tests."""
 
 from __future__ import annotations
 

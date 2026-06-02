@@ -27,9 +27,7 @@ def _compile_dts(src: Path, dtb: Path) -> None:
             text=True,
         )
     except FileNotFoundError as e:
-        raise RuntimeError(
-            "dtc not found in PATH; install device-tree-compiler"
-        ) from e
+        raise RuntimeError("dtc not found in PATH; install device-tree-compiler") from e
     except subprocess.CalledProcessError as e:
         raise RuntimeError(
             f"dtc failed on {str(src)!r} (exit {e.returncode}):\n{e.stderr}"

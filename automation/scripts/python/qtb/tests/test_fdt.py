@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Unit tests for fdt.py's functions"""
+"""Unit tests for the device-tree compile path (fdt.py)."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Units tests for the YAML config parser."""
+"""Unit tests for the YAML config parser."""
 
 from __future__ import annotations
 

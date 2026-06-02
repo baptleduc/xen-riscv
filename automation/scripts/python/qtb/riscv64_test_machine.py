@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
+"""RiscvTestMachine: assemble QEMU args and boot a qtb riscv64 test case."""
+
 from __future__ import annotations
+
 from typing import Sequence
 from config import DomuConfig, TestConfig
 from host_dtb import build_device_trees
@@ -10,12 +13,20 @@ class RiscvTestMachine(QtbMachine):
     arch_name = "riscv64"
     gdb_arch = "riscv:rv64"
 
-    def __init__(self, test_conf: TestConfig, *, memory: int, cpus: int,
-                 mirror_console: bool, timeout: float) -> None:
+    def __init__(
+        self,
+        test_conf: TestConfig,
+        *,
+        memory: int,
+        cpus: int,
+        mirror_console: bool,
+        timeout: float,
+    ) -> None:
         self.test_conf = test_conf
         self._aplic_s_path: str | None = None
-        super().__init__(memory=memory, cpus=cpus,
-                         mirror_console=mirror_console, timeout=timeout)
+        super().__init__(
+            memory=memory, cpus=cpus, mirror_console=mirror_console, timeout=timeout
+        )
 
     @classmethod
     def from_testconfig(cls, test_conf: TestConfig) -> "RiscvTestMachine":
@@ -83,19 +94,18 @@ class RiscvTestMachine(QtbMachine):
         if self._aplic_s_path is not None:
             return self._aplic_s_path
 
-        entries = self.qmp("qom-list",
-                           path="/machine/unattached")["return"]
+        entries = self.qmp("qom-list", path="/machine/unattached")["return"]
         for entry in entries:
             if "riscv.aplic" not in entry.get("type", ""):
                 continue
             path = "/machine/unattached/" + entry["name"]
-            mmode = self.qmp("qom-get", path=path,
-                            property="mmode")["return"]
+            mmode = self.qmp("qom-get", path=path, property="mmode")["return"]
             if not mmode:
                 self._aplic_s_path = path
                 return path
         raise RuntimeError(
-            "could not locate S-mode riscv.aplic under /machine/unattached")
+            "could not locate S-mode riscv.aplic under /machine/unattached"
+        )
 
     def inject_fakedev_irq(self, domu: DomuConfig) -> None:
         """Pulse the fakedev-irq input lines from the host over qtest.
@@ -108,7 +118,8 @@ class RiscvTestMachine(QtbMachine):
         irqs = domu.aia_irqs
         if irqs is None:
             raise RuntimeError(
-                "inject_fakedev_irq() called but test has no aia_inject config")
+                "inject_fakedev_irq() called but test has no aia_inject config"
+            )
         aplic_path = self._resolve_aplic_s_path()
         for irq in irqs:
             self.qtest.set_irq_in(aplic_path, irq=irq, level=1)
