@@ -1,14 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Tests for RiscvTestMachine QEMU argument assembly.
-
-These exercise only the pure argument-building logic; the heavy
-QtbMachine.__init__ (which locates/launches QEMU) is bypassed via
-object.__new__. Skipped entirely if the qemu.qtb SDK is unavailable.
-"""
+"""Unit tests for RiscvTestMachine QEMU argument assembly."""
 
 from __future__ import annotations
-
-import types
 
 import pytest
 
@@ -16,7 +9,7 @@ pytest.importorskip("qemu.qtb", reason="qemu.qtb SDK not on path")
 
 import riscv64_test_machine as rtm  # noqa: E402
 from blob import Blob  # noqa: E402
-from config import DomuConfig  # noqa: E402
+from config import BinariesConfig, DomuConfig, TestConfig  # noqa: E402
 
 
 def _domu(addr_base=0x808EF000):
@@ -30,6 +23,33 @@ def _domu(addr_base=0x808EF000):
     )
 
 
+def _binaries(tmp_path):
+    # BinariesConfig.__post_init__ checks the paths exist, so back each
+    # field with a real (empty) file under tmp_path.
+    paths = {}
+    for name in ("qemu", "firmware", "xen"):
+        p = tmp_path / name
+        p.write_bytes(b"")
+        paths[name] = str(p)
+    return BinariesConfig(**paths)
+
+
+def _test_config(tmp_path, **overrides):
+    base = dict(
+        name="case",
+        pcpu=4,
+        memory=2048,
+        domus=[_domu(), _domu(0xA0000000)],
+        binaries=_binaries(tmp_path),
+        interrupt_controller="aplic-imsic",
+        mmu_type="sv48",
+        xen_bootargs="",
+        timeout=120,
+    )
+    base.update(overrides)
+    return TestConfig(**base)
+
+
 def test_to_domu_qemu_args_emits_three_loaders():
     args = list(rtm.RiscvTestMachine._to_domu_qemu_args(_domu()))
 
@@ -39,21 +59,16 @@ def test_to_domu_qemu_args_emits_three_loaders():
     assert "loader,file=/b/domu1.dtb,addr=0x9a000000" in args
 
 
-def test_machine_args_wires_firmware_kernel_and_dtb():
-    tc = types.SimpleNamespace(
-        binaries=types.SimpleNamespace(firmware="/b/fw.bin", xen="/b/xen"),
-        host_fdt="/b/host.dtb",
-        interrupt_controller="aplic-imsic",
-        domus=[_domu(), _domu(0xA0000000)],
-    )
+def test_machine_args_wires_firmware_kernel_and_dtb(tmp_path):
+    tc = _test_config(tmp_path, host_fdt="/b/host.dtb")
     # Bypass QtbMachine.__init__; _machine_args only reads self.test_conf.
     vm = object.__new__(rtm.RiscvTestMachine)
     vm.test_conf = tc
 
     args = list(vm._machine_args(memory=2048, cpus=4))
 
-    assert args[args.index("-bios") + 1] == "/b/fw.bin"
-    assert args[args.index("-kernel") + 1] == "/b/xen"
+    assert args[args.index("-bios") + 1] == tc.binaries.firmware
+    assert args[args.index("-kernel") + 1] == tc.binaries.xen
     assert args[args.index("-dtb") + 1] == "/b/host.dtb"
     assert args[args.index("-m") + 1] == "2048"
     assert args[args.index("-smp") + 1] == "4"
@@ -62,13 +77,10 @@ def test_machine_args_wires_firmware_kernel_and_dtb():
     assert "loader,file=/b/Image.gz,addr=0xa0000000" in args
 
 
-def test_from_testconfig_builds_device_trees_and_instance(monkeypatch):
-    built = []
-
+def test_from_testconfig_builds_device_trees_and_instance(monkeypatch, tmp_path):
     def fake_build(tc):
-        built.append(tc)
+        tc.aia_irqs = (15, 16)
         tc.host_fdt = "/b/host.dtb"
-        return tc.host_fdt
 
     monkeypatch.setattr(rtm, "build_device_trees", fake_build)
 
@@ -77,20 +89,18 @@ def test_from_testconfig_builds_device_trees_and_instance(monkeypatch):
     # Replace QtbMachine.__init__ (the super) so no real QEMU machine is
     # created; RiscvTestMachine.__init__ still runs and sets test_conf.
     def fake_init(self, *, memory, cpus, mirror_console, timeout):
-        captured.update(memory=memory, cpus=cpus,
-                        mirror_console=mirror_console, timeout=timeout)
+        captured.update(
+            memory=memory, cpus=cpus, mirror_console=mirror_console, timeout=timeout
+        )
 
     monkeypatch.setattr(rtm.QtbMachine, "__init__", fake_init)
 
-    tc = types.SimpleNamespace(
-        name="case", memory=2048, pcpu=4,
-        mirror_console=False, timeout=120, host_fdt=None)
+    tc = _test_config(tmp_path, host_fdt=None)
 
     vm = rtm.RiscvTestMachine.from_testconfig(tc)
 
     assert isinstance(vm, rtm.RiscvTestMachine)
-    assert vm.test_conf is tc             # set on the instance
-    assert tc.host_fdt == "/b/host.dtb"   # built up front
-    assert built == [tc]
-    assert captured == dict(memory=2048, cpus=4,
-                            mirror_console=False, timeout=120)
+    assert vm.test_conf is tc  # set on the instance
+    assert tc.host_fdt == "/b/host.dtb"  # built up front
+    assert tc.aia_irqs == (15, 16)
+    assert captured == dict(memory=2048, cpus=4, mirror_console=False, timeout=120)

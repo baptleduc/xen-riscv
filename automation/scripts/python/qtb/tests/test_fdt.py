@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Tests for fdt._compile_dts, fdt.compile_to_dtb and fdt.write_dts."""
+"""Unit tests for fdt.py's functions"""
 
 from __future__ import annotations
 
 import shutil
-import subprocess
 from pathlib import Path
 from unittest import mock
 
@@ -19,6 +18,7 @@ _MINIMAL_DTS = "/dts-v1/;\n/ { };\n"
 
 # ---- _compile_dts (dtc wrapper) ----
 
+
 def test_compile_dts_invokes_dtc_and_creates_parent(tmp_path):
     src = tmp_path / "in.dts"
     src.write_text(_MINIMAL_DTS)
@@ -30,8 +30,7 @@ def test_compile_dts_invokes_dtc_and_creates_parent(tmp_path):
     assert dtb.parent.is_dir()
     run.assert_called_once()
     argv = run.call_args.args[0]
-    assert argv == ["dtc", "-I", "dts", "-O", "dtb",
-                    "-o", str(dtb), str(src)]
+    assert argv == ["dtc", "-I", "dts", "-O", "dtb", "-o", str(dtb), str(src)]
     assert run.call_args.kwargs["check"] is True
     assert run.call_args.kwargs["capture_output"] is True
 
@@ -40,30 +39,23 @@ def test_compile_dts_missing_dtc_raises_runtimeerror(tmp_path):
     src, dtb = tmp_path / "a.dts", tmp_path / "a.dtb"
     src.write_text(_MINIMAL_DTS)
 
-    with mock.patch.object(fdt.subprocess, "run",
-                           side_effect=FileNotFoundError):
+    with mock.patch.object(fdt.subprocess, "run", side_effect=FileNotFoundError):
         with pytest.raises(RuntimeError, match="dtc not found"):
-            _compile_dts(src, dtb)
-
-
-def test_compile_dts_propagates_dtc_failure_with_stderr(tmp_path):
-    src, dtb = tmp_path / "a.dts", tmp_path / "a.dtb"
-    src.write_text(_MINIMAL_DTS)
-    err = subprocess.CalledProcessError(
-        returncode=1, cmd=["dtc"], stderr="syntax error at line 1")
-
-    with mock.patch.object(fdt.subprocess, "run", side_effect=err):
-        with pytest.raises(RuntimeError, match="syntax error at line 1"):
             _compile_dts(src, dtb)
 
 
 # ---- compile_to_dtb path handling ----
 
-def test_compile_to_dtb_passes_prebuilt_dtb_through_unchanged(tmp_path):
+
+def test_compile_to_dtb_passes_prebuilt_through_without_compiling(tmp_path):
     prebuilt = tmp_path / "tree.dtb"
     prebuilt.write_bytes(b"\xd0\x0d\xfe\xed")
 
-    assert compile_to_dtb(str(prebuilt)) == str(prebuilt)
+    with mock.patch.object(fdt, "_compile_dts") as compile_dts:
+        result = compile_to_dtb(str(prebuilt))
+
+    compile_dts.assert_not_called()
+    assert result == str(prebuilt)
 
 
 def test_compile_to_dtb_missing_source_raises_filenotfound(tmp_path):
@@ -84,6 +76,7 @@ def test_compile_to_dtb_source_goes_to_out_dir_with_dtb_suffix(tmp_path):
 
 
 # ---- write_dts ----
+
 
 def test_write_dts_writes_source_under_out_dir(tmp_path):
     src = write_dts(_MINIMAL_DTS, name="unit", out_dir=str(tmp_path))

@@ -56,6 +56,7 @@ class DomuConfig:
 
 @dataclass
 class TestConfig:
+    __test__ = False # not a pytest test class
     name: str
     pcpu: int
     memory: int  # MB

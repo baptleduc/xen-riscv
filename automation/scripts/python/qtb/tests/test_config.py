@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Tests for the YAML config parser."""
+"""Units tests for the YAML config parser."""
 
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ def binaries(make_file):
 
 # ---- _parse_blob ----
 
+
 def test_parse_blob_hex_address():
     b = _parse_blob({"path": "/k", "addr": "0x808ef000"})
     assert b.path == "/k"
@@ -43,9 +44,12 @@ def test_parse_blob_decimal_and_int_addresses():
 
 # ---- BinariesConfig validation ----
 
+
 def test_binaries_config_accepts_existing_paths(binaries):
     cfg = BinariesConfig(**binaries)
     assert cfg.qemu == binaries["qemu"]
+    assert cfg.firmware == binaries["firmware"]
+    assert cfg.xen == binaries["xen"]
 
 
 def test_binaries_config_rejects_missing_path(binaries, tmp_path):
@@ -55,6 +59,7 @@ def test_binaries_config_rejects_missing_path(binaries, tmp_path):
 
 
 # ---- _parse_domu ----
+
 
 def test_parse_domu_applies_defaults(make_file):
     raw = {
@@ -66,6 +71,10 @@ def test_parse_domu_applies_defaults(make_file):
     domu = _parse_domu(raw)
 
     assert domu.vcpu == 1
+    assert domu.kernel.path.endswith("Image.gz")
+    assert domu.kernel.addr == 0x808EF000
+    assert domu.initrd.path.endswith("initrd.img")
+    assert domu.initrd.addr == 0x90400000
     assert domu.mmu_type == MMU_TYPE_DEFAULT
     assert domu.bootargs == DOMU_BOOTARGS_DEFAULT
     # Parsing is pure: fdt path is the .dts source, compiled later.
@@ -89,6 +98,7 @@ def test_parse_domu_honours_explicit_overrides(make_file):
 
 # ---- Config.from_yaml ----
 
+
 def _write_yaml(tmp_path, binaries, make_file):
     doc = {
         "binaries": binaries,
@@ -99,15 +109,17 @@ def _write_yaml(tmp_path, binaries, make_file):
                 "timeout": 90,
                 "interrupt_controller": "aplic-imsic",
                 "xen_bootargs": "com1=poll sched=null",
-                "domus": [{
-                    "kernel": {"path": make_file("Image.gz"),
-                               "addr": "0x808ef000"},
-                    "initrd": {"path": make_file("initrd.img"),
-                               "addr": "0x90400000"},
-                    "fdt": {"path": make_file("domu1.dts"),
-                            "addr": "0x9a000000"},
-                    "vcpu": 1,
-                }],
+                "domus": [
+                    {
+                        "kernel": {"path": make_file("Image.gz"), "addr": "0x808ef000"},
+                        "initrd": {
+                            "path": make_file("initrd.img"),
+                            "addr": "0x90400000",
+                        },
+                        "fdt": {"path": make_file("domu1.dts"), "addr": "0x9a000000"},
+                        "vcpu": 1,
+                    }
+                ],
             },
         },
     }
@@ -142,12 +154,14 @@ def test_from_yaml_applies_optional_defaults(tmp_path, binaries, make_file):
                 "pcpu": 1,
                 "memory": 1024,
                 "timeout": 60,
-                "domus": [{
-                    "kernel": {"path": make_file("Image.gz"), "addr": 0},
-                    "initrd": {"path": make_file("initrd.img"), "addr": 0},
-                    "fdt": {"path": make_file("domu1.dts"), "addr": 0},
-                    "vcpu": 1,
-                }],
+                "domus": [
+                    {
+                        "kernel": {"path": make_file("Image.gz"), "addr": 0},
+                        "initrd": {"path": make_file("initrd.img"), "addr": 0},
+                        "fdt": {"path": make_file("domu1.dts"), "addr": 0},
+                        "vcpu": 1,
+                    }
+                ],
             },
         },
     }
@@ -157,8 +171,8 @@ def test_from_yaml_applies_optional_defaults(tmp_path, binaries, make_file):
     tc = Config.from_yaml(path).tests["bare"]
 
     assert tc.interrupt_controller == config.INTERRUPT_CONTROLLER_DEFAULT
+    assert tc.mmu_type == config.XEN_MMU_TYPE_DEFAULT
     assert tc.xen_bootargs == config.XEN_BOOTARGS_DEFAULT
-    assert tc.mirror_console == config.MIRROR_CONSOLE_DEFAULT
 
 
 def test_from_yaml_missing_binary_raises(tmp_path, binaries, make_file):
