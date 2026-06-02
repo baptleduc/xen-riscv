@@ -24,6 +24,7 @@
 #include <asm/riscv_encoding.h>
 #include <asm/sbi.h>
 #include <asm/p2m.h>
+#include <asm/vmid.h>
 #include <asm/vtimer.h>
 
 struct csr_masks {
@@ -201,6 +202,8 @@ int arch_vcpu_create(struct vcpu *v)
     /* Idle VCPUs don't need the rest of this setup */
     if ( is_idle_vcpu(v) )
         return 0;
+
+    v->arch.last_pcpu = NR_CPUS;
 
     vcpu_csr_init(v);
 
@@ -469,6 +472,17 @@ static void ctxt_switch_to(struct vcpu *n)
 
         return;
     }
+
+    /*
+     * If this vCPU last ran on a different pCPU, invalidate its VMID so
+     * vmid_handle_vmenter() assigns a fresh one from the current pCPU's pool.
+     * Without this, two pCPUs could independently assign the same
+     * (generation, vmid) pair, generation counters start at the same value
+     * on all pCPUs and increment independently, causing TLB contamination.
+     */
+    if ( n->arch.last_pcpu != smp_processor_id() )
+        vmid_flush_vcpu(n);
+    n->arch.last_pcpu = smp_processor_id();
 
     vtimer_ctxt_switch_to(n);
 

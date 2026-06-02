@@ -30,6 +30,12 @@ struct arch_vcpu {
     struct vcpu_vmid vmid;
 
     /*
+     * The last physical CPU this vCPU ran on. Initialised to NR_CPUS
+     * (never ran).
+     */
+    unsigned int last_pcpu;
+
+    /*
      * Callee saved registers for Xen's state used to switch from
      * prev's stack to the next's stack during context switch.
      */
