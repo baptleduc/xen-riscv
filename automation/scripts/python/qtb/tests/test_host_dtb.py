@@ -81,12 +81,12 @@ def test_domain_node_reg_uses_real_file_sizes(make_file):
     assert "reg = <0x808ef000 0x20>;" in node
 
 
-# ---- render_xen_dts ----
+# ---- _render_xen_dts ----
 
 def test_render_injects_domains_and_bootargs(make_file):
     tc = _testconfig([_domu(make_file), _domu(make_file)],
                      xen_bootargs="com1=poll sched=null")
-    out = host_dtb.render_xen_dts(tc)
+    out = host_dtb._render_xen_dts(tc)
 
     assert host_dtb._DOMAINS_MARKER not in out  # marker consumed
     assert 'xen,xen-bootargs = "com1=poll sched=null";' in out
@@ -97,7 +97,7 @@ def test_render_injects_domains_and_bootargs(make_file):
 def test_render_unknown_interrupt_controller_raises(make_file):
     tc = _testconfig([_domu(make_file)], ic="does-not-exist")
     with pytest.raises(FileNotFoundError, match="does-not-exist"):
-        host_dtb.render_xen_dts(tc)
+        host_dtb._render_xen_dts(tc)
 
 
 def test_render_missing_marker_raises(make_file, tmp_path, monkeypatch):
@@ -107,7 +107,7 @@ def test_render_missing_marker_raises(make_file, tmp_path, monkeypatch):
 
     tc = _testconfig([_domu(make_file)])
     with pytest.raises(RuntimeError, match="missing"):
-        host_dtb.render_xen_dts(tc)
+        host_dtb._render_xen_dts(tc)
 
 
 # ---- build_device_trees ----
@@ -117,7 +117,7 @@ def test_build_device_trees_compiles_domus_and_host(make_file):
     tc = _testconfig([domu])
     host_src = str(domu.fdt.path)  # reuse a real file so write_dts's path exists
 
-    # Identity compile keeps the DomU .dtb path real so render_xen_dts can
+    # Identity compile keeps the DomU .dtb path real so _render_xen_dts can
     # stat it; the host source is written for real then "compiled".
     with mock.patch.object(host_dtb, "write_dts",
                            return_value=host_src) as write_dts, \

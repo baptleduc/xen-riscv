@@ -72,7 +72,7 @@ def _domain_node(index: int, domu: DomuConfig) -> str:
     return f"DOMU{index} {{\n{inner}\n}};"
 
 
-def render_xen_dts(tc: TestConfig) -> str:
+def _render_xen_dts(tc: TestConfig) -> str:
     """Render the Xen host device tree source text for `tc`."""
     base = DTS_DIR / f"host-{tc.interrupt_controller}.dts"
     if not base.exists():
@@ -103,6 +103,6 @@ def build_device_trees(tc: TestConfig) -> str:
     """
     for domu in tc.domus:
         domu.fdt.path = compile_to_dtb(domu.fdt.path)
-    src = write_dts(render_xen_dts(tc), name=tc.name)
+    src = write_dts(_render_xen_dts(tc), name=tc.name)
     tc.host_fdt = compile_to_dtb(src)
     return tc.host_fdt

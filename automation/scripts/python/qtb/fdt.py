@@ -16,7 +16,7 @@ from pathlib import Path
 DTB_OUT_DIR = "./binaries"
 
 
-def compile_dts(src: Path, dtb: Path) -> None:
+def _compile_dts(src: Path, dtb: Path) -> None:
     """Compile a .dts source into dtb with dtc, creating its parent dir."""
     dtb.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -52,7 +52,7 @@ def compile_to_dtb(source: str, out_dir: str = DTB_OUT_DIR) -> str:
     if src.suffix == ".dtb":  # already compiled, nothing to do
         return source
     dtb = Path(out_dir) / (src.stem + ".dtb")
-    compile_dts(src, dtb)
+    _compile_dts(src, dtb)
     return str(dtb)
 
 

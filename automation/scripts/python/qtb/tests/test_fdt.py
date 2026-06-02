@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Tests for fdt.compile_dts, fdt.compile_to_dtb and fdt.write_dts."""
+"""Tests for fdt._compile_dts, fdt.compile_to_dtb and fdt.write_dts."""
 
 from __future__ import annotations
 
@@ -11,13 +11,13 @@ from unittest import mock
 import pytest
 
 import fdt
-from fdt import compile_dts, compile_to_dtb, write_dts
+from fdt import _compile_dts, compile_to_dtb, write_dts
 
 _HAS_DTC = shutil.which("dtc") is not None
 _MINIMAL_DTS = "/dts-v1/;\n/ { };\n"
 
 
-# ---- compile_dts (dtc wrapper) ----
+# ---- _compile_dts (dtc wrapper) ----
 
 def test_compile_dts_invokes_dtc_and_creates_parent(tmp_path):
     src = tmp_path / "in.dts"
@@ -25,7 +25,7 @@ def test_compile_dts_invokes_dtc_and_creates_parent(tmp_path):
     dtb = tmp_path / "out" / "in.dtb"  # parent does not exist yet
 
     with mock.patch.object(fdt.subprocess, "run") as run:
-        compile_dts(src, dtb)
+        _compile_dts(src, dtb)
 
     assert dtb.parent.is_dir()
     run.assert_called_once()
@@ -43,7 +43,7 @@ def test_compile_dts_missing_dtc_raises_runtimeerror(tmp_path):
     with mock.patch.object(fdt.subprocess, "run",
                            side_effect=FileNotFoundError):
         with pytest.raises(RuntimeError, match="dtc not found"):
-            compile_dts(src, dtb)
+            _compile_dts(src, dtb)
 
 
 def test_compile_dts_propagates_dtc_failure_with_stderr(tmp_path):
@@ -54,7 +54,7 @@ def test_compile_dts_propagates_dtc_failure_with_stderr(tmp_path):
 
     with mock.patch.object(fdt.subprocess, "run", side_effect=err):
         with pytest.raises(RuntimeError, match="syntax error at line 1"):
-            compile_dts(src, dtb)
+            _compile_dts(src, dtb)
 
 
 # ---- compile_to_dtb path handling ----
@@ -76,7 +76,7 @@ def test_compile_to_dtb_source_goes_to_out_dir_with_dtb_suffix(tmp_path):
     src.write_text(_MINIMAL_DTS)
     out = tmp_path / "binaries"
 
-    with mock.patch.object(fdt, "compile_dts") as compile_mock:
+    with mock.patch.object(fdt, "_compile_dts") as compile_mock:
         result = compile_to_dtb(str(src), out_dir=str(out))
 
     assert result == str(out / "domu1.dtb")
