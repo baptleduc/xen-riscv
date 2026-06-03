@@ -32,26 +32,23 @@ PASS = b"AIA IS OK"
 FAIL = b"NOT OK"
 
 
-def run_test(
+def catch_expected_from_domu(
     vm: RiscvTestMachine,
     domu: DomuConfig,
     timeout: int,
     console_index: int,
-    mirror_console: bool,
 ) -> None:
-    """Boot `domu` and raise unless its console prints the success marker."""
-    vm.set_console(console_index=console_index)
-    with vm:
-        vm.launch()
-        assert vm.console is not None
-        # Console only exists once launched.
-        vm.console.set_mirror(mirror_console)
-        vm.console.expect(HELLO, timeout)
-        vm.console.expect(READY, timeout)
-        vm.inject_fakedev_irq(domu)
-        index = vm.console.expect([PASS, FAIL], timeout=timeout)
-        if index != 0:
-            raise RuntimeError(f"DomU printed {FAIL.decode()!r}")
+    """Wait on `domu`'s console and raise unless it prints the success marker.
+
+    The machine must already be launched (consoles only exist after launch).
+    """
+    domu_cons = vm.get_extra_console(console_index)
+    domu_cons.expect(HELLO, timeout)
+    domu_cons.expect(READY, timeout)
+    vm.inject_fakedev_irq(domu)
+    index = domu_cons.expect(PASS, timeout=timeout)
+    if index != 0:
+        raise RuntimeError(f"DomU printed {FAIL.decode()!r}")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -74,7 +71,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--mirror-console",
         action=argparse.BooleanOptionalAction,
-        default=True,
+        default=False,
         help="Mirror the guest console to stdout (default %(default)s).",
     )
     ns = parser.parse_args(argv)
@@ -94,14 +91,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
 
     tc = cfg.tests[ns.test]
-    vm = RiscvTestMachine.from_testconfig(tc)
-
-    for i, domu in enumerate(tc.domus):
-        try:
-            run_test(vm, domu, tc.timeout, i + 1, ns.mirror_console)
-        except Exception as exc:
-            print(f"FAIL: {tc.name}{exc}", file=sys.stderr, flush=True)
-            return 1
+    vm = RiscvTestMachine.from_testconfig(tc, mirror_console=ns.mirror_console)
+    with vm:
+        vm.launch()
+        # con0 is the base console; extras are con1..conN, so i is the index.
+        for i, domu in enumerate(tc.domus, start=1):
+            try:
+                catch_expected_from_domu(vm, domu, tc.timeout, i)
+            except Exception as exc:
+                print(f"FAIL: {tc.name}: {exc}", file=sys.stderr, flush=True)
+                return 1
 
     print(f"PASS: {tc.name}", flush=True)
     return 0

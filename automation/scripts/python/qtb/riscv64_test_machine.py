@@ -8,6 +8,9 @@ from config import DomuConfig, TestConfig
 from host_dtb import build_device_trees
 from qemu.qtb import QtbMachine
 
+MIRROR_CONSOLE_DEFAULT: bool = False
+EXTRA_CONS_LOG_DIR_DEFAULT: str = "log"
+
 
 class RiscvTestMachine(QtbMachine):
     arch_name = "riscv64"
@@ -15,31 +18,38 @@ class RiscvTestMachine(QtbMachine):
 
     def __init__(
         self,
-        test_conf: TestConfig,
+        tc: TestConfig,
         *,
-        memory: int,
-        cpus: int,
         mirror_console: bool,
-        timeout: float,
+        extra_cons_log_dir: str,
     ) -> None:
-        self.test_conf = test_conf
+        self.test_conf = tc
         self._aplic_s_path: str | None = None
         super().__init__(
-            memory=memory, cpus=cpus, mirror_console=mirror_console, timeout=timeout
+            memory=tc.memory,
+            cpus=tc.pcpu,
+            mirror_console=mirror_console,
+            timeout=tc.timeout,
+            nb_extra_cons=len(tc.domus),
+            extra_cons_log_dir=extra_cons_log_dir,
         )
 
     @classmethod
-    def from_testconfig(cls, test_conf: TestConfig) -> "RiscvTestMachine":
+    def from_testconfig(
+        cls,
+        test_conf: TestConfig,
+        *,
+        mirror_console: bool = MIRROR_CONSOLE_DEFAULT,
+        extra_cons_log_dir: str = EXTRA_CONS_LOG_DIR_DEFAULT,
+    ) -> "RiscvTestMachine":
         # Compile the DomU and Xen host device trees once, up front.
         build_device_trees(test_conf)
         return cls(
             test_conf,
-            memory=test_conf.memory,
-            cpus=test_conf.pcpu,
             # Start quiet, could be changed at runtime via
             # GuestConsoleSession.set_mirror() once the consoles exist.
-            mirror_console=False,
-            timeout=test_conf.timeout,
+            mirror_console=mirror_console,
+            extra_cons_log_dir=extra_cons_log_dir,
         )
 
     @staticmethod

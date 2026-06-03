@@ -6,12 +6,12 @@ binaries:
   xen:     ./binaries/xen
 
 tests:
-  qemu900-dom0less-1smp-1domu-1vcpu-aplic-msic-test:
+  dom0less-1smp-1domu-1vcpu-aplic-imsic-test:
     pcpu:     1
     memory: 2048
     interrupt_controller: aplic-imsic
     mmu_type: sv48
-    xen_bootargs: "com1=poll sched=null"
+    xen_bootargs: "sched=null"
     timeout: 120
     domus:
       - kernel:   { addr: 0x808ef000, path: ./binaries/Image.gz }
@@ -21,27 +21,27 @@ tests:
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8 earlycon=sbi"
 
-  qemu900-dom0less-4smp-1domu-2vcpu-aplic-msic-test:
+  dom0less-4smp-1domu-2vcpu-aplic-imsic-test:
     pcpu:     4
     memory: 2048
     interrupt_controller: aplic-imsic
     mmu_type: sv48
-    xen_bootargs: "com1=poll sched=null"
+    xen_bootargs: "sched=null"
     timeout: 120
     domus:
       - kernel:   { addr: 0x808ef000, path: ./binaries/Image.gz }
         initrd:   { addr: 0x90400000, path: ./binaries/initrd.img }
-        fdt:      { addr: 0x9A000000, path: ./binaries/domu1.dts }
+        fdt:      { addr: 0x9A000000, path: ./dts/domu1.dts }
         vcpu:     2
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
 
-  qemu900-dom0less-4smp-2domu-2vcpu-aplic-msic-test:
+  dom0less-4smp-2domu-2vcpu-aplic-imsic-test:
     pcpu:     4
     memory: 2048
     interrupt_controller: aplic-imsic
     mmu_type: sv48
-    xen_bootargs: "com1=poll sched=null"
+    xen_bootargs: "sched=null"
     timeout: 120
     domus:
       - kernel:   { addr: 0x808ef000, path: ./binaries/Image.gz }
@@ -57,22 +57,42 @@ tests:
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
 
-  qemu900-dom0less-1smp-2domu-1vcpu-aplic-msic-test:
+  dom0less-1smp-2domu-1vcpu-aplic-imsic-test:
     pcpu:     1
     memory: 2048
     interrupt_controller: aplic-imsic
     mmu_type: sv48
-    xen_bootargs: "com1=poll sched=null"
+    xen_bootargs: "sched=null"
     domus:
       - kernel:   { addr: 0x808ef000, path: ./binaries/Image.gz }
         initrd:   { addr: 0x90400000, path: ./binaries/initrd.img }
-        fdt:      { addr: 0x9A000000, path: ./binaries/domu1.dts }
+        fdt:      { addr: 0x9A000000, path: ./dts/domu1.dts }
         vcpu:     1
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
       - kernel:   { addr: 0xa0000000, path: ./binaries/Image.gz }
         initrd:   { addr: 0xb0000000, path: ./binaries/initrd.img }
-        fdt:      { addr: 0xC0000000, path: ./binaries/domu2.dts }
+        fdt:      { addr: 0xC0000000, path: ./dts/domu2.dts }
+        vcpu:     1
+        mmu_type: sv48
+        bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
+
+  dom0less-1smp-2domu-2vcpu-aplic-imsic-test:
+    pcpu:     1
+    memory: 2048
+    interrupt_controller: aplic-imsic
+    mmu_type: sv48
+    xen_bootargs: "sched=null"
+    domus:
+      - kernel:   { addr: 0x808ef000, path: ./binaries/Image.gz }
+        initrd:   { addr: 0x90400000, path: ./binaries/initrd.img }
+        fdt:      { addr: 0x9A000000, path: ./dts/domu1.dts }
+        vcpu:     1
+        mmu_type: sv48
+        bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
+      - kernel:   { addr: 0xa0000000, path: ./binaries/Image.gz }
+        initrd:   { addr: 0xb0000000, path: ./binaries/initrd.img }
+        fdt:      { addr: 0xC0000000, path: ./dts/domu2.dts }
         vcpu:     1
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
