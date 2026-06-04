@@ -71,12 +71,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="List the test cases in the config and exit.",
     )
     parser.add_argument(
-        "--mirror-console",
-        action=argparse.BooleanOptionalAction,
-        default=False,
-        help="Mirror the guest console to stdout (default %(default)s).",
-    )
-    parser.add_argument(
         "--log-dir",
         default=None,
         metavar="DIR",
