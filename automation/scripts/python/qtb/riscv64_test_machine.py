@@ -3,13 +3,12 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Optional, Sequence
 from config import DomuConfig, TestConfig
 from host_dtb import build_device_trees
 from qemu.qtb import QtbMachine
 
 MIRROR_CONSOLE_DEFAULT: bool = False
-EXTRA_CONS_LOG_DIR_DEFAULT: str = "log"
 
 
 class RiscvTestMachine(QtbMachine):
@@ -21,17 +20,17 @@ class RiscvTestMachine(QtbMachine):
         tc: TestConfig,
         *,
         mirror_console: bool,
-        extra_cons_log_dir: str,
+        log_dir: Optional[str] = None,
     ) -> None:
         self.test_conf = tc
-        self._aplic_s_path: str | None = None
+        self._aplic_s_path: Optional[str] = None
         super().__init__(
             memory=tc.memory,
             cpus=tc.pcpu,
             mirror_console=mirror_console,
             timeout=tc.timeout,
-            nb_extra_cons=len(tc.domus),
-            extra_cons_log_dir=extra_cons_log_dir,
+            num_extra_consoles=len(tc.domus),
+            log_dir=log_dir,
         )
 
     @classmethod
@@ -40,16 +39,14 @@ class RiscvTestMachine(QtbMachine):
         test_conf: TestConfig,
         *,
         mirror_console: bool = MIRROR_CONSOLE_DEFAULT,
-        extra_cons_log_dir: str = EXTRA_CONS_LOG_DIR_DEFAULT,
+        log_dir: Optional[str] = None,
     ) -> "RiscvTestMachine":
         # Compile the DomU and Xen host device trees once, up front.
         build_device_trees(test_conf)
         return cls(
             test_conf,
-            # Start quiet, could be changed at runtime via
-            # GuestConsoleSession.set_mirror() once the consoles exist.
+            log_dir=log_dir,
             mirror_console=mirror_console,
-            extra_cons_log_dir=extra_cons_log_dir,
         )
 
     @staticmethod

@@ -25,6 +25,8 @@ from typing import Optional, Sequence
 from config import Config, DomuConfig
 from riscv64_test_machine import RiscvTestMachine
 
+LOG_DIR_DEFAULT = "log"
+
 # DomU console markers printed by rcS_aia
 HELLO = b"Hello RISC-V World"
 READY = b"AIA is READY"
@@ -74,6 +76,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default=False,
         help="Mirror the guest console to stdout (default %(default)s).",
     )
+    parser.add_argument(
+        "--log-dir",
+        default=None,
+        metavar="DIR",
+        help="Directory for all logs (QEMU process log, qtest, and "
+        "the consoles as con<N>.log). When unset, no logs are "
+        "written.",
+    )
     ns = parser.parse_args(argv)
 
     cfg = Config.from_yaml(ns.config)
@@ -91,7 +101,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
 
     tc = cfg.tests[ns.test]
-    vm = RiscvTestMachine.from_testconfig(tc, mirror_console=ns.mirror_console)
+    vm = RiscvTestMachine.from_testconfig(
+        tc, log_dir=ns.log_dir, mirror_console=ns.mirror_console
+    )
     with vm:
         vm.launch()
         # con0 is the base console; extras are con1..conN, so i is the index.
