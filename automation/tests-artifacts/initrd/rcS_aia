@@ -1,0 +1,64 @@
+#!/bin/sh
+# Test that the RISC-V AIA works correctly
+# by verifying both lines fired exactly once.
+
+echo "Hello RISC-V World"
+
+mountpoint -q /proc || mount -t proc proc /proc
+mountpoint -q /sys  || mount -t sysfs sysfs /sys
+
+echo "AIA is READY"
+
+cat /proc/interrupts
+
+# Retrieve the IRQ number assigned to fakedev-irq by the kernel.
+irq=$(grep -m1 'fakedev-irq' /proc/interrupts | tr -d ' ' | cut -d: -f1)
+
+# smp_affinity_list gives the CPUs allowed to handle this IRQ (e.g. "0-3" or "0,2").
+# We use it to restrict which /proc/interrupts columns to sum, so the check is
+# correct regardless of whether the IRQ is pinned to a subset of CPUs or not.
+affinity=$(cat /proc/irq/"$irq"/smp_affinity_list)
+
+count_fakedev_irq_fired() {
+    # Count how many fakedev-irq interrupt lines have fired exactly once.
+    #
+    # fakedev-irq exposes two interrupt lines, each appearing as a separate row
+    # in /proc/interrupts. For each row, sum only the per-CPU columns allowed by
+    # the affinity mask and count the rows whose sum equals 1 (fired once).
+    #
+    # Globals:
+    #   affinity - CPU list (e.g. "0-3" or "0,2") selecting which columns to sum.
+    # Outputs:
+    #   Prints the number of lines that fired exactly once to stdout.
+    #   2 means both lines fired exactly once -> AIA works.
+    #
+    # /proc/interrupts format:
+    #            CPU0       CPU1       CPU2
+    #   42:         1          0          0   ...   fakedev-irq
+
+    # awk field holding CPU0's count: $1 is the "42:" IRQ label, $2 is CPU0,
+    # so CPU N lives in field N + cpu0_field.
+    cpu0_field=2
+    grep 'fakedev-irq' /proc/interrupts | awk -v aff="$affinity" -v cpu0_field="$cpu0_field" '
+    BEGIN {
+        n = split(aff, parts, ",")
+        for (i = 1; i <= n; i++) {
+            if (split(parts[i], r, "-") == 2)
+                for (j = r[1]; j <= r[2]; j++) col[j + cpu0_field] = 1
+            else
+                col[parts[i] + cpu0_field] = 1
+        }
+    }
+    { s = 0; for (c in col) s += $c; if (s == 1) cnt++ }
+    END { print cnt + 0 }
+    '
+}
+
+# Poll periodically until both interrupt lines have fired exactly once.
+while true; do
+    count=$(count_fakedev_irq_fired)
+    [ "$count" -eq 2 ] && break
+    sleep 2
+done
+
+echo "AIA IS OK"
