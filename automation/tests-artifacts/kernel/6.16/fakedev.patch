@@ -1,0 +1,125 @@
+From 3e3b332de04d4ee2aecdbfc9d80c4b57212bd924 Mon Sep 17 00:00:00 2001
+From: Romain Caritey <romain.caritey@microchip.com>
+Date: Wed, 24 Jan 2024 18:56:53 +0200
+Subject: [PATCH] riscv: add minimal fakedev driver
+
+The patch adds a driver for a device to test that passthrough
+is working fine for the case of APLIC, IMSIC virtualization.
+
+The driver registers an interrupt handler for each interrupt of the
+fake device described in the device tree.
+
+Interrupts are injected from the host over qtest,
+which lets the test exercise the APLIC/IMSIC virtualization path without
+guest cooperation. There are two devices in case you want to test it
+with 2 domus, one device per dom.
+
+Device with address e000000 owns interrupts 15 and 16.
+Device with address e001000 owns interrupts 17 and 18.
+
+In the guest passthrough dts add this node (interrupts cells are
+<irq IRQ_TYPE_EDGE_RISING> with IRQ_TYPE_EDGE_RISING == 1, see
+include/dt-bindings/interrupt-controller/irq.h):
+
+fakedev-irq@e000000 {
+  compatible = "mchp,fakedev-irq";
+  reg = <0x0 0xe000000 0x0 0x1000>;
+  interrupt-parent = <&intc>;
+  interrupts = <15 IRQ_TYPE_EDGE_RISING 16 IRQ_TYPE_EDGE_RISING>;
+  xen,reg = <0x0 0xe000000 0x0 0x1000 0x0 0xe000000>;
+  xen,path = "/soc/fakedev-irq@e000000";
+  xen,force-assign-without-iommu;
+};
+
+or
+
+fakedev-irq@e001000 {
+  compatible = "mchp,fakedev-irq";
+  reg = <0x0 0xe001000 0x0 0x1000>;
+  interrupt-parent = <&intc>;
+  interrupts = <17 IRQ_TYPE_EDGE_RISING 18 IRQ_TYPE_EDGE_RISING>;
+  xen,reg = <0x0 0xe001000 0x0 0x1000 0x0 0xe001000>;
+  xen,path = "/soc/fakedev-irq@e001000";
+  xen,force-assign-without-iommu;
+};
+
+Signed-off-by: Romain Caritey <romain.caritey@microchip.com>
+Signed-off-by: Oleksii Kurochko <oleksii.kurochko@gmail.com>
+[only keep the probe part]
+Signed-off-by: Baptiste Le Duc <baptiste.le-duc@vates.tech>
+---
+ drivers/misc/Makefile      |  1 +
+ drivers/misc/fakedev-irq.c | 49 ++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 50 insertions(+)
+ create mode 100644 drivers/misc/fakedev-irq.c
+
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index 917b9a7183aa..78f545ef02cc 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -68,6 +68,7 @@ obj-$(CONFIG_TMR_MANAGER)      += xilinx_tmr_manager.o
+ obj-$(CONFIG_TMR_INJECT)	+= xilinx_tmr_inject.o
+ obj-$(CONFIG_TPS6594_ESM)	+= tps6594-esm.o
+ obj-$(CONFIG_TPS6594_PFSM)	+= tps6594-pfsm.o
++obj-y += fakedev-irq.o
+ obj-$(CONFIG_NSM)		+= nsm.o
+ obj-$(CONFIG_MARVELL_CN10K_DPI)	+= mrvl_cn10k_dpi.o
+ lan966x-pci-objs		:= lan966x_pci.o
+diff --git a/drivers/misc/fakedev-irq.c b/drivers/misc/fakedev-irq.c
+new file mode 100644
+index 000000000000..a3eefe4aec3e
+--- /dev/null
++++ b/drivers/misc/fakedev-irq.c
+@@ -0,0 +1,49 @@
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++
++static irqreturn_t fakedev_irq_irq_handler(int irq, void *data)
++{
++    return IRQ_HANDLED;
++}
++
++static int fakedev_irq_probe(struct platform_device *pdev)
++{
++    struct device *dev = &pdev->dev;
++    int ret, irq, res_num = 0;
++
++    while ((irq = platform_get_irq_optional(pdev, res_num)) != -ENXIO) {
++        if (irq < 0)
++            return irq;
++
++        ret = devm_request_irq(dev, irq, fakedev_irq_irq_handler,
++                               0, "fakedev-irq", dev);
++        if (ret) {
++            dev_err(dev, "request_irq() failed\n");
++            return ret;
++        }
++        dev_info(dev, "interrupt %u enabled\n", irq);
++        res_num++;
++    }
++
++    return 0;
++}
++
++static const struct of_device_id fakedev_irq_of_match[] = {
++    { .compatible = "mchp,fakedev-irq", },
++    { }
++};
++MODULE_DEVICE_TABLE(of, fakedev_irq_of_match);
++
++static struct platform_driver fakedev_irq_driver = {
++    .probe = fakedev_irq_probe,
++    .driver = {
++        .name = "fakedev-irq",
++        .of_match_table = fakedev_irq_of_match,
++    },
++};
++module_platform_driver(fakedev_irq_driver);
++
++MODULE_DESCRIPTION("fake device interrupts test driver");
++MODULE_LICENSE("GPL");
+-- 
+2.54.0
+
