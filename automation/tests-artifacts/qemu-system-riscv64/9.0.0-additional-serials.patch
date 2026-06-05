@@ -1,0 +1,141 @@
+From ada705349e9bc5713a38e7bf7ec5bf86efe0166f Mon Sep 17 00:00:00 2001
+From: Oleksii Kurochko <oleksii.kurochko@gmail.com>
+Date: Thu, 1 Aug 2024 18:35:06 +0200
+Subject: [PATCH] add virtuals uarts
+
+Add a fakedev device as an unimplemented MMIO device to let the host
+inject IRQs.
+
+Add 3 additional virtual ns16550a UARTs to test the DomU console
+output.
+
+Co-authored-by: Baptiste Le Duc <baptiste.le-duc@vates.tech>
+Co-authored-by: Romain Caritey <romain.caritey@microchip.com>
+Signed-off-by: Oleksii Kurochko <oleksii.kurochko@gmail.com>
+---
+diff --git a/hw/riscv/virt.c b/hw/riscv/virt.c
+index d171e74f7b..15ab4b4afd 100644
+--- a/hw/riscv/virt.c
++++ b/hw/riscv/virt.c
+@@ -55,6 +55,7 @@
+ #include "hw/acpi/aml-build.h"
+ #include "qapi/qapi-visit-common.h"
+ #include "hw/virtio/virtio-iommu.h"
++#include "hw/misc/unimp.h"
+ 
+ /* KVM AIA only supports APLIC MSI. APLIC Wired is always emulated by QEMU. */
+ static bool virt_use_kvm_aia(RISCVVirtState *s)
+@@ -80,6 +81,9 @@ static const MemMapEntry virt_memmap[] = {
+     [VIRT_APLIC_M] =      {  0xc000000, APLIC_SIZE(VIRT_CPUS_MAX) },
+     [VIRT_APLIC_S] =      {  0xd000000, APLIC_SIZE(VIRT_CPUS_MAX) },
+     [VIRT_UART0] =        { 0x10000000,         0x100 },
++    [VIRT_UART1] =        { 0x11001000,        0x1000 },
++    [VIRT_UART2] =        { 0x11002000,        0x1000 },
++    [VIRT_UART3] =        { 0x11003000,        0x1000 },
+     [VIRT_VIRTIO] =       { 0x10001000,        0x1000 },
+     [VIRT_FW_CFG] =       { 0x10100000,          0x18 },
+     [VIRT_FLASH] =        { 0x20000000,     0x4000000 },
+@@ -905,25 +909,28 @@ static void create_fdt_reset(RISCVVirtState *s, const MemMapEntry *memmap,
+ }
+ 
+ static void create_fdt_uart(RISCVVirtState *s, const MemMapEntry *memmap,
+-                            uint32_t irq_mmio_phandle)
++                            uint32_t irq_mmio_phandle,
++                            unsigned long virt_uart_addr,
++                            unsigned long virt_uart_irq_num)
+ {
+     g_autofree char *name = NULL;
+     MachineState *ms = MACHINE(s);
+ 
+-    name = g_strdup_printf("/soc/serial@%lx", (long)memmap[VIRT_UART0].base);
++    name = g_strdup_printf("/soc/serial@%lx", (long)memmap[virt_uart_addr].base);
+     qemu_fdt_add_subnode(ms->fdt, name);
+     qemu_fdt_setprop_string(ms->fdt, name, "compatible", "ns16550a");
+     qemu_fdt_setprop_cells(ms->fdt, name, "reg",
+-        0x0, memmap[VIRT_UART0].base,
+-        0x0, memmap[VIRT_UART0].size);
++        0x0, memmap[virt_uart_addr].base,
++        0x0, memmap[virt_uart_addr].size);
+     qemu_fdt_setprop_cell(ms->fdt, name, "clock-frequency", 3686400);
+     qemu_fdt_setprop_cell(ms->fdt, name, "interrupt-parent", irq_mmio_phandle);
+     if (s->aia_type == VIRT_AIA_TYPE_NONE) {
+-        qemu_fdt_setprop_cell(ms->fdt, name, "interrupts", UART0_IRQ);
++        qemu_fdt_setprop_cell(ms->fdt, name, "interrupts", virt_uart_irq_num);
+     } else {
+-        qemu_fdt_setprop_cells(ms->fdt, name, "interrupts", UART0_IRQ, 0x4);
++        qemu_fdt_setprop_cells(ms->fdt, name, "interrupts", virt_uart_irq_num, 0x4);
+     }
+ 
++    if ( virt_uart_addr == VIRT_UART0 )
+     qemu_fdt_setprop_string(ms->fdt, "/chosen", "stdout-path", name);
+ }
+ 
+@@ -1021,7 +1028,9 @@ static void finalize_fdt(RISCVVirtState *s)
+ 
+     create_fdt_reset(s, virt_memmap, &phandle);
+ 
+-    create_fdt_uart(s, virt_memmap, irq_mmio_phandle);
++    create_fdt_uart(s, virt_memmap, irq_mmio_phandle, VIRT_UART0, UART0_IRQ);
++    create_fdt_uart(s, virt_memmap, irq_mmio_phandle, VIRT_UART1, UART1_IRQ);
++    create_fdt_uart(s, virt_memmap, irq_mmio_phandle, VIRT_UART2, UART2_IRQ);
+ 
+     create_fdt_rtc(s, virt_memmap, irq_mmio_phandle);
+ }
+@@ -1578,6 +1587,18 @@ static void virt_machine_init(MachineState *machine)
+         0, qdev_get_gpio_in(mmio_irqchip, UART0_IRQ), 399193,
+         serial_hd(0), DEVICE_LITTLE_ENDIAN);
+ 
++    serial_mm_init(system_memory, memmap[VIRT_UART1].base,
++        0, qdev_get_gpio_in(mmio_irqchip, UART1_IRQ), 399193,
++        serial_hd(1), DEVICE_LITTLE_ENDIAN);
++
++    serial_mm_init(system_memory, memmap[VIRT_UART2].base,
++        0, qdev_get_gpio_in(mmio_irqchip, UART2_IRQ), 399193,
++        serial_hd(2), DEVICE_LITTLE_ENDIAN);
++
++    serial_mm_init(system_memory, memmap[VIRT_UART3].base,
++        0, qdev_get_gpio_in(mmio_irqchip, UART3_IRQ), 399193,
++        serial_hd(3), DEVICE_LITTLE_ENDIAN);
++
+     sysbus_create_simple("goldfish_rtc", memmap[VIRT_RTC].base,
+         qdev_get_gpio_in(mmio_irqchip, RTC_IRQ));
+ 
+diff --git a/include/hw/riscv/virt.h b/include/hw/riscv/virt.h
+index 3db839160f..bf58e1ffcf 100644
+--- a/include/hw/riscv/virt.h
++++ b/include/hw/riscv/virt.h
+@@ -75,6 +75,9 @@ enum {
+     VIRT_APLIC_M,
+     VIRT_APLIC_S,
+     VIRT_UART0,
++    VIRT_UART1,
++    VIRT_UART2,
++    VIRT_UART3,
+     VIRT_VIRTIO,
+     VIRT_FW_CFG,
+     VIRT_IMSIC_M,
+@@ -84,15 +87,18 @@ enum {
+     VIRT_PCIE_MMIO,
+     VIRT_PCIE_PIO,
+     VIRT_PLATFORM_BUS,
+-    VIRT_PCIE_ECAM
++    VIRT_PCIE_ECAM,
+ };
+ 
+ enum {
+-    UART0_IRQ = 10,
+-    RTC_IRQ = 11,
+-    VIRTIO_IRQ = 1, /* 1 to 8 */
+-    VIRTIO_COUNT = 8,
+-    PCIE_IRQ = 0x20, /* 32 to 35 */
++    VIRTIO_IRQ            = 1, /* 1 to 8 */
++    VIRTIO_COUNT          = 8,
++    UART0_IRQ             = 10,
++    UART1_IRQ             = 11,
++    UART2_IRQ             = 12,
++    UART3_IRQ             = 13,
++    RTC_IRQ               = 14,
++    PCIE_IRQ              = 32, /* 32 to 35 */
+     VIRT_PLATFORM_BUS_IRQ = 64, /* 64 to 95 */
+ };
+ 
