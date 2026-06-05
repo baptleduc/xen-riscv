@@ -266,6 +266,52 @@
   variables:
     <<: *gcc
 
+## Test artifacts common
+
+.test-jobs-artifact-common:
+  stage: build
+  needs: []
+  rules:
+    - if: $CI_JOB_NAME =~ $SELECTED_JOBS_ONLY
+      when: on_success
+
+
+# risv64 test artifacts
+
+buildroot-2025.02.15-lts-riscv64-rootfs-export:
+  extends: .test-jobs-artifact-common
+  image: registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/initrd:2025.02.15-lts-buildroot-riscv64
+  script:
+    - mkdir -p binaries && cp /initrd.img binaries/initrd.img
+  artifacts:
+    paths:
+      - binaries/initrd.img
+  tags:
+    - x86_64
+
+kernel-6.16-riscv64-export:
+  extends: .test-jobs-artifact-common
+  image: registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/kernel:6.16-riscv64
+  script:
+    - mkdir -p binaries && cp /Image.gz binaries/Image.gz
+  artifacts:
+    paths:
+      - binaries/Image.gz
+  tags:
+    - x86_64
+
+qemu-system-riscv64-9.0.0-riscv64-export:
+  extends: .test-jobs-artifact-common
+  image: registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/qemu-system-riscv64:9.0.0-riscv64
+  script:
+    - mkdir -p binaries && cp /qemu-system-riscv64 /opensbi-riscv64-generic-fw_dynamic.bin binaries/
+  artifacts:
+    paths:
+      - binaries/qemu-system-riscv64
+      - binaries/opensbi-riscv64-generic-fw_dynamic.bin
+  tags:
+    - x86_64
+
 # Jobs below this line
 
 # Build jobs needed for tests
