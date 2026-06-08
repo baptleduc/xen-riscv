@@ -1,0 +1,60 @@
+/dts-v1/;
+
+/*
+ * Partial device tree (pfdt) template for a dom0less DomU. Loaded as a
+ * multiboot "device-tree" module; Xen merges /passthrough into the
+ * DomU's tree to assign it the listed physical devices.
+ *
+ * To add a DomU: copy this file (e.g. dts/domuN.dts), point the test's path in config.yaml
+ * and edit the passthrough devices so each
+ *
+ * Each device is 1:1 mapped into the guest: xen,reg is
+ * <host-base host-size guest-base> with guest-base == host-base, and
+ * xen,path points at the node in the host tree. 
+ *
+ * For fakedev the MMIO window is never accessed (host injects the IRQ over qtest), so the
+ * address is arbitrary and any value works; reg/xen,reg only exist to
+ * satisfy Xen's passthrough requirements.
+ */
+
+/ {
+    #address-cells = <2>;
+    #size-cells = <2>;
+
+    /* #address/#size-cells silence dtc warnings about the
+       interrupt-controller's child nodes. */
+    intc: intc {
+        #interrupt-cells = <2>;
+        #address-cells = <2>;
+        #size-cells = <2>;
+        interrupt-controller;
+    };
+
+    passthrough {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        compatible = "simple-bus";
+        ranges;
+
+        fakedev-irq@e001000 {
+            compatible = "mchp,fakedev-irq";
+            reg = <0x0 0xe000000 0x0 0x1000>; /* unmapped, here only to satisfy Xen */
+            interrupt-parent = <&intc>;
+            interrupts = <17 4 18 4>;
+            xen,reg = <0x0 0xe000000 0x0 0x1000 0x0 0xe000000>; /* unmapped, here only to satisfy Xen */
+            xen,path = "/soc/fakedev-irq@e001000";
+            xen,force-assign-without-iommu;
+        };
+
+        serial@11002000 {
+            compatible = "ns16550a";
+            reg = <0x0 0x11002000 0x0 0x1000>;
+            interrupt-parent = <&intc>;
+            interrupts = <0x0c 4>;
+            clock-frequency = <0x384000>;
+            xen,reg = <0x0 0x11002000 0x0 0x1000 0x0 0x11002000>;
+            xen,path = "/soc/serial@11002000";
+            xen,force-assign-without-iommu;
+        };
+    };
+};

@@ -1,0 +1,218 @@
+/dts-v1/;
+
+/*
+ * Frozen QEMU "virt" platform device tree for Xen dom0less RISC-V tests
+ * (machine: -M virt,aclint=off,aia=aplic-imsic,aia-guests=7 -smp 1).
+ *
+ * Captured once from a known-good QEMU `dumpdtb` and committed so the
+ * test harness no longer has to run QEMU just to obtain the platform
+ * layout. The qemu-runtime-only `rng-seed` is dropped, and unsupported
+ * virtio/pci nodes are simply absent.
+ *
+ * The DomU `xen,domain` nodes are injected into /chosen at build time
+ * by host_dtb.py, replacing the @DOMAINS@ marker, and the cpu
+ * mmu-type's @MMU_TYPE@ token is replaced with the test's Xen MMU type.
+ */
+
+/ {
+    #address-cells = <0x02>;
+    #size-cells = <0x02>;
+    compatible = "riscv-virtio";
+    model = "riscv-virtio,qemu";
+
+    poweroff {
+        value = <0x5555>;
+        offset = <0x00>;
+        regmap = <0x07>;
+        compatible = "syscon-poweroff";
+    };
+
+    reboot {
+        value = <0x7777>;
+        offset = <0x00>;
+        regmap = <0x07>;
+        compatible = "syscon-reboot";
+    };
+
+    platform-bus@4000000 {
+        interrupt-parent = <0x06>;
+        ranges = <0x00 0x00 0x4000000 0x2000000>;
+        #address-cells = <0x01>;
+        #size-cells = <0x01>;
+        compatible = "qemu,platform", "simple-bus";
+    };
+
+    memory@80000000 {
+        device_type = "memory";
+        reg = <0x00 0x80000000 0x00 0x80000000>;
+    };
+
+    cpus {
+        #address-cells = <0x01>;
+        #size-cells = <0x00>;
+        timebase-frequency = <0x989680>;
+
+        cpu@0 {
+            phandle = <0x01>;
+            device_type = "cpu";
+            reg = <0x00>;
+            status = "okay";
+            compatible = "riscv";
+            riscv,cbop-block-size = <0x40>;
+            riscv,cboz-block-size = <0x40>;
+            riscv,cbom-block-size = <0x40>;
+            riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "h", "zic64b", "zicbom", "zicbop", "zicboz", "ziccamoa", "ziccif", "zicclsm", "ziccrse", "zicntr", "zicsr", "zifencei", "zihintntl", "zihintpause", "zihpm", "za64rs", "zawrs", "zfa", "zca", "zcd", "zba", "zbb", "zbc", "zbs", "smaia", "smstateen", "ssaia", "ssccptr", "sscounterenw", "sstvala", "sstvecd", "svadu", "svpbmt";
+            riscv,isa-base = "rv64i";
+            riscv,isa = "rv64imafdch_zic64b_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicsr_zifencei_zihintntl_zihintpause_zihpm_za64rs_zawrs_zfa_zca_zcd_zba_zbb_zbc_zbs_smaia_smstateen_ssaia_ssccptr_sscounterenw_sstvala_sstvecd_svadu_svpbmt";
+            mmu-type = "riscv,@MMU_TYPE@";
+
+            interrupt-controller {
+                #interrupt-cells = <0x01>;
+                interrupt-controller;
+                compatible = "riscv,cpu-intc";
+                phandle = <0x02>;
+            };
+        };
+
+        cpu-map {
+
+            cluster0 {
+
+                core0 {
+                    cpu = <0x01>;
+                };
+            };
+        };
+    };
+
+    pmu {
+        riscv,event-to-mhpmcounters = <0x01 0x01 0x7fff9 0x02 0x02 0x7fffc 0x10019 0x10019 0x7fff8 0x1001b 0x1001b 0x7fff8 0x10021 0x10021 0x7fff8>;
+        compatible = "riscv,pmu";
+    };
+
+    fw-cfg@10100000 {
+        dma-coherent;
+        reg = <0x00 0x10100000 0x00 0x18>;
+        compatible = "qemu,fw-cfg-mmio";
+    };
+
+    flash@20000000 {
+        bank-width = <0x04>;
+        reg = <0x00 0x20000000 0x00 0x2000000 0x00 0x22000000 0x00 0x2000000>;
+        compatible = "cfi-flash";
+    };
+
+    soc {
+        #address-cells = <0x02>;
+        #size-cells = <0x02>;
+        compatible = "simple-bus";
+        ranges;
+
+        rtc@101000 {
+            interrupts = <0x0e 0x04>;
+            interrupt-parent = <0x06>;
+            reg = <0x00 0x101000 0x00 0x1000>;
+            compatible = "google,goldfish-rtc";
+        };
+
+        fakedev-irq@e001000 {
+            interrupts = <0x11 0x01 0x12 0x01>;
+            interrupt-parent = <0x06>;
+            reg = <0x00 0xe001000 0x00 0x1000>; /* unmapped, here only to satisfy Xen */
+            compatible = "mchp,fakedev-irq";
+        };
+
+        fakedev-irq@e000000 {
+            interrupts = <0x0f 0x01 0x10 0x01>;
+            interrupt-parent = <0x06>;
+            reg = <0x00 0xe000000 0x00 0x1000>; /* unmapped, here only to satisfy Xen */
+            compatible = "mchp,fakedev-irq";
+        };
+
+        serial@11002000 {
+            interrupts = <0x0c 0x04>;
+            interrupt-parent = <0x06>;
+            clock-frequency = <0x384000>;
+            reg = <0x00 0x11002000 0x00 0x1000>;
+            compatible = "ns16550a";
+        };
+
+        serial@11001000 {
+            interrupts = <0x0b 0x04>;
+            interrupt-parent = <0x06>;
+            clock-frequency = <0x384000>;
+            reg = <0x00 0x11001000 0x00 0x1000>;
+            compatible = "ns16550a";
+        };
+
+        serial@10000000 {
+            interrupts = <0x0a 0x04>;
+            interrupt-parent = <0x06>;
+            clock-frequency = <0x384000>;
+            reg = <0x00 0x10000000 0x00 0x100>;
+            compatible = "ns16550a";
+        };
+
+        test@100000 {
+            phandle = <0x07>;
+            reg = <0x00 0x100000 0x00 0x1000>;
+            compatible = "sifive,test1", "sifive,test0", "syscon";
+        };
+
+        aplic@d000000 {
+            phandle = <0x06>;
+            riscv,num-sources = <0x60>;
+            reg = <0x00 0xd000000 0x00 0x8000>;
+            msi-parent = <0x04>;
+            interrupt-controller;
+            #interrupt-cells = <0x02>;
+            compatible = "riscv,aplic";
+        };
+
+        aplic@c000000 {
+            phandle = <0x05>;
+            riscv,delegate = <0x06 0x01 0x60>;
+            riscv,children = <0x06>;
+            riscv,num-sources = <0x60>;
+            reg = <0x00 0xc000000 0x00 0x8000>;
+            msi-parent = <0x03>;
+            interrupt-controller;
+            #interrupt-cells = <0x02>;
+            compatible = "riscv,aplic";
+        };
+
+        imsics@28000000 {
+            phandle = <0x04>;
+            riscv,guest-index-bits = <0x03>;
+            riscv,num-ids = <0xff>;
+            reg = <0x00 0x28000000 0x00 0x8000>;
+            interrupts-extended = <0x02 0x09>;
+            msi-controller;
+            interrupt-controller;
+            #interrupt-cells = <0x00>;
+            compatible = "riscv,imsics";
+        };
+
+        imsics@24000000 {
+            phandle = <0x03>;
+            riscv,num-ids = <0xff>;
+            reg = <0x00 0x24000000 0x00 0x1000>;
+            interrupts-extended = <0x02 0x0b>;
+            msi-controller;
+            interrupt-controller;
+            #interrupt-cells = <0x00>;
+            compatible = "riscv,imsics";
+        };
+
+        clint@2000000 {
+            interrupts-extended = <0x02 0x03 0x02 0x07>;
+            reg = <0x00 0x2000000 0x00 0x10000>;
+            compatible = "sifive,clint0", "riscv,clint0";
+        };
+    };
+
+    chosen {
+        stdout-path = "/soc/serial@10000000";
+        /* @DOMAINS@ */
+    };
+};
