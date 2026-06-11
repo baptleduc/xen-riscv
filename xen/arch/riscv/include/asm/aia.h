@@ -33,4 +33,12 @@ static inline void vcpu_aia_sync_interrupts(struct vcpu *vcpu)
 
 void vcpu_aia_update_hvip(const struct vcpu *v);
 
+int vcpu_aia_rmw_ireg(struct vcpu *v, unsigned int csr_num,
+                      unsigned long *val, unsigned long new_val,
+                      unsigned long wr_mask);
+
+int vcpu_aia_rmw_topei(struct vcpu *v, unsigned int csr_num,
+                       unsigned long *val, unsigned long new_val,
+                       unsigned long wr_mask);
+
 #endif /* RISCV_AIA_H */
