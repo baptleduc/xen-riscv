@@ -857,6 +857,15 @@
 #define INSN_MASK_WFI			0xffffff00
 #define INSN_MATCH_WFI			0x10500000
 
+/* CSR instructions: opcode=0x73, distinguished by funct3[14:12] */
+#define INSN_MASK_CSR			0x707fUL
+#define INSN_MATCH_CSRRW		0x1073UL
+#define INSN_MATCH_CSRRS		0x2073UL
+#define INSN_MATCH_CSRRC		0x3073UL
+#define INSN_MATCH_CSRRWI		0x5073UL
+#define INSN_MATCH_CSRRSI		0x6073UL
+#define INSN_MATCH_CSRRCI		0x7073UL
+
 #define INSN_MASK_FENCE_TSO		0xffffffff
 #define INSN_MATCH_FENCE_TSO		0x8330000f
 
@@ -901,6 +910,12 @@
 #define SH_RS1				15
 #define SH_RS2				20
 #define SH_RS2C				2
+/*
+ * CSR instructions are I-type: the 12-bit CSR number is the immediate field,
+ * insn[31:20]. It starts at the same bit as the R-type rs2 field (hence the
+ * same value as SH_RS2), but is a distinct and wider field.
+ */
+#define SH_CSR				20
 
 #define RV_X(x, s, n)			(((x) >> (s)) & ((1 << (n)) - 1))
 #define RVC_LW_IMM(x)			((RV_X(x, 6, 1) << 2) | \
@@ -954,6 +969,8 @@
 #define IMM_S(insn)			(((int32_t)(insn) >> 25 << 5) | \
 					 (int32_t)(((insn) >> 7) & 0x1f))
 #define MASK_FUNCT3			0x7000
+#define GET_FUNCT3(insn)		(((insn) & MASK_FUNCT3) >> 12)
+#define GET_CSR_NUM(insn)		RV_X(insn, SH_CSR, 12)
 
 /* clang-format on */
 

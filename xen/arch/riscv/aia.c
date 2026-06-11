@@ -250,3 +250,17 @@ void vcpu_aia_update_hvip(const struct vcpu *v)
 
     csr_write(CSR_HVICTL, aia_hvictl_value(!!(v->arch.hvip & BIT(IRQ_VS_EXT, UL))));
 }
+
+int cf_check vcpu_aia_rmw_ireg(struct vcpu *v, unsigned int csr_num,
+                               unsigned long *val, unsigned long new_val,
+                               unsigned long wr_mask)
+{
+    return -EOPNOTSUPP;
+}
+
+int cf_check vcpu_aia_rmw_topei(struct vcpu *v, unsigned int csr_num,
+                                unsigned long *val, unsigned long new_val,
+                                unsigned long wr_mask)
+{
+    return -EOPNOTSUPP;
+}

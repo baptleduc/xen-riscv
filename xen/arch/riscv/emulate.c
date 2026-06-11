@@ -10,6 +10,7 @@
 #include <xen/sched.h>
 #include <xen/types.h>
 
+#include <asm/aia.h>
 #include <asm/cpufeature.h>
 #include <asm/csr.h>
 #include <asm/current.h>
@@ -622,11 +623,153 @@ static int wfi_insn(struct vcpu *v, unsigned long insn)
     return INSN_CONTINUE_NEXT_SEPC;
 }
 
+static const struct csr_func csr_funcs[] = {
+    { .base = CSR_SIREG,  .count = 1, .func = vcpu_aia_rmw_ireg  },
+    { .base = CSR_STOPEI, .count = 1, .func = vcpu_aia_rmw_topei },
+};
+
+static int csr_insn(struct vcpu *v, unsigned long insn)
+{
+    struct cpu_user_regs *regs = vcpu_guest_cpu_user_regs(v);
+    unsigned int csr_num = GET_CSR_NUM(insn);
+    unsigned int rd_num = RV_RD(insn);
+    unsigned int rs1_num = RV_X(insn, SH_RS1, 5);
+    /*
+     * struct cpu_user_regs provides real storage for x0, which isn't
+     * guaranteed to read as zero (nothing resets it on trap entry), so x0
+     * has to be handled explicitly rather than simply read like any other
+     * register.
+     *
+     * Getting this wrong isn't benign: rs1 == x0 means "don't write the CSR"
+     * for CSRRS/CSRRC, thus a stale value would turn a plain CSR read into a
+     * read-modify-write.
+     */
+    unsigned long rs1_val = rs1_num ? *regs_gpr_ptr(regs, rs1_num) : 0;
+    unsigned long val = 0, wr_mask = 0, new_val = 0;
+    const struct csr_func *cfn = NULL;
+    /*
+     * Whether the CSR has to be read at all. CSRRW/CSRRWI with rd == x0 shall
+     * not read the CSR and shall not cause any of the side effects that might
+     * occur on a CSR read. Note that the ISA grants no such exemption to the
+     * other forms: they read the CSR even when rd == x0 discards the result.
+     */
+    bool rd_read = true;
+    int rc;
+
+    /*
+     * A VU-mode access to a supervisor CSR traps as a virtual instruction
+     * too. Without virtualization it would be an illegal instruction, so
+     * report it as such: only the guest kernel may reach the CSRs emulated
+     * here.
+     */
+    if ( !(regs->sstatus & SSTATUS_SPP) )
+        return INSN_ILLEGAL_TRAP;
+
+    switch ( GET_FUNCT3(insn) )
+    {
+    case GET_FUNCT3(INSN_MATCH_CSRRW):
+        wr_mask = _UL(-1);
+        new_val = rs1_val;
+        rd_read = rd_num != 0;
+        break;
+
+    case GET_FUNCT3(INSN_MATCH_CSRRS):
+        wr_mask = rs1_val;
+        new_val = _UL(-1);
+        break;
+
+    case GET_FUNCT3(INSN_MATCH_CSRRC):
+        wr_mask = rs1_val;
+        new_val = 0;
+        break;
+
+    case GET_FUNCT3(INSN_MATCH_CSRRWI):
+        wr_mask = _UL(-1);
+        new_val = rs1_num;
+        rd_read = rd_num != 0;
+        break;
+
+    case GET_FUNCT3(INSN_MATCH_CSRRSI):
+        wr_mask = rs1_num;
+        new_val = _UL(-1);
+        break;
+
+    case GET_FUNCT3(INSN_MATCH_CSRRCI):
+        wr_mask = rs1_num;
+        new_val = 0;
+        break;
+
+    default:
+        return INSN_ILLEGAL_TRAP;
+    }
+
+    for ( unsigned int i = 0; i < ARRAY_SIZE(csr_funcs); i++ )
+    {
+        const struct csr_func *tcfn = &csr_funcs[i];
+
+        if ( csr_num >= tcfn->base && csr_num < tcfn->base + tcfn->count )
+        {
+            cfn = tcfn;
+            break;
+        }
+    }
+
+    if ( !cfn )
+    {
+        gprintk(XENLOG_WARNING, "unhandled CSR %#x access (sepc=%#lx)\n",
+                csr_num, regs->sepc);
+        return INSN_ILLEGAL_TRAP;
+    }
+
+    rc = cfn->func(v, csr_num, rd_read ? &val : NULL, new_val, wr_mask);
+    if ( rc < 0 )
+        return INSN_ILLEGAL_TRAP;
+
+    /*
+     * Writes to x0 are discarded by the architecture, and here they would
+     * additionally clobber the x0 slot of struct cpu_user_regs.
+     */
+    if ( rd_num )
+        *regs_gpr_ptr(regs, rd_num) = val;
+
+    return INSN_CONTINUE_NEXT_SEPC;
+}
+
 static const struct insn_func system_opcode_funcs[] = {
     {
         .mask  = INSN_MASK_WFI,
         .match = INSN_MATCH_WFI,
         .func  = wfi_insn,
+    },
+    {
+        .mask  = INSN_MASK_CSR,
+        .match = INSN_MATCH_CSRRW,
+        .func  = csr_insn,
+    },
+    {
+        .mask  = INSN_MASK_CSR,
+        .match = INSN_MATCH_CSRRS,
+        .func  = csr_insn,
+    },
+    {
+        .mask  = INSN_MASK_CSR,
+        .match = INSN_MATCH_CSRRC,
+        .func  = csr_insn,
+    },
+    {
+        .mask  = INSN_MASK_CSR,
+        .match = INSN_MATCH_CSRRWI,
+        .func  = csr_insn,
+    },
+    {
+        .mask  = INSN_MASK_CSR,
+        .match = INSN_MATCH_CSRRSI,
+        .func  = csr_insn,
+    },
+    {
+        .mask  = INSN_MASK_CSR,
+        .match = INSN_MATCH_CSRRCI,
+        .func  = csr_insn,
     },
 };
 
