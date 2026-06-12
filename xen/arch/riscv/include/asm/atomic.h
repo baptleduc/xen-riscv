@@ -204,6 +204,20 @@ ATOMIC_OPS(xor, xor)
 
 #undef ATOMIC_OPS
 
+#ifdef CONFIG_RISCV_32
+typedef atomic_t atomic_long_t;
+#define atomic_long_fetch_or(i, v) atomic_fetch_or((int)(i), (atomic_t *)(v))
+#else
+typedef struct { long counter; } atomic_long_t;
+
+#define ATOMIC_OPS(op, asm_op) \
+        ATOMIC_FETCH_OP(op, asm_op, +, d, long, _long)
+
+ATOMIC_OPS( or, or)
+
+#undef ATOMIC_OPS
+#endif
+
 #undef ATOMIC_FETCH_OP
 #undef ATOMIC_OP_RETURN
 
