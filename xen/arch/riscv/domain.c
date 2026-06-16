@@ -437,6 +437,8 @@ static void ctxt_switch_from(struct vcpu *p)
 
     vtimer_ctxt_switch_from(p);
 
+    vintc_ctxt_switch_from(p);
+
     save_csr_regs(p);
 }
 
@@ -461,6 +463,8 @@ static void ctxt_switch_to(struct vcpu *n)
         vmid_flush_vcpu(n);
 
     vtimer_ctxt_switch_to(n);
+
+    vintc_ctxt_switch_to(n);
 
     restore_csr_regs(n);
 
