@@ -271,28 +271,6 @@ static int cf_check vaplic_emulate_store(const struct vcpu *v,
     return rc;
 }
 
-static bool cf_check vaplic_is_access(const struct vcpu *v,
-                                      unsigned long addr)
-{
-    const struct vaplic *vaplic = to_vaplic(v->domain);
-    paddr_t start = vaplic->regs_start;
-    paddr_t end = vaplic->regs_start + vaplic->regs_size;
-
-    if ( addr & 3 )
-    {
-        dprintk(XENLOG_DEBUG,
-                "APLIC MMIO address should be properly aligned\n");
-
-        return false;
-    }
-
-    /* Check if it is an APLIC access. */
-    if ( start <= addr && addr < end )
-        return true;
-
-    return false;
-}
-
 static int cf_check vaplic_init(struct vcpu *v)
 {
     return vcpu_imsic_init(v);
@@ -434,9 +412,6 @@ static const struct mmio_handler_ops vaplic_mmio_ops = {
 static const struct vintc_ops vintc_ops = {
     .vcpu_init = vaplic_init,
     .vcpu_deinit = vaplic_deinit,
-    .is_access = vaplic_is_access,
-    .emulate_store = vaplic_emulate_store,
-    .emulate_load = vaplic_emulate_load,
     .store_state = vaplic_state_save,
     .restore_state = vaplic_state_restore,
     .move_irqs = vaplic_move_irqs,
