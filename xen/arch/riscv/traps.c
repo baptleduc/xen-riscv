@@ -18,6 +18,7 @@
 #include <asm/guest_access.h>
 #include <asm/intc.h>
 #include <asm/ipi.h>
+#include <asm/mmio.h>
 #include <asm/processor.h>
 #include <asm/riscv_encoding.h>
 #include <asm/traps.h>
@@ -246,12 +247,10 @@ static bool is_load_guest_page_fault(unsigned long scause)
 static int emulate_load(struct vcpu *vcpu, unsigned long fault_addr,
                         unsigned long htinst)
 {
-    uint32_t data32;
-    int rc;
+    mmio_info_t info;
     unsigned long insn;
     int shift = 0, len = 0, insn_len = 0;
     struct trap_info utrap = { 0 };
-    struct vintc *vintc = vcpu->domain->arch.vintc;
 
     /* Determine trapped instruction */
     if ( htinst & 0x1 )
@@ -336,23 +335,26 @@ static int emulate_load(struct vcpu *vcpu, unsigned long fault_addr,
         return -EIO;
 
     printk("%s: pc=%#02lx, addr=%#02lx, len=%d, shift=%d\n",
-            __func__, vcpu_guest_cpu_user_regs(vcpu)->sepc, fault_addr, len,
-            shift);
+           __func__, vcpu_guest_cpu_user_regs(vcpu)->sepc, fault_addr, len,
+           shift);
 
-    if ( vintc->ops->is_access(vcpu, fault_addr) )
+    info = (mmio_info_t){
+        .gpa      = fault_addr,
+        .len      = len,
+        .is_write = false,
+    };
+
+    switch ( try_handle_mmio(&info) )
     {
-        /* PLIC/APLIC access are always on 32bit */
-        ASSERT( len == 4 );
-
-        rc = vintc->ops->emulate_load(vcpu, fault_addr, &data32);
-        if ( rc < 0 )
-            return rc;
-
+    case IO_HANDLED:
         SET_RD(insn, vcpu_guest_cpu_user_regs(vcpu),
-               ((unsigned long)data32 << shift) >> shift);
-    }
-    else
+               ((unsigned long)info.data << shift) >> shift);
+        break;
+    case IO_ABORT:
+        return -EIO;
+    default:
         return -EOPNOTSUPP;
+    }
 
     advance_pc(vcpu_guest_cpu_user_regs(vcpu), insn_len);
 
@@ -362,12 +364,11 @@ static int emulate_load(struct vcpu *vcpu, unsigned long fault_addr,
 static int emulate_store(struct vcpu *vcpu, unsigned long fault_addr,
                          unsigned long htinst)
 {
-    uint32_t data32;
-    int rc;
+    mmio_info_t info;
+    register_t data;
     unsigned long insn;
     int len = 0, insn_len = 0;
     struct trap_info utrap = { 0 };
-    struct vintc *vintc = vcpu->domain->arch.vintc;
 
     if ( htinst & 0x1 )
     {
@@ -401,7 +402,7 @@ static int emulate_store(struct vcpu *vcpu, unsigned long fault_addr,
         insn_len = INSN_LEN(insn);
     }
 
-    data32 = GET_RS2(insn, vcpu_guest_cpu_user_regs(vcpu));
+    data = GET_RS2(insn, vcpu_guest_cpu_user_regs(vcpu));
 
     if ( (insn & INSN_MASK_SW) == INSN_MATCH_SW )
         len = 4;
@@ -423,12 +424,12 @@ static int emulate_store(struct vcpu *vcpu, unsigned long fault_addr,
     else if ( (insn & INSN_MASK_C_SW) == INSN_MATCH_C_SW )
     {
         len = 4;
-        data32 = GET_RS2S(insn, vcpu_guest_cpu_user_regs(vcpu));
+        data = GET_RS2S(insn, vcpu_guest_cpu_user_regs(vcpu));
     } else if ( (insn & INSN_MASK_C_SWSP) == INSN_MATCH_C_SWSP &&
             ((insn >> SH_RD) & 0x1f) )
     {
         len = 4;
-        data32 = GET_RS2C(insn, vcpu_guest_cpu_user_regs(vcpu));
+        data = GET_RS2C(insn, vcpu_guest_cpu_user_regs(vcpu));
     }
     else
         return -EOPNOTSUPP;
@@ -437,16 +438,22 @@ static int emulate_store(struct vcpu *vcpu, unsigned long fault_addr,
     if ( fault_addr & (len - 1) )
         return -EIO;
 
-    if ( vintc->ops->is_access(vcpu, fault_addr) )
+    info = (mmio_info_t){
+        .gpa      = fault_addr,
+        .len      = len,
+        .is_write = true,
+        .data     = data,
+    };
+
+    switch ( try_handle_mmio(&info) )
     {
-        /* PLIC/APLIC access are always on 32bit */
-        ASSERT( len == 4 );
-        rc = vintc->ops->emulate_store(vcpu, fault_addr, data32);
-        if ( rc < 0 )
-            return rc;
-    }
-    else
+    case IO_HANDLED:
+        break;
+    case IO_ABORT:
+        return -EIO;
+    default:
         return -EOPNOTSUPP;
+    }
 
     advance_pc(vcpu_guest_cpu_user_regs(vcpu), insn_len);
 

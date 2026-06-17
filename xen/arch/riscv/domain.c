@@ -14,6 +14,7 @@
 
 #include <asm/aia.h>
 #include <asm/aplic.h>
+#include <asm/mmio.h>
 #include <asm/bitops.h>
 #include <asm/cpufeature.h>
 #include <asm/csr.h>
@@ -366,6 +367,9 @@ int arch_domain_create(struct domain *d,
         goto fail;
 
     if ( (rc = p2m_init(d, config)) != 0)
+        goto fail;
+
+    if ( (rc = domain_io_init(d, MAX_IO_HANDLER)) != 0 )
         goto fail;
 
     if ( (rc = domain_vintc_init(d)) )
