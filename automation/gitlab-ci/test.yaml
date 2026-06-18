@@ -5,6 +5,11 @@
   - if: $CI_JOB_NAME =~ $SELECTED_JOBS_ONLY
     when: on_success
 
+.riscv64-test-needs: &riscv64-test-needs
+  - kernel-6.16-riscv64-export
+  - qemu-system-riscv64-9.0.0-riscv64-export
+  - buildroot-2025.02.15-lts-riscv64-rootfs-export
+
 .arm64-test-needs: &arm64-test-needs
   - project: $ARTIFACTS_REPO
     job: $LINUX_JOB_ARM64
@@ -78,11 +83,30 @@
     LOGFILE: qemu-smoke-riscv64.log
   artifacts:
     paths:
-      - smoke.serial
       - '*.log'
     when: always
   tags:
     - x86_64
+
+.qemu-qtb-riscv64:
+  image: registry.gitlab.com/xen-project/people/olkur/xen/tests-artifacts/qtb-python:1.2.0
+  extends: .qemu-riscv64
+  variables:
+    QTB_LOG_DIR: qtb-logs
+    QTB_BINARIES_DIR: ${CI_PROJECT_DIR}/binaries
+  script:
+    -   ./automation/scripts/qtb/riscv/run_test.py
+        run
+        -c irq_test/irq-test.yaml
+        ${QTB_TEST}
+        --log-dir ${QTB_LOG_DIR}
+  artifacts:
+    when: always
+    paths:
+      - '${QTB_LOG_DIR}/*.log'
+  needs:
+    - debian-13-riscv64-gcc-debug
+    - *riscv64-test-needs
 
 .qemu-ppc64le:
   extends: .test-jobs-common
@@ -708,3 +732,33 @@ qemu-smoke-ppc64le-powernv9-gcc:
     - ./automation/scripts/qemu-smoke-ppc64le.sh powernv9 2>&1 | tee ${LOGFILE}
   needs:
     - debian-13-ppc64le-gcc-debug
+
+qemu-smoke-riscv64-gcc-dom0less-1smp-1domu-1vcpu-aplic-imsic-null:
+  extends: .qemu-qtb-riscv64
+  variables:
+    QTB_TEST: dom0less-1smp-1domu-1vcpu-aplic-imsic-null
+
+qemu-smoke-riscv64-gcc-dom0less-4smp-1domu-2vcpu-aplic-imsic-null:
+  extends: .qemu-qtb-riscv64
+  variables:
+    QTB_TEST: dom0less-4smp-1domu-2vcpu-aplic-imsic-null
+
+qemu-smoke-riscv64-gcc-dom0less-1smp-1domu-3vcpu-aplic-imsic-credit:
+  extends: .qemu-qtb-riscv64
+  variables:
+    QTB_TEST: dom0less-1smp-1domu-3vcpu-aplic-imsic-credit
+
+qemu-smoke-riscv64-gcc-dom0less-4smp-1domu-2vcpu-aplic-imsic-credit:
+  extends: .qemu-qtb-riscv64
+  variables:
+    QTB_TEST: dom0less-4smp-1domu-2vcpu-aplic-imsic-credit
+
+qemu-smoke-riscv64-gcc-dom0less-4smp-2domu-2vcpu-aplic-imsic-null:
+  extends: .qemu-qtb-riscv64
+  variables:
+    QTB_TEST: dom0less-4smp-2domu-2vcpu-aplic-imsic-null
+
+qemu-smoke-riscv64-gcc-dom0less-1smp-2domu-1vcpu-aplic-imsic-credit:
+  extends: .qemu-qtb-riscv64
+  variables:
+    QTB_TEST: dom0less-1smp-2domu-1vcpu-aplic-imsic-credit
