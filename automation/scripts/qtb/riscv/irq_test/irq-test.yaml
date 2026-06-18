@@ -1,0 +1,41 @@
+# Per-vcpu irq targeting test (run with: run_test.py -c irq-test.yaml run <test>).
+#
+# Each test uses a machine from config.yaml and supplies one vcpu_irq_map per
+# DomU (in DomU order): hwirq -> the target vcpu. The runner pins each irq's
+# smp_affinity to that vcpu, injects the line over qtest, and asserts from
+# /proc/interrupts that it fired there and nowhere else.
+
+machine_catalog: config.yaml
+
+tests:
+  dom0less-1smp-1domu-1vcpu-aplic-imsic-null:
+    machine: dom0less-1smp-1domu-1vcpu-aplic-imsic-null
+    vcpu_irq_map:
+      - {15: 0}
+
+  dom0less-4smp-1domu-2vcpu-aplic-imsic-null:
+    machine: dom0less-4smp-1domu-2vcpu-aplic-imsic-null
+    vcpu_irq_map:
+      - {15: 0, 16: 1}
+
+  dom0less-4smp-2domu-2vcpu-aplic-imsic-null:
+    machine: dom0less-4smp-2domu-2vcpu-aplic-imsic-null
+    vcpu_irq_map:
+      - {15: 0, 16: 1}
+      - {17: 0, 18: 1}
+
+  dom0less-1smp-1domu-3vcpu-aplic-imsic-credit:
+    machine: dom0less-1smp-1domu-3vcpu-aplic-imsic-credit
+    vcpu_irq_map:
+      - {15: 0, 16: 1, 17: 2}
+
+  dom0less-4smp-1domu-2vcpu-aplic-imsic-credit:
+    machine: dom0less-4smp-1domu-2vcpu-aplic-imsic-credit
+    vcpu_irq_map:
+      - {15: 0, 16: 1}
+
+  dom0less-1smp-2domu-1vcpu-aplic-imsic-credit:
+    machine: dom0less-1smp-2domu-1vcpu-aplic-imsic-credit
+    vcpu_irq_map:
+      - {15: 0}
+      - {17: 0}
