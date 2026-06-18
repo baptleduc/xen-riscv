@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Device tree (DT) handling: compile a .dts source into a .dtb"""
+
+from __future__ import annotations
+
+import logging
+import subprocess
+from pathlib import Path
+
+import fdt
+
+from paths import temp_dir
+
+logger = logging.getLogger(__name__)
+
+
+def _compile_dts(src: Path, dtb: Path) -> tuple[str, str]:
+    """Compile a .dts source into dtb with dtc, creating its parent dir."""
+    dtb.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        p = subprocess.run(
+            ["dtc", "-I", "dts", "-O", "dtb", "-o", str(dtb), str(src)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        logger.debug("dtc %s: stdout: %s stderr: %s", src, p.stdout, p.stderr)
+
+    except FileNotFoundError as e:
+        raise RuntimeError("dtc not found in PATH; install device-tree-compiler") from e
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError(
+            f"dtc failed on {str(src)!r} (exit {e.returncode}):\n stdout: {e.stdout}\n stderr: {e.stderr}"
+        ) from e
+
+
+def compile_to_dtb(src: Path, out: Path) -> Path:
+    """Compile a .dts source to a .dtb under out dir and return the .dtb path.
+
+    A prebuilt .dtb passes through unchanged.
+    """
+    if not src.exists():
+        raise FileNotFoundError(
+            f"Device tree {str(src)!r} not found "
+            "(expected a .dts source or prebuilt .dtb)"
+        )
+    if src.suffix == ".dtb":  # already compiled, nothing to do
+        return src
+    dtb = out / (src.stem + ".dtb")
+    _compile_dts(src, dtb)
+    return dtb
+
+
+def write_dts(text: str, name: str, out_dir: Path) -> Path:
+    """Write generated .dts text to <out_dir>/<name>.dts; return its path."""
+    src = out_dir / f"{name}.dts"
+    src.parent.mkdir(parents=True, exist_ok=True)
+    src.write_text(text)
+    return src
+
+
+def irq_from_dts(source: Path, node: str = "fakedev-irq") -> set[int]:
+    """Union of IRQ numbers from every `node` block's `interrupts` property in source."""
+    dts = fdt.parse_dts(Path(source).read_text())
+    irqs: set[int] = set()
+    for path, _, _ in dts.walk() if dts.root is not None else []:
+        name = path.rsplit("/", 1)[-1]  # last path segment = node's own name
+        if not name.startswith(node + "@"):
+            continue
+        prop = dts.get_node(path).get_property("interrupts")
+        if prop is None:
+            raise ValueError(f"no interrupts in node {node!r} of {source!r}")
+        irqs.update(prop.data[::2])  # every other cell = irq number
+    if not irqs:
+        raise ValueError(f"node {node!r} not found in {source!r}")
+    return irqs

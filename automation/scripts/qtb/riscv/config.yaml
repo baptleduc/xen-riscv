@@ -1,0 +1,117 @@
+# Shared config for the qtb riscv64 tests
+#
+# A machine is the test-agnostic description of what to boot (cpus, memory,
+# DomUs, interrupt controller). Test YAMLs (e.g. irq_test.yaml) pick a machine
+# by name and layer their own parameters on top.
+#
+# Path resolution (see config.from_yaml):
+#   - `binaries:` and every DomU kernel/initrd are build artifacts, resolved
+#     against $QTB_BINARIES_DIR (default: ./binaries).
+#   - Absolute paths are used as-is.
+#
+# Each DomU's `dt` declares a guest load `addr` and a `devices` list; the
+# partial device tree is rendered from dts/domu.dts.j2 (its CATALOG defines
+# the device keys: fakedev0, fakedev1, uart0, uart1) at config-parse time.
+#
+# The shared kernel/initrd filenames are anchored here (&kernel / &initrd)
+# and referenced below via *kernel / *initrd, so a version bump is one edit.
+
+binaries:
+  qemu:     qemu-system-riscv64
+  firmware: opensbi-riscv64-generic-fw_dynamic.bin
+  xen:      xen
+  kernel:   &kernel Image.gz
+  initrd:   &initrd initrd.img
+
+# Shared machine defaults for the aplic-imsic machines, merged with
+# `<<: *aplic_imsic`. Override any field by re-stating it under the machine.
+.aplic-imsic: &aplic_imsic
+  memory: 2048
+  interrupt_controller: aplic-imsic
+  mmu_type: sv48
+  timeout: 120
+
+machines:
+  dom0less-1smp-1domu-1vcpu-aplic-imsic-null:
+    <<: *aplic_imsic
+    xen_bootargs: "sched=null"
+    pcpu: 1
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [fakedev0, uart0] }
+        vcpu:     1
+        mmu_type: sv48
+        bootargs: "rw root=/dev/ram console=ttyS0,115200n8 earlycon=sbi"
+
+  dom0less-4smp-1domu-2vcpu-aplic-imsic-null:
+    <<: *aplic_imsic
+    xen_bootargs: "sched=null"
+    pcpu: 4
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [fakedev0, uart0] }
+        vcpu:     2
+        mmu_type: sv48
+        bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
+
+  dom0less-1smp-1domu-3vcpu-aplic-imsic-credit:
+    <<: *aplic_imsic
+    xen_bootargs: "sched=credit"
+    pcpu: 1
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [fakedev0, fakedev1, uart0] }
+        vcpu:     4
+        mmu_type: sv48
+        bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
+
+  dom0less-4smp-2domu-2vcpu-aplic-imsic-null:
+    <<: *aplic_imsic
+    xen_bootargs: "sched=null"
+    pcpu: 4
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [fakedev0, uart0] }
+        vcpu:     2
+        mmu_type: sv48
+        bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
+      - kernel:   { addr: 0xa0000000, path: *kernel }
+        initrd:   { addr: 0xb0000000, path: *initrd }
+        dt:       { addr: 0xC0000000, devices: [fakedev1, uart1] }
+        vcpu:     2
+        mmu_type: sv48
+        bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
+
+  dom0less-4smp-1domu-2vcpu-aplic-imsic-credit:
+    <<: *aplic_imsic
+    xen_bootargs: "sched=credit"
+    pcpu: 4
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [fakedev0, uart0] }
+        vcpu:     2
+        mmu_type: sv48
+        bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
+
+  dom0less-1smp-2domu-1vcpu-aplic-imsic-credit:
+    <<: *aplic_imsic
+    xen_bootargs: "sched=credit"
+    pcpu: 1
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [fakedev0, uart0] }
+        vcpu:     1
+        mmu_type: sv48
+        bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
+      - kernel:   { addr: 0xa0000000, path: *kernel }
+        initrd:   { addr: 0xb0000000, path: *initrd }
+        dt:       { addr: 0xC0000000, devices: [fakedev1, uart1] }
+        vcpu:     1
+        mmu_type: sv48
+        bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
