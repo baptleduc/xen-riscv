@@ -1,0 +1,110 @@
+# Shared config for the qtb riscv64 tests
+#
+# A machine is the test-agnostic description of what to boot (cpus, memory,
+# DomUs, interrupt controller). Test YAMLs (e.g. irq_test.yaml) pick a machine
+# by name and layer their own parameters on top.
+#
+# Path resolution (see config.from_yaml):
+#   - `binaries:` and every DomU kernel/initrd are build artifacts, resolved
+#     against $QTB_BINARIES_DIR (default: ./binaries).
+#   - Absolute paths are used as-is.
+#
+# Each DomU's `dt` declares a guest load `addr` and a `devices` list; the
+# partial device tree is rendered from dts/qemu-domu.dts.j2 at config-parse
+# time, picking device keys from the `devices:` catalog below.
+
+# Global binaries. kernel/initrd are anchored (&kernel / &initrd) as defaults,
+# a DomU may override them with its own file.
+binaries:
+  qemu:     qemu-system-riscv64
+  firmware: opensbi-riscv64-generic-fw_dynamic.bin
+  xen:      xen
+  kernel:   &kernel Image.gz
+  initrd:   &initrd initrd.img
+
+# IRQ trigger types (Linux dt-bindings/interrupt-controller/irq.h).
+.irq_edge_rising: &irq_edge_rising 1
+.irq_level_high:  &irq_level_high 4
+
+# Device catalog: metadata shared by the Xen host platform DT and the DomU
+# passthrough partial DT (pfdt). A DomU's `dt.devices` list picks keys from
+# here, the host DT also references some directly. See README (Config files)
+# for the field reference.
+devices:
+  fakedev0: &fakedev0 { node: fakedev-irq@e000000, compatible: "mchp,fakedev-irq", addr: 0xe000000, size: 0x1000, irqs: [15, 16], type: *irq_edge_rising }
+  fakedev2: &fakedev1 { node: fakedev-irq@e001000, compatible: "mchp,fakedev-irq", addr: 0xe001000, size: 0x1000, irqs: [17, 18], type: *irq_edge_rising }
+  uart1:    &uart1    { node: serial@11001000,      compatible: ns16550a,          addr: 0x11001000, size: 0x1000, irqs: [11],     type: *irq_level_high, clock: 0x384000 }
+  uart2:    &uart2    { node: serial@11002000,      compatible: ns16550a,          addr: 0x11002000, size: 0x1000, irqs: [12],     type: *irq_level_high, clock: 0x384000 }
+
+.aplic-imsic: &aplic_imsic
+  aia_guests: 7
+  interrupt_controller: aplic-imsic
+
+machines:
+  dom0less-1smp-1domu-1vcpu-aplic-imsic-null:
+    <<: *aplic_imsic
+    xen_bootargs: "sched=null"
+    pcpu: 1
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [*fakedev0, *uart1] }
+        vcpu:     1
+
+  dom0less-4smp-1domu-2vcpu-aplic-imsic-null:
+    <<: *aplic_imsic
+    xen_bootargs: "sched=null"
+    pcpu: 4
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [*fakedev0, *uart1] }
+        vcpu:     2
+
+  dom0less-1smp-1domu-3vcpu-aplic-imsic-credit:
+    <<: *aplic_imsic
+    xen_bootargs: "sched=credit"
+    pcpu: 1
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [*fakedev0, *fakedev1, *uart1] }
+        vcpu:     4
+
+  dom0less-4smp-2domu-2vcpu-aplic-imsic-null:
+    <<: *aplic_imsic
+    xen_bootargs: "sched=null"
+    pcpu: 4
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [*fakedev0, *uart1] }
+        vcpu:     2
+      - kernel:   { addr: 0xa0000000, path: *kernel }
+        initrd:   { addr: 0xb0000000, path: *initrd }
+        dt:       { addr: 0xC0000000, devices: [*fakedev1, *uart2] }
+        vcpu:     2
+
+  dom0less-4smp-1domu-2vcpu-aplic-imsic-credit:
+    <<: *aplic_imsic
+    xen_bootargs: "sched=credit"
+    pcpu: 4
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [*fakedev0, *uart1] }
+        vcpu:     2
+
+  dom0less-1smp-2domu-1vcpu-aplic-imsic-credit:
+    <<: *aplic_imsic
+    xen_bootargs: "sched=credit"
+    pcpu: 1
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [*fakedev0, *uart1] }
+        vcpu:     1
+      - kernel:   { addr: 0xa0000000, path: *kernel }
+        initrd:   { addr: 0xb0000000, path: *initrd }
+        dt:       { addr: 0xC0000000, devices: [*fakedev1, *uart2] }
+        vcpu:     1
