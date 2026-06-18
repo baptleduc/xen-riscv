@@ -1,5 +1,11 @@
 #!/bin/sh
 echo "Hello RISC-V World"
-mount -t proc proc /proc
-mount -t sysfs sysfs /sys
+mountpoint -q /proc || mount -t proc proc /proc
+mountpoint -q /sys || mount -t sysfs sysfs /sys
 
+echo "READY"
+
+# rcS runs as ::sysinit, so init blocks here and never spawns the default
+# getty. Hand the console to a login-less shell that the test runner drives
+# over the console (it sends commands framed with a __QTB__ sentinel).
+exec /bin/sh </dev/console >/dev/console 2>&1
