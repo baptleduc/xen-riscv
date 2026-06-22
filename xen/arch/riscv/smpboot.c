@@ -284,7 +284,7 @@ void __init smp_init_cpus(void)
     printk(XENLOG_INFO "SMP: Allowing %u CPUs\n", nr_cpu_ids);
 }
 
-static int setup_cpu_sibling_map(int cpu)
+static int setup_cpu_sibling_map(unsigned int cpu)
 {
     if ( !zalloc_cpumask_var(&per_cpu(cpu_sibling_mask, cpu)) ||
          !zalloc_cpumask_var(&per_cpu(cpu_core_mask, cpu)) )
