@@ -251,11 +251,137 @@ void vcpu_aia_update_hvip(const struct vcpu *v)
     csr_write(CSR_HVICTL, aia_hvictl_value(!!(v->arch.hvip & BIT(IRQ_VS_EXT, UL))));
 }
 
+/*
+ * Maps a major interrupt number to the bit position of its 8-bit priority
+ * field within hviprio1 (0..63) and hviprio2 (64..127). Entries set to -1
+ * correspond to interrupts that have no writable priority and always read as
+ * zero.
+ */
+static const int aia_irq2bitpos[] = {
+     0,   8,  -1,  -1,  16,  24,  -1,  -1, /* 0 - 7 */
+    32,  -1,  -1,  -1,  -1,  40,  48,  56, /* 8 - 15 */
+    64,  72,  80,  88,  96, 104, 112, 120, /* 16 - 23 */
+    -1,  -1,  -1,  -1,  -1,  -1,  -1,  -1, /* 24 - 31 */
+    -1,  -1,  -1,  -1,  -1,  -1,  -1,  -1, /* 32 - 39 */
+    -1,  -1,  -1,  -1,  -1,  -1,  -1,  -1, /* 40 - 47 */
+    -1,  -1,  -1,  -1,  -1,  -1,  -1,  -1, /* 48 - 55 */
+    -1,  -1,  -1,  -1,  -1,  -1,  -1,  -1, /* 56 - 63 */
+};
+
+/*
+ * @idx selects hviprio1 (0) or hviprio2 (1). On RV32 csr_read64() and
+ * csr_write64() take care of their high halves.
+ */
+static uint64_t hviprio_read(unsigned int idx)
+{
+    ASSERT(idx <= 1);
+
+    return idx ? csr_read64(HVIPRIO2) : csr_read64(HVIPRIO1);
+}
+
+static void hviprio_write(unsigned int idx, uint64_t val)
+{
+    ASSERT(idx <= 1);
+
+    if ( idx )
+        csr_write64(HVIPRIO2, val);
+    else
+        csr_write64(HVIPRIO1, val);
+}
+
+static unsigned char aia_get_iprio8(unsigned int irq)
+{
+    int bitpos = aia_irq2bitpos[irq];
+    unsigned int idx, shift;
+
+    if ( bitpos < 0 )
+        return 0;
+
+    idx   = bitpos / 64;
+    shift = bitpos % 64;
+
+    return (hviprio_read(idx) >> shift) & TOPI_IPRIO_MASK;
+}
+
+static void aia_set_iprio8(unsigned int irq, unsigned char prio)
+{
+    int bitpos = aia_irq2bitpos[irq];
+    unsigned int idx, shift;
+    uint64_t hviprio;
+
+    if ( bitpos < 0 )
+        return;
+
+    idx   = bitpos / 64;
+    shift = bitpos % 64;
+
+    hviprio  = hviprio_read(idx);
+    hviprio &= ~((uint64_t)TOPI_IPRIO_MASK << shift);
+    hviprio |= (uint64_t)prio << shift;
+    hviprio_write(idx, hviprio);
+}
+
+static int aia_rmw_iprio(const struct vcpu *v, unsigned int isel,
+                         unsigned long *val, unsigned long new_val,
+                         unsigned long wr_mask)
+{
+    unsigned int first_irq, nirqs;
+    unsigned long old_val;
+    unsigned char prio;
+
+    /*
+     * The iprio array is emulated on top of hviprio1/2, which HS-mode can
+     * access only while M-mode allows it the AIA state (mstateen0.AIA).
+     * Otherwise Xen itself would take an illegal instruction exception.
+     */
+    if ( !vcpu_can_access_aia_state(v, SMSTATEEN0_AIA) )
+        return -EOPNOTSUPP;
+
+    /* On RV64 only the even-numbered iprio registers exist. */
+    if ( !IS_ENABLED(CONFIG_RISCV_32) && (isel & 0x1) )
+        return -EINVAL;
+
+    nirqs = BITS_PER_LONG / TOPI_IPRIO_BITS;
+    first_irq = (isel - ISELECT_IPRIO0) * IPRIO_IRQS_PER_REG32;
+
+    old_val = 0;
+    for ( unsigned int i = 0; i < nirqs; i++ )
+    {
+        prio = aia_get_iprio8(first_irq + i);
+        old_val |= (unsigned long)prio << (TOPI_IPRIO_BITS * i);
+    }
+
+    if ( val )
+        *val = old_val;
+
+    if ( wr_mask )
+    {
+        new_val = (old_val & ~wr_mask) | (new_val & wr_mask);
+        for ( unsigned int i = 0; i < nirqs; i++ )
+        {
+            prio = (new_val >> (TOPI_IPRIO_BITS * i)) & TOPI_IPRIO_MASK;
+            aia_set_iprio8(first_irq + i, prio);
+        }
+    }
+
+    return 0;
+}
+
 int cf_check vcpu_aia_rmw_ireg(struct vcpu *v, unsigned int csr_num,
                                unsigned long *val, unsigned long new_val,
                                unsigned long wr_mask)
 {
-    return -EOPNOTSUPP;
+    unsigned int isel;
+
+    if ( !aia_usable() )
+        return -EOPNOTSUPP;
+
+    isel = csr_read(CSR_VSISELECT) & ISELECT_MASK;
+
+    if ( isel >= ISELECT_IPRIO0 && isel <= ISELECT_IPRIO15 )
+        return aia_rmw_iprio(v, isel, val, new_val, wr_mask);
+
+    return -EINVAL;
 }
 
 int cf_check vcpu_aia_rmw_topei(struct vcpu *v, unsigned int csr_num,

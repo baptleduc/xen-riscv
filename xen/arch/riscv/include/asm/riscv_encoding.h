@@ -208,6 +208,15 @@
 #define TOPI_IID_SHIFT			16
 #define TOPI_IID_MASK			0xfff
 #define TOPI_IPRIO_MASK		0xff
+#define TOPI_IPRIO_BITS		8
+
+/* IRQs whose priority fits in a single 32-bit IPRIO register */
+#define IPRIO_IRQS_PER_REG32		(32 / TOPI_IPRIO_BITS)
+
+/* SISELECT / VSISELECT values for AIA indirect registers */
+#define ISELECT_MASK			0x1ff
+#define ISELECT_IPRIO0			0x30
+#define ISELECT_IPRIO15			0x3f
 
 #if __riscv_xlen == 64
 #define MHPMEVENT_OF			(_UL(1) << 63)
