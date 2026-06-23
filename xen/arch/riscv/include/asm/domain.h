@@ -69,6 +69,8 @@ struct arch_vcpu {
     register_t hstateen0;
     uint64_t   htimedelta;
     register_t hvip;
+    uint64_t   hviprio1;
+    uint64_t   hviprio2;
 
     register_t scounteren;
     register_t senvcfg;
@@ -153,6 +155,9 @@ void vcpu_flush_interrupts(struct vcpu *curr);
 
 bool hstatus_vsxl_settable(unsigned int vsxl);
 unsigned int domain_vsxl(const struct domain *d);
+
+bool vcpu_can_access_aia_state(const struct vcpu *v,
+                               register_t hstateen0_bit);
 
 #endif /* RISCV_DOMAIN_H */
 
