@@ -1,0 +1,49 @@
+/dts-v1/;
+
+{#-
+ * Jinja2 dom0less DomU partial device tree (pfdt). See docs/misc/passthrough.txt.
+ *
+ * Render with `devices`, a list of DeviceConfig objects (see config.py).
+ *
+ * Guest vintc is APLIC: interrupts are <irq type> pairs (#interrupt-cells = 2).
+-#}
+{%- import "qemu-common.dts.j2" as c with context -%}
+
+{%- macro device(d) -%}
+    {{ d.node }} {
+                compatible = "{{ d.compatible }}";
+                reg = <0x0 0x{{ '%x' % d.addr }} 0x0 0x1000>;
+                interrupt-parent = <&intc>;
+                interrupts = <{{ c.interrupts(d, c.interrupt_cells) }}>;
+    {%- if d.clock %}
+                clock-frequency = <0x{{ '%x' % d.clock }}>;
+    {%- endif %}
+                xen,reg = <0x0 0x{{ '%x' % d.addr }} 0x0 0x1000 0x0 0x{{ '%x' % d.addr }}>;
+                xen,path = "/soc/{{ d.node }}";
+                xen,force-assign-without-iommu;
+    }
+{%- endmacro %}
+
+/ {
+    #address-cells = <2>;
+    #size-cells = <2>;
+
+    /* #address/#size-cells silence dtc warnings about the
+       interrupt-controller's child nodes. */
+    intc: intc {
+        #interrupt-cells = <{{ c.interrupt_cells }}>;
+        #address-cells = <2>;
+        #size-cells = <2>;
+        interrupt-controller;
+    };
+
+    passthrough {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        compatible = "simple-bus";
+        ranges;
+{% for d in devices %}
+        {{ device(d) }};
+{% endfor %}
+    };
+};
