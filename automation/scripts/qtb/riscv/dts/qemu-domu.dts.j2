@@ -1,0 +1,57 @@
+/dts-v1/;
+
+{#-
+ * Jinja2 dom0less DomU partial device tree (pfdt). See docs/misc/passthrough.txt.
+ *
+ * Render with a `devices` list of CATALOG keys, e.g.:
+ *   devices=['fakedev0', 'uart0']
+-#}
+{%- set CATALOG = {
+  'fakedev0': {'node':'fakedev-irq@e000000','compatible':'mchp,fakedev-irq',
+               'addr':0xe000000,'intr':'15 1 16 1'},
+  'fakedev1': {'node':'fakedev-irq@e001000','compatible':'mchp,fakedev-irq',
+               'addr':0xe001000,'intr':'17 1 18 1'},
+  'uart0':    {'node':'serial@11001000','compatible':'ns16550a',
+               'addr':0x11001000,'intr':'11 4','clock':0x384000},
+  'uart1':    {'node':'serial@11002000','compatible':'ns16550a',
+               'addr':0x11002000,'intr':'12 4','clock':0x384000},
+} -%}
+{%- macro device(key) -%}
+{%- set d = CATALOG[key] -%}
+{{ d.node }} {
+            compatible = "{{ d.compatible }}";
+            reg = <0x0 0x{{ '%x' % d.addr }} 0x0 0x1000>;
+            interrupt-parent = <&intc>;
+            interrupts = <{{ d.intr }}>;
+{%- if d.clock %}
+            clock-frequency = <0x{{ '%x' % d.clock }}>;
+{%- endif %}
+            xen,reg = <0x0 0x{{ '%x' % d.addr }} 0x0 0x1000 0x0 0x{{ '%x' % d.addr }}>;
+            xen,path = "/soc/{{ d.node }}";
+            xen,force-assign-without-iommu;
+        }
+{%- endmacro %}
+
+/ {
+    #address-cells = <2>;
+    #size-cells = <2>;
+
+    /* #address/#size-cells silence dtc warnings about the
+       interrupt-controller's child nodes. */
+    intc: intc {
+        #interrupt-cells = <2>;
+        #address-cells = <2>;
+        #size-cells = <2>;
+        interrupt-controller;
+    };
+
+    passthrough {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        compatible = "simple-bus";
+        ranges;
+{% for d in devices %}
+        {{ device(d) }};
+{% endfor %}
+    };
+};
