@@ -493,17 +493,24 @@ int arch_domain_create(struct domain *d,
 }
 
 /*
- * vsiselect is a per-hart CSR, but a guest changes it on its own: when V=1,
- * VS-mode accesses to siselect are really accesses to vsiselect. Hence it is
- * part of the vCPU context.
+ * vsiselect and hviprio{1,2} are per-hart CSRs whose contents belong to the
+ * vCPU, hence they are part of the vCPU context. The guest changes vsiselect
+ * on its own: when V=1, VS-mode accesses to siselect are really accesses to
+ * vsiselect. hviprio{1,2}, which hold the priorities of the VS-level local
+ * interrupts, aren't accessible to the guest at all: its accesses to the
+ * iprio array through vsiselect/vsireg trap, and Xen emulates them on top of
+ * these CSRs (see aia_rmw_iprio()).
  *
- * When Smstateen is implemented, hstateen0.CSRIND (SMSTATEEN0_SVSLCT) gates
- * that access, and a bit staying clear in v->arch.hstateen0 (see
- * vcpu_csr_init()) means either that the guest was never given access to the
- * CSR, and so can't have changed it, or that M-mode denied the state
- * altogether, in which case the CSR can't be accessed from HS-mode either.
+ * When Smstateen is implemented, hstateen0 gates that state: SVSLCT covers
+ * vsiselect/vsireg and AIA the rest of the AIA state. A bit staying clear in
+ * v->arch.hstateen0 (see vcpu_csr_init()) means either that the state was
+ * never made available to the guest, and so can't have changed (for
+ * hviprio{1,2}, aia_rmw_iprio() checks the same bit), or that M-mode denied
+ * it altogether, in which case the CSRs can't be accessed from HS-mode
+ * either.
  */
-static bool vcpu_can_access_vsiselect(const struct vcpu *v)
+bool vcpu_can_access_aia_state(const struct vcpu *v,
+                               register_t hstateen0_bit)
 {
     if ( !riscv_isa_extension_available(NULL, RISCV_ISA_EXT_ssaia) )
         return false;
@@ -511,7 +518,7 @@ static bool vcpu_can_access_vsiselect(const struct vcpu *v)
     if ( !riscv_isa_extension_available(NULL, RISCV_ISA_EXT_smstateen) )
         return true;
 
-    return v->arch.hstateen0 & SMSTATEEN0_SVSLCT;
+    return v->arch.hstateen0 & hstateen0_bit;
 }
 
 void arch_domain_creation_finished(struct domain *d)
@@ -540,8 +547,14 @@ static void csrs_ctxt_switch_from(struct vcpu *p)
     p->arch.vstval = csr_read(CSR_VSTVAL);
     p->arch.vsepc = csr_read(CSR_VSEPC);
 
-    if ( vcpu_can_access_vsiselect(p) )
+    if ( vcpu_can_access_aia_state(p, SMSTATEEN0_SVSLCT) )
         p->arch.vsiselect = csr_read(CSR_VSISELECT);
+
+    if ( vcpu_can_access_aia_state(p, SMSTATEEN0_AIA) )
+    {
+        p->arch.hviprio1 = csr_read64(HVIPRIO1);
+        p->arch.hviprio2 = csr_read64(HVIPRIO2);
+    }
 }
 
 static void csrs_ctxt_switch_to(struct vcpu *n)
@@ -569,8 +582,14 @@ static void csrs_ctxt_switch_to(struct vcpu *n)
     csr_write(CSR_VSTVAL, n->arch.vstval);
     csr_write(CSR_VSEPC, n->arch.vsepc);
 
-    if ( vcpu_can_access_vsiselect(n) )
+    if ( vcpu_can_access_aia_state(n, SMSTATEEN0_SVSLCT) )
         csr_write(CSR_VSISELECT, n->arch.vsiselect);
+
+    if ( vcpu_can_access_aia_state(n, SMSTATEEN0_AIA) )
+    {
+        csr_write64(HVIPRIO1, n->arch.hviprio1);
+        csr_write64(HVIPRIO2, n->arch.hviprio2);
+    }
 }
 
 static void ctxt_switch_from(struct vcpu *p)
