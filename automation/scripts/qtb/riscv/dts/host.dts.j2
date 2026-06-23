@@ -1,0 +1,198 @@
+/dts-v1/;
+
+{#-
+ * Jinja2 QEMU "virt" platform device tree for Xen dom0less RISC-V tests
+ * (machine: -M virt,aclint=off,aia=aplic-imsic,aia-guests=7 -smp {{ ncpus }}).
+ *
+ * Rendered by host_dtb.py.
+ *
+ * Variables:
+ *   ncpus        - number of physical harts         (int, >= 1)
+ *   mmu_type     - Xen host MMU type, e.g. "sv39"    (string)
+ *   xen_bootargs - Xen command line                 (string)
+ *   domus        - list of dom0less DomUs, each:     (list, may be empty)
+ *       index, vcpu, mmu_type, optional memory ("<hi lo>"),
+ *       modules: [{addr, size, compat:[..], optional bootargs}]
+ *
+ * Phandles (assigned here, no QEMU dumpdtb needed):
+ *   cpu@i node          0x40 + i
+ *   cpu@i intc          0x01 + i
+ *   M-mode IMSIC        0x100
+ *   S-mode IMSIC        0x101
+ *   M-mode APLIC        0x102
+ *   S-mode APLIC        0x103
+ *
+ * Per-hart IMSIC reg sizes (guest-index-bits = 3 -> 8 guests):
+ *   S-mode: ncpus * 8 * 0x1000 = ncpus * 0x8000   M-mode: ncpus * 0x1000
+-#}
+{%- macro intc_phandle(i) -%}0x{{ '%x' % (0x01 + i) }}{%- endmacro -%}
+{%- macro cpu_phandle(i) -%}0x{{ '%x' % (0x40 + i) }}{%- endmacro -%}
+
+/ {
+    #address-cells = <0x02>;
+    #size-cells = <0x02>;
+    compatible = "riscv-virtio";
+    model = "riscv-virtio,qemu";
+
+    memory@80000000 {
+        device_type = "memory";
+        reg = <0x00 0x80000000 0x00 0x80000000>;
+    };
+
+    cpus {
+        #address-cells = <0x01>;
+        #size-cells = <0x00>;
+        timebase-frequency = <0x989680>;
+{% for i in range(ncpus) %}
+        cpu@{{ i }} {
+            phandle = <{{ cpu_phandle(i) }}>;
+            device_type = "cpu";
+            reg = <0x{{ '%x' % i }}>;
+            status = "okay";
+            compatible = "riscv";
+            riscv,cbop-block-size = <0x40>;
+            riscv,cboz-block-size = <0x40>;
+            riscv,cbom-block-size = <0x40>;
+            riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "h", "zic64b", "zicbom", "zicbop", "zicboz", "ziccamoa", "ziccif", "zicclsm", "ziccrse", "zicntr", "zicsr", "zifencei", "zihintntl", "zihintpause", "zihpm", "za64rs", "zawrs", "zfa", "zca", "zcd", "zba", "zbb", "zbc", "zbs", "smaia", "smstateen", "ssaia", "ssccptr", "sscounterenw", "sstvala", "sstvecd", "svadu", "svpbmt";
+            riscv,isa-base = "rv64i";
+            riscv,isa = "rv64imafdch_zic64b_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicsr_zifencei_zihintntl_zihintpause_zihpm_za64rs_zawrs_zfa_zca_zcd_zba_zbb_zbc_zbs_smaia_smstateen_ssaia_ssccptr_sscounterenw_sstvala_sstvecd_svadu_svpbmt";
+            mmu-type = "riscv,{{ mmu_type }}";
+
+            interrupt-controller {
+                #interrupt-cells = <0x01>;
+                interrupt-controller;
+                compatible = "riscv,cpu-intc";
+                phandle = <{{ intc_phandle(i) }}>;
+            };
+        };
+{% endfor %}
+        cpu-map {
+
+            cluster0 {
+{% for i in range(ncpus) %}
+                core{{ i }} {
+                    cpu = <{{ cpu_phandle(i) }}>;
+                };
+{% endfor %}
+            };
+        };
+    };
+
+    soc {
+        #address-cells = <0x02>;
+        #size-cells = <0x02>;
+        compatible = "simple-bus";
+        ranges;
+
+        fakedev-irq@e001000 {
+            interrupts = <0x11 0x04 0x12 0x04>;
+            interrupt-parent = <0x103>;
+            compatible = "mchp,fakedev-irq";
+        };
+
+        fakedev-irq@e000000 {
+            interrupts = <0x0f 0x04 0x10 0x04>;
+            interrupt-parent = <0x103>;
+            compatible = "mchp,fakedev-irq";
+        };
+
+        serial@11002000 {
+            interrupts = <0x0c 0x04>;
+            interrupt-parent = <0x103>;
+            clock-frequency = <0x384000>;
+            reg = <0x00 0x11002000 0x00 0x1000>;
+            compatible = "ns16550a";
+        };
+
+        serial@11001000 {
+            interrupts = <0x0b 0x04>;
+            interrupt-parent = <0x103>;
+            clock-frequency = <0x384000>;
+            reg = <0x00 0x11001000 0x00 0x1000>;
+            compatible = "ns16550a";
+        };
+
+        serial@10000000 {
+            interrupts = <0x0a 0x04>;
+            interrupt-parent = <0x103>;
+            clock-frequency = <0x384000>;
+            reg = <0x00 0x10000000 0x00 0x100>;
+            compatible = "ns16550a";
+        };
+
+        aplic@d000000 {
+            phandle = <0x103>;
+            riscv,num-sources = <0x60>;
+            reg = <0x00 0xd000000 0x00 0x8000>;
+            msi-parent = <0x101>;
+            interrupt-controller;
+            #interrupt-cells = <0x02>;
+            compatible = "riscv,aplic";
+        };
+
+        aplic@c000000 {
+            phandle = <0x102>;
+            riscv,delegate = <0x103 0x01 0x60>;
+            riscv,children = <0x103>;
+            riscv,num-sources = <0x60>;
+            reg = <0x00 0xc000000 0x00 0x8000>;
+            msi-parent = <0x100>;
+            interrupt-controller;
+            #interrupt-cells = <0x02>;
+            compatible = "riscv,aplic";
+        };
+
+        imsics@28000000 {
+            phandle = <0x101>;
+            riscv,guest-index-bits = <0x03>;
+            riscv,num-ids = <0xff>;
+            reg = <0x00 0x28000000 0x00 0x{{ '%x' % (ncpus * 0x8000) }}>;
+            interrupts-extended = <{% for i in range(ncpus) %}{{ intc_phandle(i) }} 0x09{{ " " if not loop.last }}{% endfor %}>;
+            msi-controller;
+            interrupt-controller;
+            #interrupt-cells = <0x00>;
+            compatible = "riscv,imsics";
+        };
+
+        imsics@24000000 {
+            phandle = <0x100>;
+            riscv,num-ids = <0xff>;
+            reg = <0x00 0x24000000 0x00 0x{{ '%x' % (ncpus * 0x1000) }}>;
+            interrupts-extended = <{% for i in range(ncpus) %}{{ intc_phandle(i) }} 0x0b{{ " " if not loop.last }}{% endfor %}>;
+            msi-controller;
+            interrupt-controller;
+            #interrupt-cells = <0x00>;
+            compatible = "riscv,imsics";
+        };
+
+        clint@2000000 {
+            interrupts-extended = <{% for i in range(ncpus) %}{{ intc_phandle(i) }} 0x03 {{ intc_phandle(i) }} 0x07{{ " " if not loop.last }}{% endfor %}>;
+            reg = <0x00 0x2000000 0x00 0x10000>;
+            compatible = "sifive,clint0", "riscv,clint0";
+        };
+    };
+
+    chosen {
+        stdout-path = "/soc/serial@10000000";
+        xen,xen-bootargs = "{{ xen_bootargs }}";
+{% for du in domus %}
+        DOMU{{ du.index }} {
+            #address-cells = <1>;
+            #size-cells = <1>;
+            compatible = "xen,domain";
+            memory = {{ du.memory | default('<0x0 0x40000>') }};
+            cpus = <{{ du.vcpu }}>;
+            mmu-type = "riscv,{{ du.mmu_type }}";
+{% for m in du.modules %}
+            module@{{ '%x' % m.addr }} {
+                compatible = {% for c in m.compat %}"{{ c }}"{{ ", " if not loop.last }}{% endfor %};
+                reg = <0x{{ '%x' % m.addr }} 0x{{ '%x' % m.size }}>;
+{%- if m.bootargs %}
+                bootargs = "{{ m.bootargs }}";
+{%- endif %}
+            };
+{% endfor %}
+        };
+{% endfor %}
+    };
+};
