@@ -1303,6 +1303,9 @@ int domain_vaplic_init(struct domain *d)
 
     rc = register_mmio_handler(d, &vaplic_mmio_ops,
                                vaplic->regs_start, vaplic->regs_size);
+    if ( !rc )
+        rc = vimsic_domain_init(d);
+
     if ( rc )
         domain_vaplic_deinit(d);
 

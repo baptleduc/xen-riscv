@@ -22,6 +22,7 @@
 #define IMSIC_MMIO_PAGE_SZ      (1UL << IMSIC_MMIO_PAGE_SHIFT)
 
 #define IMSIC_MMIO_SETIPNUM_LE  0x00
+#define IMSIC_MMIO_SETIPNUM_BE  0x04
 
 #define IMSIC_MIN_ID            63
 #define IMSIC_MAX_ID            2047
@@ -149,6 +150,8 @@ void cf_check imsic_ctxt_switch_from(struct vcpu *p);
 void cf_check imsic_ctxt_switch_to(struct vcpu *n);
 
 int imsic_map_guest_file(struct vcpu *v, unsigned int vsfile_id);
+
+int vimsic_domain_init(struct domain *d);
 
 int vcpu_imsic_rmw(struct vcpu *v, unsigned long isel, unsigned long *val,
                    unsigned long new_val, unsigned long wr_mask);

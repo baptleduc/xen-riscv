@@ -32,10 +32,26 @@
 #include <asm/atomic.h>
 #include <asm/imsic.h>
 #include <asm/io.h>
+#include <asm/mmio.h>
 #include <asm/p2m.h>
 #include <asm/vaplic.h>
 
 #define IMSIC_HART_SIZE(guest_bits) (BIT(guest_bits, U) * IMSIC_MMIO_PAGE_SZ)
+
+/*
+ * Number of guest index bits in an MSI address targeting a domain's virtual
+ * IMSIC. Zero: a guest is not a hypervisor itself, so it has no guest
+ * interrupt files of its own to address, and a single S-file page per vCPU is
+ * exposed.
+ *
+ * Everything sized off VIMSIC_HART_SIZE below follows automatically if this is
+ * raised. What does not, and is guarded by BUILD_BUG_ON() at the point that
+ * needs the change:
+ *  - riscv,guest-index-bits in vimsic_make_domu_dt_node()
+ *  - the guest index rejection in vimsic_mmio_write_op()
+ */
+#define VIMSIC_GUEST_INDEX_BITS 0
+#define VIMSIC_HART_SIZE        IMSIC_HART_SIZE(VIMSIC_GUEST_INDEX_BITS)
 
 struct imsic_mmios {
     paddr_t base_addr;
@@ -1153,7 +1169,7 @@ int __init imsic_init(const struct dt_device_node *node)
 
 static int __init guest_imsic_make_reg_property(struct domain *d, void *fdt)
 {
-    paddr_t size = IMSIC_MMIO_PAGE_SZ * d->max_vcpus;
+    paddr_t size = VIMSIC_HART_SIZE * d->max_vcpus;
     __be32 regs[4] = {
         cpu_to_be32(GUEST_IMSIC_S_BASE >> 32),
         cpu_to_be32(GUEST_IMSIC_S_BASE),
@@ -1237,6 +1253,9 @@ int __init vimsic_make_domu_dt_node(struct kernel_info *kinfo,
     res = fdt_property_u32(fdt, "riscv,num-ids", guest_num_msis);
     if ( res )
         return res;
+
+    /* A non-zero guest index needs riscv,guest-index-bits in the DT node. */
+    BUILD_BUG_ON(VIMSIC_GUEST_INDEX_BITS != 0);
 
     res = fdt_property(fdt, "msi-controller", NULL, 0);
     if ( res )
@@ -1753,4 +1772,83 @@ void cf_check imsic_migrate_vcpu(struct vcpu *v)
     local_irq_enable();
     imsic_vsfile_move(v);
     local_irq_disable();
+}
+
+static enum io_state cf_check vimsic_mmio_read_op(struct vcpu *v,
+                                                  mmio_info_t *info)
+{
+    /* Every byte of an interrupt file's page reads as zero. */
+    info->data = 0;
+    return IO_HANDLED;
+}
+
+static enum io_state cf_check vimsic_mmio_write_op(struct vcpu *v,
+                                                   const mmio_info_t *info)
+{
+    /*
+     * Everything is derived from the offset into the region rather than from
+     * the address itself, so that the layout below doesn't also depend on
+     * GUEST_IMSIC_S_BASE being aligned to a whole hart block.
+     */
+    paddr_t off = info->gpa - GUEST_IMSIC_S_BASE;
+    unsigned int guest_index, vcpu_id;
+    uint32_t iid = info->data;
+    struct vcpu *target;
+
+    if ( info->len != sizeof(uint32_t) )
+        return IO_ABORT;
+
+    /* A hart block per vCPU, and a page per interrupt file within it. */
+    vcpu_id = off / VIMSIC_HART_SIZE;
+    guest_index = (off >> IMSIC_MMIO_PAGE_SHIFT) &
+                  (BIT(VIMSIC_GUEST_INDEX_BITS, UL) - 1);
+
+    target = domain_vcpu(v->domain, vcpu_id);
+    if ( !target )
+    {
+        /* An MSI addressed to a hart that doesn't exist goes nowhere. */
+        gdprintk(XENLOG_DEBUG, "%pd has no vCPU%u, dropping MSI\n",
+                 v->domain, vcpu_id);
+        return IO_HANDLED;
+    }
+
+    /*
+     * Only one IMSIC page is emulated per vCPU: a guest is not a hypervisor
+     * itself, so it has no guest interrupt files of its own to address.
+     * Supporting a non-zero guest index means handling it here.
+     */
+    BUILD_BUG_ON(VIMSIC_GUEST_INDEX_BITS != 0);
+    if ( guest_index )
+        return IO_HANDLED;
+
+    /* A write to anything in the page but SETIPNUM_{LE,BE} is ignored. */
+    switch ( off & (IMSIC_MMIO_PAGE_SZ - 1) )
+    {
+    case IMSIC_MMIO_SETIPNUM_LE:
+        break;
+
+    case IMSIC_MMIO_SETIPNUM_BE:
+        iid = be32_to_cpu(iid);
+        break;
+
+    default:
+        return IO_HANDLED;
+    }
+
+    vcpu_imsic_inject(target, iid);
+
+    return IO_HANDLED;
+}
+
+static const struct mmio_handler_ops vimsic_mmio_ops = {
+    .read  = vimsic_mmio_read_op,
+    .write = vimsic_mmio_write_op,
+};
+
+int vimsic_domain_init(struct domain *d)
+{
+    paddr_t size = VIMSIC_HART_SIZE * d->max_vcpus;
+
+    return register_mmio_handler(d, &vimsic_mmio_ops, GUEST_IMSIC_S_BASE,
+                                 size);
 }
