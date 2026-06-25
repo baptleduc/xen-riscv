@@ -19,7 +19,7 @@
     ref: $ARTIFACTS_BRANCH
 
 .arm32-test-needs: &arm32-test-needs
-  -
+  - []
 
 .x86_64-test-needs: &x86_64-test-needs
   - project: $ARTIFACTS_REPO
