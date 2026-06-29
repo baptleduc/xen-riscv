@@ -810,24 +810,25 @@ void vcpu_imsic_aplic_barrier(const struct vcpu *v)
     imsic_call_on_cpu(cpu, imsic_aplic_sync, &idata);
 }
 
+static void imsic_swfile_extirq_update(struct vcpu *v);
+
 /*
  * Make interrupt identity @iid pending in @v's IMSIC interrupt file, as an MSI
- * addressed to that file would.
+ * addressed to that file would. An identity an IMSIC would ignore is ignored
+ * here too.
  *
- * An identity an IMSIC would ignore is ignored here too, and reported as
- * success. -EOPNOTSUPP means that @v has no h/w guest interrupt file (a vCPU
- * is given one only when it runs for the first time), and s/w guest interrupt
- * files aren't supported yet.
+ * For the s/w interrupt file, i.e. while @v has no h/w one, that means setting
+ * the identity's pending bit in the MRIF and re-evaluating the VS-level
+ * external interrupt.
  */
-int vcpu_imsic_inject(const struct vcpu *v, unsigned int iid)
+void vcpu_imsic_inject(struct vcpu *v, unsigned int iid)
 {
     struct vimsic_state *imsic = v->arch.vimsic_state;
     unsigned long flags;
-    int rc = 0;
 
     /* Identity 0 and identities the file doesn't implement are ignored. */
     if ( !iid || iid > guest_num_msis )
-        return 0;
+        return;
 
     read_lock_irqsave(&imsic->vsfile_lock, flags);
 
@@ -842,11 +843,15 @@ int vcpu_imsic_inject(const struct vcpu *v, unsigned int iid)
         RISCV_FENCE(o, w);
     }
     else
-        rc = -EOPNOTSUPP;
+    {
+        struct imsic_mrif_eix *eix = &imsic->swfile->eix[iid / 64];
+
+        /* Producers may run concurrently, as each only sets one EIP bit. */
+        set_bit(iid & (64 - 1), (unsigned long *)&eix->eip);
+        imsic_swfile_extirq_update(v);
+    }
 
     read_unlock_irqrestore(&imsic->vsfile_lock, flags);
-
-    return rc;
 }
 
 static void imsic_vsfile_local_clear(const struct imsic_vsfile_data *idata)
