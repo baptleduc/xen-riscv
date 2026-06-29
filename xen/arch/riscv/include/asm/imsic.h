@@ -169,7 +169,7 @@ void imsic_vsfile_attach(struct vcpu *v);
 
 void cf_check imsic_migrate_vcpu(struct vcpu *curr);
 
-int vcpu_imsic_inject(const struct vcpu *v, unsigned int iid);
+void vcpu_imsic_inject(struct vcpu *v, unsigned int iid);
 
 void vcpu_imsic_aplic_barrier(const struct vcpu *v);
 
