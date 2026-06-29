@@ -504,7 +504,7 @@ static void vaplic_forward_msis(const struct domain *d, unsigned int word_idx,
          * AIA spec allows an APLIC too.
          */
         uint32_t target = read_atomic(&src->target);
-        const struct vcpu *v = vaplic_target_decode_vcpu(d, target);
+        struct vcpu *v = vaplic_target_decode_vcpu(d, target);
 
         if ( v )
             vcpu_imsic_inject(v, MASK_EXTR(target, APLIC_TARGET_EIID));
@@ -845,7 +845,7 @@ static uint32_t vaplic_genmsi_read(const struct domain *d)
 static void vaplic_genmsi_write(const struct domain *d, uint32_t value)
 {
     struct vaplic *vaplic = to_vaplic(d);
-    const struct vcpu *v;
+    struct vcpu *v;
     unsigned long flags;
 
     /*
@@ -886,8 +886,7 @@ static void vaplic_genmsi_write(const struct domain *d, uint32_t value)
 
     write_atomic(&vaplic->regs.genmsi, value);
 
-    if ( vcpu_imsic_inject(v, MASK_EXTR(value, APLIC_GENMSI_EIID)) )
-        gdprintk(XENLOG_DEBUG, "genmsi: %pv has no h/w interrupt file\n", v);
+    vcpu_imsic_inject(v, MASK_EXTR(value, APLIC_GENMSI_EIID));
 
     spin_unlock_irqrestore(&vaplic->lock, flags);
 }
