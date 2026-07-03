@@ -55,7 +55,7 @@ to prepare a different dtbo for the domU. For example, the
 Xen hardcoded value `0xfde8` and the xen,reg property should be added to
 specify the address mappings. If the domain is not 1:1 mapped, xen,reg
 must be present. See the xen,reg format description in
-docs/misc/arm/passthrough.txt. Below assumes the properly written DomU
+docs/misc/passthrough.txt. Below assumes the properly written DomU
 dtbo is `overlay_domu.dtbo`.
 
 The user needs to set the `passthrough` property in the xl config file

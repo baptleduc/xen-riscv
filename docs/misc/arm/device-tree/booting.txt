@@ -501,7 +501,7 @@ As an example:
         };
 
 The DTB fragment is loaded at 0xc000000 in the example above. It should
-follow the convention explained in docs/misc/arm/passthrough.txt. The
+follow the convention explained in docs/misc/passthrough.txt. The
 DTB fragment will be added to the guest device tree, so that the guest
 kernel will be able to discover the device.
 

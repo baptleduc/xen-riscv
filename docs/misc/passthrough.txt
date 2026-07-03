@@ -112,22 +112,27 @@ the guest:
   device even if it is not behind an IOMMU. This renders your platform
   *unsafe* if the device is DMA-capable.
 
-In addition, a special /gic node is expected as a placeholder for the
-full GIC node that will be added by Xen for the guest. /gic can be
-referenced by other properties in the device tree fragment. For
-instance, it can be referenced by interrupt-parent under a device node.
-Xen will take care of replacing the "gic" placeholder node for a
-complete GIC node while retaining all the references correctly. The new
-GIC node created by Xen is a regular interrupt-controller@<unit> node.
+In addition, a special interrupt-controller placeholder node is expected
+as a stand-in for the full interrupt controller node that will be added
+by Xen for the guest. The placeholder can be referenced by other
+properties in the device tree fragment. For instance, it can be
+referenced by interrupt-parent under a device node. Xen will take care of
+replacing the placeholder node for a complete interrupt controller node
+while retaining all the references correctly. The new node created by Xen
+is a regular interrupt-controller@<unit> node.
+
+On Arm the placeholder stands in for the GIC:
 
     gic: gic {
         #interrupt-cells = <0x3>;
         interrupt-controller;
     };
 
-Note that the #interrupt-cells and interrupt-controller properties are
-not actually required, however, DTC expects them to be present if gic is
-referenced by interrupt-parent or similar.
+Note that the #interrupt-cells and interrupt-controller properties are not
+actually required, however, DTC expects them to be present if the placeholder
+for interrupt-controller is referenced by interrupt-parent or similar. Use the
+#interrupt-cells value matching the target architecture's interrupt controller
+binding.
 
 
 Example
