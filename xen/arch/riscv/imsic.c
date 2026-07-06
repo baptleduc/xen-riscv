@@ -1251,7 +1251,14 @@ static unsigned int imsic_vsfile_acquire(struct vcpu *v)
     return vsfile_id;
 }
 
-void imsic_migrate_vcpu(struct vcpu *v)
+/*
+ * Give the vCPU a h/w guest interrupt file on the pCPU it runs on and move
+ * all its interrupt producers and state there.
+ *
+ * @first_attach tells that the vCPU is only now given its very first file,
+ * so there is no old file to move anything out of.
+ */
+static void imsic_vsfile_move(struct vcpu *v, bool first_attach)
 {
     struct imsic_vsfile_data vsfile_data = {
         .nr_eix = imsic_cfg.nr_eix,
@@ -1262,33 +1269,38 @@ void imsic_migrate_vcpu(struct vcpu *v)
     unsigned int old_vsfile_id;
     unsigned int old_vsfile_cpu;
 
-    /*
-     * The scheduler can mark a freshly created vCPU's unit as migrated and
-     * invoke this before the vCPU has ever run (see the migrated branch in
-     * schedule()). No need to do migration for such vCPUs as they aren't fully
-     * initialized (for example, context_switch() will be called after
-     * imsic_migrate_vcpu()).
-     */
-    if ( v->arch.last_cpu == CPU_NONE )
-        return;
-
     read_lock_irqsave(&imsic_state->vsfile_lock, flags);
     old_vsfile_id = imsic_state->guest_file_id;
     old_vsfile_cpu = imsic_state->vsfile_cpu;
     read_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
 
+    ASSERT(!first_attach || old_vsfile_cpu == CPU_NONE);
+
     /*
-     * We don't support SW interrupt files at the moment. Bail out before
-     * anything is touched, as the old file has no owning pCPU in that case
-     * and there is nothing to retarget the producers away from.
+     * With no h/w file owned, the vCPU is either given its first file or
+     * uses a s/w file, and s/w files aren't supported at the moment.
+     *
+     * A vCPU which has already run has no h/w file only if its first
+     * imsic_vsfile_acquire() failed and crashed its domain. The vCPU can
+     * still be migrated until the domain is destroyed, so return early, as
+     * there is no old file to move anything out of. Should that ever happen
+     * for a domain which isn't shutting down, crash it rather than the host;
+     * for one which already is, domain_crash() does nothing but log.
+     *
+     * TODO: once s/w files are supported, move the state out of the s/w file
+     * here instead.
      */
-    if ( old_vsfile_cpu == CPU_NONE )
-        panic("IMSIC SW-file isn't supported\n");
+    if ( old_vsfile_cpu == CPU_NONE && !first_attach )
+    {
+        ASSERT(domain_shutting_down(v->domain));
+        domain_crash(v->domain, "%pv: IMSIC s/w VS-file isn't supported\n", v);
+        return;
+    }
 
     /*
      * At this point, all interrupt producers are still using the old IMSIC
-     * VS-file. Allocate and clear the new one before redirecting anything
-     * to it.
+     * VS-file, if any. Allocate and clear the new one before redirecting
+     * anything to it.
      */
 
     /* Zero-out, map and start to use the new IMSIC VS-file */
@@ -1309,6 +1321,13 @@ void imsic_migrate_vcpu(struct vcpu *v)
      * file, reconfigure the APLIC to send them to the new interrupt file.
      */
     vaplic_reconfigure_target(v);
+
+    /*
+     * The vCPU has never run yet, so the just zeroed out file is all the
+     * interrupt state it has and HSTATUS.VGEIN can be pointed at it at once.
+     */
+    if ( first_attach )
+        goto set_vgein;
 
     /*
      * Synchronizing interactions between a hart and the APLIC.
@@ -1349,8 +1368,32 @@ void imsic_migrate_vcpu(struct vcpu *v)
     if ( !v->is_running )
         imsic_call_on_cpu(v->processor, imsic_local_hgeie_set, &vsfile_data);
 
+ set_vgein:
     /* Set VCPU HSTATUS.VGEIN to new IMSIC VS-file */
     vcpu_guest_cpu_user_regs(v)->hstatus &= ~HSTATUS_VGEIN;
     vcpu_guest_cpu_user_regs(v)->hstatus |=
         MASK_INSR(vsfile_data.hgei, HSTATUS_VGEIN);
+}
+
+void imsic_migrate_vcpu(struct vcpu *v)
+{
+    /*
+     * The scheduler can mark a freshly created vCPU's unit as migrated and
+     * invoke this before the vCPU has ever run (see the migrated branch in
+     * schedule()). No need to do migration for such vCPUs as they aren't fully
+     * initialized (for example, context_switch() will be called after
+     * imsic_migrate_vcpu()).
+     */
+    if ( v->arch.last_cpu == CPU_NONE )
+        return;
+
+    imsic_vsfile_move(v, false);
+}
+
+void imsic_vsfile_attach(struct vcpu *v)
+{
+    if ( !aia_usable() )
+        return;
+
+    imsic_vsfile_move(v, true);
 }
