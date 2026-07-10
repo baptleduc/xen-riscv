@@ -24,11 +24,11 @@ from xen_dt import build_domu_partial_device_tree, build_xen_device_tree
 
 MMU_TYPE_DEFAULT: str = "sv48"
 XEN_MMU_TYPE_DEFAULT: str = MMU_TYPE_DEFAULT
-INTERRUPT_CONTROLLER_DEFAULT: str = "aplic-imsic"
-AIA_GUESTS_DEFAULT: int = 7
 XEN_BOOTARGS_DEFAULT: str = ""
 DOMU_BOOTARGS_DEFAULT: str = "rw root=/dev/ram"
 TIMEOUT_DEFAULT: int = 120
+
+INTERRUPT_CONTROLLERS: set = {"aplic-imsic"}
 
 
 def required_keys(argument_name: str, keys: set, label: str = ""):
@@ -72,7 +72,10 @@ class DomuConfig:
     index: InitVar[int]  # position in the machine's domU list, for the dts filename
 
     def __post_init__(self, addr: int, devices: list[str], index: int):
-        super().__setattr__("dt", build_domu_partial_device_tree(devices, addr, index))
+        super().__setattr__(
+            "dt",
+            build_domu_partial_device_tree(devices, addr, index),
+        )
 
 
 def _parse_addr(addr: Any) -> int:
@@ -114,19 +117,32 @@ def _parse_binaries(raw: dict) -> BinariesConfig:
     )
 
 
-@required_keys("raw", {"pcpu", "memory"}, label="machine config")
+@required_keys(
+    "raw", {"pcpu", "memory", "interrupt_controller"}, label="machine config"
+)
 def _parse_machine(raw: dict, binaries: BinariesConfig, machine: str) -> MachineConfig:
+    interrupt_controller = raw["interrupt_controller"]
+    if interrupt_controller not in INTERRUPT_CONTROLLERS:
+        raise ValueError(
+            f"machine {machine!r}: unknown interrupt_controller "
+            f"{interrupt_controller!r}; valid: {sorted(INTERRUPT_CONTROLLERS)}"
+        )
+
+    if interrupt_controller == "aplic-imsic" and "aia_guests" not in raw:
+        raise ValueError(
+            f"machine {machine!r}: 'aia_guests' is required for "
+            "interrupt_controller 'aplic-imsic'"
+        )
+
     return MachineConfig(
         name=machine,
         pcpu=raw["pcpu"],
         memory=raw["memory"],
         binaries=binaries,
         domus=[_parse_domu(d, i) for i, d in enumerate(raw["domus"], 1)],
+        interrupt_controller=interrupt_controller,
+        aia_guests=raw["aia_guests"],
         timeout=raw.get("timeout", TIMEOUT_DEFAULT),
-        interrupt_controller=raw.get(
-            "interrupt_controller", INTERRUPT_CONTROLLER_DEFAULT
-        ),
-        aia_guests=raw.get("aia_guests", AIA_GUESTS_DEFAULT),
         mmu_type=raw.get("mmu_type", XEN_MMU_TYPE_DEFAULT),
         xen_bootargs=raw.get("xen_bootargs", XEN_BOOTARGS_DEFAULT),
     )

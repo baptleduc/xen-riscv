@@ -52,6 +52,13 @@ def test_parse_interrupts_extracts_all_fields():
     assert second.description == "APLIC-MSI-d000000.aplic"
 
 
+def test_parse_interrupts_chip_name_with_spaces():
+    text = " 14:  0  1  2 RISC-V INTC  15 Edge  -fasteoi  fakedev-irq\n"
+    row = irq_test._parse_interrupts(text)[0]
+    assert row.hwirq == 15
+    assert row.description == "RISC-V INTC"
+
+
 def test_parse_interrupts_no_fakedev_returns_empty():
     assert irq_test._parse_interrupts(_PROC_INTERRUPTS_NO_FAKEDEV) == []
 
@@ -196,6 +203,7 @@ def _machine(make_domu, domus):
         domus=domus,
         binaries=None,
         interrupt_controller="aplic-imsic",
+        aia_guests=7,
         mmu_type="sv48",
         xen_bootargs="",
         timeout=120,
@@ -204,9 +212,7 @@ def _machine(make_domu, domus):
 
 def test_validate_accepts_well_formed_maps(make_domu):
     machine = _machine(make_domu, [make_domu(vcpu=2)])
-    with mock.patch.object(
-        irq_test.dt, "irq_from_dts", return_value={15, 16}
-    ):
+    with mock.patch.object(irq_test.dt, "irq_from_dts", return_value={15, 16}):
         # No raise == accepted.
         irq_test.IrqTest._validate("test", machine, [{15: 0, 16: 1}])
 
@@ -234,9 +240,7 @@ def test_validate_vcpu_out_of_range_raises(make_domu):
 def test_validate_unowned_irq_raises(make_domu):
     machine = _machine(make_domu, [make_domu(vcpu=2)])
     # The .dts only owns 15/16; mapping irq 99 must be refused.
-    with mock.patch.object(
-        irq_test.dt, "irq_from_dts", return_value={15, 16}
-    ):
+    with mock.patch.object(irq_test.dt, "irq_from_dts", return_value={15, 16}):
         with pytest.raises(ValueError, match="99"):
             irq_test.IrqTest._validate("test", machine, [{15: 0, 99: 1}])
 
@@ -260,9 +264,7 @@ def test_from_yaml_builds_bound_instance(make_domu):
         mock.patch.object(
             irq_test.IrqTest, "_load_test", return_value=(test_dict, machine)
         ),
-        mock.patch.object(
-            irq_test.dt, "irq_from_dts", return_value={15, 16}
-        ),
+        mock.patch.object(irq_test.dt, "irq_from_dts", return_value={15, 16}),
     ):
         test = irq_test.IrqTest._from_yaml("irq-test.yaml", "c")
 

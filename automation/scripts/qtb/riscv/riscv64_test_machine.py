@@ -28,7 +28,7 @@ class RiscvTestMachine(QtbMachine):
         # Compiled device trees, built at launch (see _machine_args). Derived
         # artifacts owned by the machine, not part of the (immutable) config.
         self._trees: DeviceTreesBlob | None = None
-        self._aplic_s_path: str | None = None
+        self._irqchip_path: str | None = None
         super().__init__(
             memory=mc.memory,
             cpus=mc.pcpu,
@@ -52,12 +52,15 @@ class RiscvTestMachine(QtbMachine):
 
     def _machine_args(self, memory: int, cpus: int) -> Sequence[str]:
         machine = self.machine_conf
+        machine_opt = (
+            f"virt,aclint=off,aia={machine.interrupt_controller},"
+            f"aia-guests={machine.aia_guests}"
+        )
         args = [
             "-dtb",
             str(machine.dt.dtb),
             "-M",
-            f"virt,aclint=off,aia={machine.interrupt_controller},"
-            f"aia-guests={machine.aia_guests}",
+            machine_opt,
             "-cpu",
             "rv64,svpbmt=on,smstateen=on,sstc=off",
             # QtbMachine strips the inherited "-accel qtest"; supply the
@@ -80,25 +83,26 @@ class RiscvTestMachine(QtbMachine):
     def _resolve_binary(self) -> str:
         return str(self.machine_conf.binaries.qemu)
 
-    def _resolve_aplic_s_path(self) -> str:
-        """Locate the S-mode riscv.aplic QOM path via QMP."""
-        if self._aplic_s_path is not None:
-            return self._aplic_s_path
+    def _resolve_irqchip_path(self) -> str:
+        """Locate the QOM path of the S-mode riscv.aplic (mmode == false), whose
+        input lines carry device IRQs."""
+        if self._irqchip_path is not None:
+            return self._irqchip_path
 
         entries = self.qmp("qom-list", path="/machine/unattached")["return"]
         for entry in entries:
-            if "riscv.aplic" not in entry.get("type", ""):
+            if "aplic" not in entry.get("type", ""):
                 continue
             path = "/machine/unattached/" + entry["name"]
-            mmode = self.qmp("qom-get", path=path, property="mmode")["return"]
-            if not mmode:
-                self._aplic_s_path = path
-                return path
-        raise RuntimeError(
-            "could not locate S-mode riscv.aplic under /machine/unattached"
-        )
+            # The M-mode APLIC has mmode=True; skip it, device IRQs land on S.
+            if self.qmp("qom-get", path=path, property="mmode")["return"]:
+                continue
+
+            self._irqchip_path = path
+            return path
+
+        raise RuntimeError("could not locate aplic under /machine/unattached")
 
     def inject_irq(self, irq: int) -> None:
         """Pulse one irq input line from the host over qtest."""
-        aplic_path = self._resolve_aplic_s_path()
-        self.qtest.set_irq_in(aplic_path, irq=irq, level=1)
+        self.qtest.set_irq_in(self._resolve_irqchip_path(), irq=irq, level=1)

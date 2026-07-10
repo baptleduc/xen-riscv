@@ -12,10 +12,10 @@
 # Each DomU's `dt` declares a guest load `addr` and a `devices` list; the
 # partial device tree is rendered from dts/domu.dts.j2 (its CATALOG defines
 # the device keys: fakedev0, fakedev1, uart0, uart1) at config-parse time.
-#
-# The shared kernel/initrd filenames are anchored here (&kernel / &initrd)
-# and referenced below via *kernel / *initrd, so a version bump is one edit.
 
+
+# Global binaries. kernel/initrd are anchored (&kernel / &initrd) as defaults,
+# a DomU may override them with its own file.
 binaries:
   qemu:     qemu-system-riscv64
   firmware: opensbi-riscv64-generic-fw_dynamic.bin
@@ -23,13 +23,18 @@ binaries:
   kernel:   &kernel Image.gz
   initrd:   &initrd initrd.img
 
-# Shared machine defaults for the aplic-imsic machines, merged with
-# `<<: *aplic_imsic`. Override any field by re-stating it under the machine.
-.aplic-imsic: &aplic_imsic
+# Shared machine defaults, merged with `<<: *anchor`. Override any field by
+# re-stating it under the machine. Per-intc anchors only set interrupt_controller
+# on top of the common base.
+.base: &base
   memory: 2048
-  interrupt_controller: aplic-imsic
   mmu_type: sv48
   timeout: 120
+
+.aplic-imsic: &aplic_imsic
+  <<: *base
+  aia_guests: 7
+  interrupt_controller: aplic-imsic
 
 machines:
   dom0less-1smp-1domu-1vcpu-aplic-imsic-null:

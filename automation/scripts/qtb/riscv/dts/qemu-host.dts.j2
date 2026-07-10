@@ -1,9 +1,10 @@
 /dts-v1/;
 
 {#-
- * Jinja2 QEMU "virt" platform device tree for Xen dom0less RISC-V tests
- * (machine: -M virt,aclint=off,aia={{ interrupt-controller }},aia-guests= {{
- * guest-index-bits }} -smp {{ ncpus }}).
+ * Jinja2 QEMU "virt" platform device tree for Xen dom0less RISC-V tests.
+ *
+ * Interrupt controller: APLIC in MSI mode + IMSIC
+ * (QEMU -M virt,aia=aplic-imsic).
  *
  * Rendered by xen_dt.py.
  *
@@ -26,6 +27,8 @@
 
 {%- set IRQ_M_SOFT = 3 %}
 {%- set IRQ_M_TIMER = 7 %}
+{%- set IRQ_S_EXT = 9 %}
+{%- set IRQ_M_EXT = 11 %}
 
 / {
     #address-cells = <0x02>;
@@ -51,9 +54,9 @@
             riscv,cbop-block-size = <0x40>;
             riscv,cboz-block-size = <0x40>;
             riscv,cbom-block-size = <0x40>;
-            riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "h", "zicntr", "zicsr", "zifencei", "zihintpause", "zihpm", "zba", "zbb", "zbs", "smaia", "smstateen", "ssaia", "svpbmt";
+            riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "h", "zicntr", "zicsr", "zifencei", "zihintpause", "zihpm", "zba", "zbb", "zbs", "smstateen", "svpbmt", "smaia", "ssaia";
             riscv,isa-base = "rv64i";
-            riscv,isa = "rv64imafdch_zicntr_zicsr_zifencei_zihintpause_zihpm_zba_zbb_zbs_smaia_smstateen_ssaia_svpbmt";
+            riscv,isa = "rv64imafdch_zicntr_zicsr_zifencei_zihintpause_zihpm_zba_zbb_zbs_smstateen_svpbmt_smaia_ssaia";
             mmu-type = "riscv,{{ mmu_type }}";
 
             cpu{{ i }}_intc: interrupt-controller@{{ i }} {
@@ -145,7 +148,7 @@
             riscv,guest-index-bits = <0x{{ '%x' % guest_index_bits }}>;
             riscv,num-ids = <0xff>;
             reg = <0x00 0x28000000 0x00 0x{{ '%x' % (ncpus * 2**guest_index_bits * 0x1000) }}>;
-            interrupts-extended = <{% for i in range(ncpus) %}&cpu{{ i }}_intc 0x09{{ " " if not loop.last }}{% endfor %}>;
+            interrupts-extended = <{% for i in range(ncpus) %}&cpu{{ i }}_intc {{ IRQ_S_EXT }}{{ " " if not loop.last }}{% endfor %}>;
             msi-controller;
             interrupt-controller;
             #interrupt-cells = <0x00>;
@@ -155,7 +158,7 @@
         imsic_m: imsics@24000000 {
             riscv,num-ids = <0xff>;
             reg = <0x00 0x24000000 0x00 0x{{ '%x' % (ncpus * 0x1000) }}>;
-            interrupts-extended = <{% for i in range(ncpus) %}&cpu{{ i }}_intc 0x0b{{ " " if not loop.last }}{% endfor %}>;
+            interrupts-extended = <{% for i in range(ncpus) %}&cpu{{ i }}_intc {{ IRQ_M_EXT }}{{ " " if not loop.last }}{% endfor %}>;
             msi-controller;
             interrupt-controller;
             #interrupt-cells = <0x00>;

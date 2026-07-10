@@ -57,9 +57,19 @@ def _parse_interrupts(text: str) -> list[IrqLine]:
                 raise RuntimeError(f"unparseable /proc/interrupts line: {line!r}")
             linux_irq = int(m.group(1))
             counters = list(map(int, m.group(2).split()))
+            # group(3) is "<chip...> <hwirq> <trigger> <actions>"; the chip
+            # name may contain spaces (e.g. "RISC-V INTC"), so hwirq
+            # is the first bare integer and the chip is everything before it.
             rest = m.group(3).split()
-            desc = str(rest[0])
-            hwirq = int(rest[1])
+            hwirq_idx = None
+            for i, t in enumerate(rest):
+                if t.isdigit():
+                    hwirq_idx = i
+                    break
+            if hwirq_idx is None:
+                raise RuntimeError(f"no hwirq in /proc/interrupts line: {line!r}")
+            hwirq = int(rest[hwirq_idx])
+            desc = " ".join(rest[:hwirq_idx])
             irq_lines.append(
                 IrqLine(
                     linux_irq=linux_irq,

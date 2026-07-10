@@ -21,6 +21,7 @@ def _machineconfig(
         domus=domus,
         binaries=None,
         interrupt_controller=ic,
+        aia_guests=7,
         mmu_type=mmu_type,
         xen_bootargs=xen_bootargs,
         timeout=120,

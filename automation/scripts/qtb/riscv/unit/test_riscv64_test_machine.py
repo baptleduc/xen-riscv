@@ -24,6 +24,7 @@ def _machine_config(tmp_path, make_domu):
         domus=[make_domu(index=1), make_domu(kernel_addr=0xA0000000, index=2)],
         binaries=_binaries(tmp_path),
         interrupt_controller="aplic-imsic",
+        aia_guests=7,
         mmu_type="sv48",
         xen_bootargs="",
         timeout=120,

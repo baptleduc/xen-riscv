@@ -10,7 +10,6 @@ import yaml
 
 from config import (
     DOMU_BOOTARGS_DEFAULT,
-    INTERRUPT_CONTROLLER_DEFAULT,
     MMU_TYPE_DEFAULT,
     XEN_BOOTARGS_DEFAULT,
     XEN_MMU_TYPE_DEFAULT,
@@ -132,6 +131,7 @@ def _write_yaml(tmp_path, binaries, make_file, name="machine-a", **machine_overr
         "memory": 2048,
         "timeout": 90,
         "interrupt_controller": "aplic-imsic",
+        "aia_guests": 7,
         "xen_bootargs": "com1=poll sched=null",
         "domus": [
             {
@@ -171,21 +171,35 @@ def test_from_config_applies_optional_defaults(tmp_path, binaries, make_file):
         binaries,
         make_file,
         name="bare",
-        interrupt_controller=None,
         mmu_type=None,
         xen_bootargs=None,
     )
     # Drop the keys set to None so the parser sees them as absent.
     doc = yaml.safe_load(Path(path).read_text())
-    for k in ("interrupt_controller", "mmu_type", "xen_bootargs"):
+    for k in ("mmu_type", "xen_bootargs"):
         doc["machines"]["bare"].pop(k, None)
     Path(path).write_text(yaml.safe_dump(doc))
 
     mc = MachineConfig.from_config(path, "bare")
 
-    assert mc.interrupt_controller == INTERRUPT_CONTROLLER_DEFAULT
     assert mc.mmu_type == XEN_MMU_TYPE_DEFAULT
     assert mc.xen_bootargs == XEN_BOOTARGS_DEFAULT
+
+
+def test_from_config_missing_interrupt_controller_raises(tmp_path, binaries, make_file):
+    path = _write_yaml(tmp_path, binaries, make_file, name="bare")
+    doc = yaml.safe_load(Path(path).read_text())
+    del doc["machines"]["bare"]["interrupt_controller"]
+    Path(path).write_text(yaml.safe_dump(doc))
+
+    with pytest.raises(ValueError, match="interrupt_controller"):
+        MachineConfig.from_config(path, "bare")
+
+
+def test_from_config_unknown_interrupt_controller_raises(tmp_path, binaries, make_file):
+    path = _write_yaml(tmp_path, binaries, make_file, interrupt_controller="bogus")
+    with pytest.raises(ValueError, match="unknown interrupt_controller"):
+        MachineConfig.from_config(path, "machine-a")
 
 
 def test_from_config_unknown_machine_raises(tmp_path, binaries, make_file):
