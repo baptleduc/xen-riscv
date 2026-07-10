@@ -40,7 +40,7 @@ def make_domu(make_file):
         vcpu=1,
         mmu="sv48",
         bootargs="rw root=/dev/ram",
-        devices=("fakedev0", "uart0"),
+        devices=("fakedev0", "uart1"),
     ) -> DomuConfig:
         kernel = Path(make_file("Image.gz", 32))
         initrd = Path(make_file("initrd.img", 64))

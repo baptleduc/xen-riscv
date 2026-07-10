@@ -55,7 +55,7 @@ def test_domu_data_modules(make_domu):
 
 
 def test_render_domu_dts_renders_catalog_devices():
-    out = xen_dt._render_domu_dts(["fakedev0", "uart0"])
+    out = xen_dt._render_domu_dts(["fakedev0", "uart1"])
     # fakedev0
     assert "fakedev-irq@e000000 {" in out
     assert 'compatible = "mchp,fakedev-irq";' in out
@@ -64,7 +64,7 @@ def test_render_domu_dts_renders_catalog_devices():
     assert "xen,reg = <0x0 0xe000000 0x0 0x1000 0x0 0xe000000>;" in out
     assert 'xen,path = "/soc/fakedev-irq@e000000";' in out
 
-    # uart0
+    # uart1
     assert "serial@11001000 {" in out
     assert 'compatible = "ns16550a";' in out
     assert "reg = <0x0 0x11001000 0x0 0x1000>;" in out

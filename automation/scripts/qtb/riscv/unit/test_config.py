@@ -34,14 +34,14 @@ def binaries(make_file):
 
 
 def test_dt_params_parses_addr_and_devices():
-    addr, devices = _dt_params({"addr": "0x9a000000", "devices": ["fakedev0", "uart0"]})
+    addr, devices = _dt_params({"addr": "0x9a000000", "devices": ["fakedev0", "uart1"]})
     assert addr == 0x9A000000
-    assert devices == ["fakedev0", "uart0"]
+    assert devices == ["fakedev0", "uart1"]
 
 
 def test_dt_params_decimal_and_int_addresses():
-    assert _dt_params({"addr": "256", "devices": ["uart0"]})[0] == 256
-    assert _dt_params({"addr": 256, "devices": ["uart0"]})[0] == 256
+    assert _dt_params({"addr": "256", "devices": ["uart1"]})[0] == 256
+    assert _dt_params({"addr": 256, "devices": ["uart1"]})[0] == 256
 
 
 def test_dt_params_missing_key_raises():
@@ -78,7 +78,7 @@ def test_parse_domu_applies_defaults(make_file):
     raw = {
         "kernel": {"path": make_file("Image.gz"), "addr": "0x808ef000"},
         "initrd": {"path": make_file("initrd.img"), "addr": "0x90400000"},
-        "dt": {"addr": "0x9a000000", "devices": ["fakedev0", "uart0"]},
+        "dt": {"addr": "0x9a000000", "devices": ["fakedev0", "uart1"]},
         "vcpu": 1,
     }
     domu = _parse_domu(raw, index=1)
@@ -112,7 +112,7 @@ def test_parse_domu_honours_explicit_overrides(make_file):
     raw = {
         "kernel": {"path": make_file("Image.gz"), "addr": 0},
         "initrd": {"path": make_file("initrd.img"), "addr": 0},
-        "dt": {"addr": 0, "devices": ["fakedev0", "uart0"]},
+        "dt": {"addr": 0, "devices": ["fakedev0", "uart1"]},
         "vcpu": 2,
         "mmu_type": "sv39",
         "bootargs": "console=ttyS0",
@@ -137,7 +137,7 @@ def _write_yaml(tmp_path, binaries, make_file, name="machine-a", **machine_overr
             {
                 "kernel": {"path": make_file("Image.gz"), "addr": "0x808ef000"},
                 "initrd": {"path": make_file("initrd.img"), "addr": "0x90400000"},
-                "dt": {"addr": "0x9a000000", "devices": ["fakedev0", "uart0"]},
+                "dt": {"addr": "0x9a000000", "devices": ["fakedev0", "uart1"]},
                 "vcpu": 1,
             }
         ],

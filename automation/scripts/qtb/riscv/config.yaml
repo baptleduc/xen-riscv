@@ -11,7 +11,7 @@
 #
 # Each DomU's `dt` declares a guest load `addr` and a `devices` list; the
 # partial device tree is rendered from dts/domu.dts.j2 (its CATALOG defines
-# the device keys: fakedev0, fakedev1, uart0, uart1) at config-parse time.
+# the device keys: fakedev0, fakedev1, uart1, uart2) at config-parse time.
 
 
 # Global binaries. kernel/initrd are anchored (&kernel / &initrd) as defaults,
@@ -44,7 +44,7 @@ machines:
     domus:
       - kernel:   { addr: 0x808ef000, path: *kernel }
         initrd:   { addr: 0x90400000, path: *initrd }
-        dt:       { addr: 0x9A000000, devices: [fakedev0, uart0] }
+        dt:       { addr: 0x9A000000, devices: [fakedev0, uart1] }
         vcpu:     1
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8 earlycon=sbi"
@@ -56,7 +56,7 @@ machines:
     domus:
       - kernel:   { addr: 0x808ef000, path: *kernel }
         initrd:   { addr: 0x90400000, path: *initrd }
-        dt:       { addr: 0x9A000000, devices: [fakedev0, uart0] }
+        dt:       { addr: 0x9A000000, devices: [fakedev0, uart1] }
         vcpu:     2
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
@@ -68,7 +68,7 @@ machines:
     domus:
       - kernel:   { addr: 0x808ef000, path: *kernel }
         initrd:   { addr: 0x90400000, path: *initrd }
-        dt:       { addr: 0x9A000000, devices: [fakedev0, fakedev1, uart0] }
+        dt:       { addr: 0x9A000000, devices: [fakedev0, fakedev1, uart1] }
         vcpu:     4
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
@@ -80,13 +80,13 @@ machines:
     domus:
       - kernel:   { addr: 0x808ef000, path: *kernel }
         initrd:   { addr: 0x90400000, path: *initrd }
-        dt:       { addr: 0x9A000000, devices: [fakedev0, uart0] }
+        dt:       { addr: 0x9A000000, devices: [fakedev0, uart1] }
         vcpu:     2
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
       - kernel:   { addr: 0xa0000000, path: *kernel }
         initrd:   { addr: 0xb0000000, path: *initrd }
-        dt:       { addr: 0xC0000000, devices: [fakedev1, uart1] }
+        dt:       { addr: 0xC0000000, devices: [fakedev1, uart2] }
         vcpu:     2
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
@@ -98,7 +98,7 @@ machines:
     domus:
       - kernel:   { addr: 0x808ef000, path: *kernel }
         initrd:   { addr: 0x90400000, path: *initrd }
-        dt:       { addr: 0x9A000000, devices: [fakedev0, uart0] }
+        dt:       { addr: 0x9A000000, devices: [fakedev0, uart1] }
         vcpu:     2
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
@@ -110,13 +110,13 @@ machines:
     domus:
       - kernel:   { addr: 0x808ef000, path: *kernel }
         initrd:   { addr: 0x90400000, path: *initrd }
-        dt:       { addr: 0x9A000000, devices: [fakedev0, uart0] }
+        dt:       { addr: 0x9A000000, devices: [fakedev0, uart1] }
         vcpu:     1
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
       - kernel:   { addr: 0xa0000000, path: *kernel }
         initrd:   { addr: 0xb0000000, path: *initrd }
-        dt:       { addr: 0xC0000000, devices: [fakedev1, uart1] }
+        dt:       { addr: 0xC0000000, devices: [fakedev1, uart2] }
         vcpu:     1
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"

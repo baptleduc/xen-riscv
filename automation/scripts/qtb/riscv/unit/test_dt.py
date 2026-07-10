@@ -64,15 +64,15 @@ def test_compile_to_dtb_missing_source_raises_filenotfound(tmp_path):
 
 
 def test_compile_to_dtb_source_goes_to_out_dir_with_dtb_suffix(tmp_path):
-    src = tmp_path / "domu-fakedev0-uart0.dts"
+    src = tmp_path / "domu-fakedev0-uart1.dts"
     src.write_text(_MINIMAL_DTS)
     out = tmp_path / "binaries"
 
     with mock.patch.object(dt, "_compile_dts") as compile_mock:
         result = compile_to_dtb(src, out)
 
-    assert result == out / "domu-fakedev0-uart0.dtb"
-    compile_mock.assert_called_once_with(src, out / "domu-fakedev0-uart0.dtb")
+    assert result == out / "domu-fakedev0-uart1.dtb"
+    compile_mock.assert_called_once_with(src, out / "domu-fakedev0-uart1.dtb")
 
 
 # ---- write_dts ----
