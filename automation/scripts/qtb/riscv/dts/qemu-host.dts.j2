@@ -22,7 +22,8 @@
  * Per-hart IMSIC S-mode reg size: ncpus * 2**guest_index_bits * 0x1000
  *                        M-mode: ncpus * 0x1000
 -#}
-{%- set IRQ_TYPE_EDGE_RISING = 1 %}
+{%- import "qemu-common.dts.j2" as c with context -%}
+
 {%- set IRQ_M_SOFT = 3 %}
 {%- set IRQ_M_TIMER = 7 %}
 
@@ -80,36 +81,40 @@
         compatible = "simple-bus";
         ranges;
 
-        fakedev-irq@e001000 {
-            interrupts = <0x11 {{ IRQ_TYPE_EDGE_RISING }} 0x12 {{ IRQ_TYPE_EDGE_RISING }}>;
+{%- set fakedev1 = c.CATALOG['fakedev1'] %}
+        {{ fakedev1.node }} {
+            interrupts = <{{ c.interrupts(fakedev1, c.interrupt_cells) }}>;
             interrupt-parent = <&aplic_s>;
-            compatible = "mchp,fakedev-irq";
+            compatible = "{{ fakedev1.compatible }}";
         };
 
-        fakedev-irq@e000000 {
-            interrupts = <0x0f {{ IRQ_TYPE_EDGE_RISING }} 0x10 {{ IRQ_TYPE_EDGE_RISING }}>;
+{%- set fakedev0 = c.CATALOG['fakedev0'] %}
+        {{ fakedev0.node }} {
+            interrupts = <{{ c.interrupts(fakedev0, c.interrupt_cells) }}>;
             interrupt-parent = <&aplic_s>;
-            compatible = "mchp,fakedev-irq";
+            compatible = "{{ fakedev0.compatible }}";
         };
 
-        serial@11002000 {
-            interrupts = <0x0c 0x04>;
+{%- set uart2 = c.CATALOG['uart2'] %}
+        {{ uart2.node }} {
+            interrupts = <{{ c.interrupts(uart2, c.interrupt_cells) }}>;
             interrupt-parent = <&aplic_s>;
-            clock-frequency = <0x384000>;
-            reg = <0x00 0x11002000 0x00 0x1000>;
-            compatible = "ns16550a";
+            clock-frequency = <0x{{ '%x' % uart2.clock }}>;
+            reg = <0x00 0x{{ '%x' % uart2.addr }} 0x00 0x1000>;
+            compatible = "{{ uart2.compatible }}";
         };
 
-        serial@11001000 {
-            interrupts = <0x0b 0x04>;
+{%- set uart1 = c.CATALOG['uart1'] %}
+        {{ uart1.node }} {
+            interrupts = <{{ c.interrupts(uart1, c.interrupt_cells) }}>;
             interrupt-parent = <&aplic_s>;
-            clock-frequency = <0x384000>;
-            reg = <0x00 0x11001000 0x00 0x1000>;
-            compatible = "ns16550a";
+            clock-frequency = <0x{{ '%x' % uart1.clock }}>;
+            reg = <0x00 0x{{ '%x' % uart1.addr }} 0x00 0x1000>;
+            compatible = "{{ uart1.compatible }}";
         };
 
         serial@10000000 {
-            interrupts = <0x0a 0x04>;
+            interrupts = <{{ c.interrupts({'irqs':[10],'type':c.IRQ_TYPE_LEVEL_HIGH}, c.interrupt_cells) }}>;
             interrupt-parent = <&aplic_s>;
             clock-frequency = <0x384000>;
             reg = <0x00 0x10000000 0x00 0x100>;
@@ -175,12 +180,12 @@
             memory = {{ du.memory | default('<0x0 0x40000>') }};
             cpus = <{{ du.vcpu }}>;
             mmu-type = "riscv,{{ du.mmu_type }}";
-{% for m in du.modules %}
-            module@{{ '%x' % m.addr }} {
-                compatible = {% for c in m.compat %}"{{ c }}"{{ ", " if not loop.last }}{% endfor %};
-                reg = <0x{{ '%x' % m.addr }} 0x{{ '%x' % m.size }}>;
-{%- if m.bootargs %}
-                bootargs = "{{ m.bootargs }}";
+{% for mod in du.modules %}
+            module@{{ '%x' % mod.addr }} {
+                compatible = {% for c in mod.compat %}"{{ c }}"{{ ", " if not loop.last }}{% endfor %};
+                reg = <0x{{ '%x' % mod.addr }} 0x{{ '%x' % mod.size }}>;
+{%- if mod.bootargs %}
+                bootargs = "{{ mod.bootargs }}";
 {%- endif %}
             };
 {% endfor %}
