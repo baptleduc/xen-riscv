@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import riscv64_test_machine as rtm  # noqa: E402
 from config import BinariesConfig, MachineConfig  # noqa: E402
+from conftest import CATALOG  # noqa: E402
 
 
 def _binaries(tmp_path):
@@ -23,6 +24,7 @@ def _machine_config(tmp_path, make_domu):
         memory=2048,
         domus=[make_domu(index=1), make_domu(kernel_addr=0xA0000000, index=2)],
         binaries=_binaries(tmp_path),
+        devices=CATALOG,
         interrupt_controller="aplic-imsic",
         aia_guests=7,
         mmu_type="sv48",

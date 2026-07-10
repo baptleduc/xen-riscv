@@ -8,7 +8,21 @@ from pathlib import Path
 import pytest
 
 from blob import Blob
-from config import DomuConfig
+from config import DomuConfig, _parse_device
+
+# Raw catalog entries (as they appear under `devices:` in the YAML) and the
+# parsed DeviceConfig catalog keyed by name, shared across the unit tests.
+RAW_DEVICES = {
+    "fakedev0": {"node": "fakedev-irq@e000000", "compatible": "mchp,fakedev-irq",
+                 "addr": 0xE000000, "irqs": [15, 16], "type": 1},
+    "fakedev1": {"node": "fakedev-irq@e001000", "compatible": "mchp,fakedev-irq",
+                 "addr": 0xE001000, "irqs": [17, 18], "type": 1},
+    "uart1": {"node": "serial@11001000", "compatible": "ns16550a",
+              "addr": 0x11001000, "irqs": [11], "type": 4, "clock": 0x384000},
+    "uart2": {"node": "serial@11002000", "compatible": "ns16550a",
+              "addr": 0x11002000, "irqs": [12], "type": 4, "clock": 0x384000},
+}
+CATALOG = {name: _parse_device(name, d) for name, d in RAW_DEVICES.items()}
 
 
 @pytest.fixture
@@ -51,7 +65,7 @@ def make_domu(make_file):
             bootargs=bootargs,
             mmu_type=mmu,
             addr=addr,
-            devices=list(devices),
+            devices=[CATALOG[k] for k in devices],
             index=index,
         )
 

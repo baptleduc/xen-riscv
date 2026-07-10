@@ -9,6 +9,7 @@ import pytest
 
 import xen_dt
 from config import MachineConfig
+from conftest import CATALOG
 
 
 def _machineconfig(
@@ -20,6 +21,7 @@ def _machineconfig(
         memory=2048,
         domus=domus,
         binaries=None,
+        devices=CATALOG,
         interrupt_controller=ic,
         aia_guests=7,
         mmu_type=mmu_type,
@@ -55,7 +57,7 @@ def test_domu_data_modules(make_domu):
 
 
 def test_render_domu_dts_renders_catalog_devices():
-    out = xen_dt._render_domu_dts(["fakedev0", "uart1"])
+    out = xen_dt._render_domu_dts([CATALOG["fakedev0"], CATALOG["uart1"]])
     # fakedev0
     assert "fakedev-irq@e000000 {" in out
     assert 'compatible = "mchp,fakedev-irq";' in out
@@ -71,11 +73,6 @@ def test_render_domu_dts_renders_catalog_devices():
     assert "interrupts = <11 4>;" in out
     assert "clock-frequency = <0x384000>;" in out
     assert 'xen,path = "/soc/serial@11001000";' in out
-
-
-def test_render_domu_dts_rejects_unknown_device():
-    with pytest.raises(ValueError, match=r"unknown device.*fakdev0.*valid:"):
-        xen_dt._render_domu_dts(["fakdev0"])
 
 
 # ---- _render_xen_dts ----
@@ -117,7 +114,7 @@ def test_build_domu_partial_device_tree_compiles(tmp_path):
         mock.patch.object(xen_dt, "compile_to_dtb", return_value=dtb) as compile_to_dtb,
     ):
         result = xen_dt.build_domu_partial_device_tree(
-            ["fakedev0"], addr=0x9A000000, index=1
+            [CATALOG["fakedev0"]], addr=0x9A000000, index=1
         )
 
     write_dts.assert_called_once()

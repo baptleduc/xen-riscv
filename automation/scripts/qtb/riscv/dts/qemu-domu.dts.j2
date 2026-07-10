@@ -3,18 +3,13 @@
 {#-
  * Jinja2 dom0less DomU partial device tree (pfdt). See docs/misc/passthrough.txt.
  *
- * Render with a `devices` list of CATALOG keys, e.g.:
- *   devices=['fakedev0', 'uart1']
+ * Render with `devices`, a list of DeviceConfig objects (see config.py).
  *
  * Guest vintc is APLIC: interrupts are <irq type> pairs (#interrupt-cells = 2).
 -#}
 {%- import "qemu-common.dts.j2" as c with context -%}
 
-{#- Re-exposed at top level so xen_dt._render_domu_dts can reach it. -#}
-{%- set CATALOG = c.CATALOG -%}
-
-{%- macro device(key) -%}
-    {%- set d = CATALOG[key] -%}
+{%- macro device(d) -%}
     {{ d.node }} {
                 compatible = "{{ d.compatible }}";
                 reg = <0x0 0x{{ '%x' % d.addr }} 0x0 0x1000>;

@@ -18,7 +18,7 @@ from paths import resolve_path, temp_dir
 from dt import compile_to_dtb, write_dts
 
 if TYPE_CHECKING:
-    from config import DomuConfig, MachineConfig
+    from config import DeviceConfig, DomuConfig, MachineConfig
 
 # Directory holding the Jinja2 platform device tree templates.
 _DTS_DIR = "dts"
@@ -84,13 +84,9 @@ def _env() -> Environment:
     )
 
 
-def _render_domu_dts(devices: list[str]) -> str:
+def _render_domu_dts(devices: list[DeviceConfig]) -> str:
     """Render a DomU partial device tree (pfdt) for `devices`."""
     tmpl = _env().get_template("qemu-domu.dts.j2")
-    valid = tmpl.make_module({"devices": []}).CATALOG  # top-level {% set %}
-    unknown = [d for d in devices if d not in valid]
-    if unknown:
-        raise ValueError(f"unknown device(s) {unknown}; valid: {sorted(valid)}")
     return tmpl.render(devices=devices)
 
 
@@ -109,11 +105,12 @@ def _render_xen_dts(machine: MachineConfig) -> str:
         # guest interrupt files (index 0 reserved, unusable).
         guest_index_bits=machine.aia_guests.bit_length(),
         domus=domus,
+        devices=machine.devices.values(),
     )
 
 
 def build_domu_partial_device_tree(
-    devices: list[str], addr: int, index: int
+    devices: list[DeviceConfig], addr: int, index: int
 ) -> DeviceTree:
     """Compile the DomU partial device tree for `devices` into the scratch dir."""
     out = temp_dir()

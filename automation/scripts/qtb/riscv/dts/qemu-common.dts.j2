@@ -1,21 +1,10 @@
 {#- Shared Jinja helpers for the qtb DT templates -#}
 
-{%- set IRQ_TYPE_EDGE_RISING = 1 %}
 {%- set IRQ_TYPE_LEVEL_HIGH = 4 %}
 
-{#- Device metadata shared by the host platform DT and the DomU passthrough
-    pfdt: node name, compatible, MMIO base, hwirqs and their trigger type.
+{#- The device catalog (node/compatible/addr/irqs/type/clock per key) lives in
+    config.yaml under `devices:` and is passed in to the templates as `catalog`.
 -#}
-{%- set CATALOG = {
-  'fakedev0': {'node':'fakedev-irq@e000000','compatible':'mchp,fakedev-irq',
-               'addr':0xe000000,'irqs':[15, 16],'type':IRQ_TYPE_EDGE_RISING},
-  'fakedev1': {'node':'fakedev-irq@e001000','compatible':'mchp,fakedev-irq',
-               'addr':0xe001000,'irqs':[17, 18],'type':IRQ_TYPE_EDGE_RISING},
-  'uart1':    {'node':'serial@11001000','compatible':'ns16550a',
-               'addr':0x11001000,'irqs':[11],'type':IRQ_TYPE_LEVEL_HIGH,'clock':0x384000},
-  'uart2':    {'node':'serial@11002000','compatible':'ns16550a',
-               'addr':0x11002000,'irqs':[12],'type':IRQ_TYPE_LEVEL_HIGH,'clock':0x384000},
-} -%}
 
 {#- #interrupt-cells for the APLIC-IMSIC vintc: interrupts are <irq type>
     pairs, so two cells. -#}

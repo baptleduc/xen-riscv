@@ -9,6 +9,7 @@ import pytest
 
 from irq_test import irq_test
 from config import MachineConfig
+from conftest import CATALOG
 
 _PROC_INTERRUPTS = (
     "           CPU0       CPU1       CPU2       \n"
@@ -202,6 +203,7 @@ def _machine(make_domu, domus):
         memory=2048,
         domus=domus,
         binaries=None,
+        devices=CATALOG,
         interrupt_controller="aplic-imsic",
         aia_guests=7,
         mmu_type="sv48",

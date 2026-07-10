@@ -18,6 +18,7 @@ from config import (
     _parse_binaries,
     _parse_domu,
 )
+from conftest import CATALOG, RAW_DEVICES
 
 
 @pytest.fixture
@@ -34,19 +35,26 @@ def binaries(make_file):
 
 
 def test_dt_params_parses_addr_and_devices():
-    addr, devices = _dt_params({"addr": "0x9a000000", "devices": ["fakedev0", "uart1"]})
+    addr, devices = _dt_params(
+        {"addr": "0x9a000000", "devices": ["fakedev0", "uart1"]}, CATALOG
+    )
     assert addr == 0x9A000000
-    assert devices == ["fakedev0", "uart1"]
+    assert devices == [CATALOG["fakedev0"], CATALOG["uart1"]]
 
 
 def test_dt_params_decimal_and_int_addresses():
-    assert _dt_params({"addr": "256", "devices": ["uart1"]})[0] == 256
-    assert _dt_params({"addr": 256, "devices": ["uart1"]})[0] == 256
+    assert _dt_params({"addr": "256", "devices": ["uart1"]}, CATALOG)[0] == 256
+    assert _dt_params({"addr": 256, "devices": ["uart1"]}, CATALOG)[0] == 256
 
 
 def test_dt_params_missing_key_raises():
     with pytest.raises(ValueError, match="missing keys"):
-        _dt_params({"addr": 0})  # devices missing
+        _dt_params({"addr": 0}, CATALOG)  # devices missing
+
+
+def test_dt_params_unknown_device_raises():
+    with pytest.raises(ValueError, match="doesn't exist"):
+        _dt_params({"addr": 0, "devices": ["fakdev0"]}, CATALOG)
 
 
 # ---- _parse_binaries ----
@@ -81,7 +89,7 @@ def test_parse_domu_applies_defaults(make_file):
         "dt": {"addr": "0x9a000000", "devices": ["fakedev0", "uart1"]},
         "vcpu": 1,
     }
-    domu = _parse_domu(raw, index=1)
+    domu = _parse_domu(raw, index=1, available_devices=CATALOG)
 
     assert domu.vcpu == 1
     assert domu.kernel.path.name == "Image.gz"
@@ -105,7 +113,7 @@ def test_parse_domu_missing_key_raises(make_file):
         "vcpu": 1,
     }
     with pytest.raises(ValueError, match="missing keys"):
-        _parse_domu(raw, index=1)
+        _parse_domu(raw, index=1, available_devices=CATALOG)
 
 
 def test_parse_domu_honours_explicit_overrides(make_file):
@@ -117,7 +125,7 @@ def test_parse_domu_honours_explicit_overrides(make_file):
         "mmu_type": "sv39",
         "bootargs": "console=ttyS0",
     }
-    domu = _parse_domu(raw, index=1)
+    domu = _parse_domu(raw, index=1, available_devices=CATALOG)
     assert domu.mmu_type == "sv39"
     assert domu.bootargs == "console=ttyS0"
 
@@ -143,7 +151,7 @@ def _write_yaml(tmp_path, binaries, make_file, name="machine-a", **machine_overr
         ],
     }
     machine.update(machine_overrides)
-    doc = {"binaries": binaries, "machines": {name: machine}}
+    doc = {"binaries": binaries, "devices": RAW_DEVICES, "machines": {name: machine}}
     path = tmp_path / "config.yaml"
     path.write_text(yaml.safe_dump(doc))
     return str(path)

@@ -61,20 +61,37 @@ class BinariesConfig:
 
 
 @dataclass(frozen=True)
+class DeviceConfig:
+    """One device from the config `devices:` catalog (host DT + DomU pfdt).
+
+    Hashable (frozen, tuple irqs) so machines/domUs hold them in a set; a
+    machine's device set is the union of its domUs' device sets.
+    """
+
+    name: str
+    node: str
+    compatible: str
+    addr: int  # MMIO base
+    irqs: tuple[int, ...]
+    type: int  # IRQ trigger type
+    clock: int | None = None  # clock-frequency, uarts only
+
+
+@dataclass(frozen=True)
 class DomuConfig:
     kernel: Blob
     initrd: Blob
     vcpu: int
     bootargs: str
     mmu_type: str
+    devices: list[DeviceConfig]
     addr: InitVar[int]  # domU partial device tree load address
-    devices: InitVar[list[str]]
     index: InitVar[int]  # position in the machine's domU list, for the dts filename
 
-    def __post_init__(self, addr: int, devices: list[str], index: int):
+    def __post_init__(self, addr: int, index: int):
         super().__setattr__(
             "dt",
-            build_domu_partial_device_tree(devices, addr, index),
+            build_domu_partial_device_tree(self.devices, addr, index),
         )
 
 
@@ -82,20 +99,47 @@ def _parse_addr(addr: Any) -> int:
     return int(str(addr), 0)
 
 
+@required_keys(
+    "raw", {"node", "compatible", "addr", "irqs", "type"}, label="device config"
+)
+def _parse_device(name: str, raw: dict) -> DeviceConfig:
+    """Build one device from devices entry."""
+    return DeviceConfig(
+        name=name,
+        node=raw["node"],
+        compatible=raw["compatible"],
+        addr=_parse_addr(raw["addr"]),
+        irqs=tuple(raw["irqs"]),
+        type=int(raw["type"]),
+        clock=_parse_addr(raw["clock"]) if "clock" in raw else None,
+    )
+
+
+@required_keys("raw", {"path", "addr"}, label="artifact config")
 def _parse_artifact(raw: dict) -> Blob:
     """Build artifact (kernel/initrd): resolved against $QTB_BINARIES_DIR."""
     return Blob(path=resolve_binary(raw["path"]), addr=_parse_addr(raw["addr"]))
 
 
 @required_keys("raw", {"addr", "devices"}, label="domU fdt config")
-def _dt_params(raw: dict) -> tuple[int, list[str]]:
+def _dt_params(
+    raw: dict, available_devices: dict[str, DeviceConfig]
+) -> tuple[int, list[DeviceConfig]]:
     """Extract the domU partial device tree load address and passthrough device list."""
-    return _parse_addr(raw["addr"]), list(raw["devices"])
+    devices: list[DeviceConfig] = []
+    for d in list(raw["devices"]):
+        if d not in available_devices.keys():
+            raise ValueError(f"{d!r} doesn't exist in devices list")
+        devices.append(available_devices[d])
+
+    return _parse_addr(raw["addr"]), devices
 
 
 @required_keys("raw", {"kernel", "initrd", "dt", "vcpu"}, label="domU config")
-def _parse_domu(raw: dict, index: int) -> DomuConfig:
-    addr, devices = _dt_params(raw["dt"])
+def _parse_domu(
+    raw: dict, index: int, available_devices: dict[str, DeviceConfig]
+) -> DomuConfig:
+    addr, devices = _dt_params(raw["dt"], available_devices)
     return DomuConfig(
         kernel=_parse_artifact(raw["kernel"]),
         initrd=_parse_artifact(raw["initrd"]),
@@ -120,7 +164,12 @@ def _parse_binaries(raw: dict) -> BinariesConfig:
 @required_keys(
     "raw", {"pcpu", "memory", "interrupt_controller"}, label="machine config"
 )
-def _parse_machine(raw: dict, binaries: BinariesConfig, machine: str) -> MachineConfig:
+def _parse_machine(
+    raw: dict,
+    binaries: BinariesConfig,
+    machine: str,
+    available_devices: dict[str, DeviceConfig],
+) -> MachineConfig:
     interrupt_controller = raw["interrupt_controller"]
     if interrupt_controller not in INTERRUPT_CONTROLLERS:
         raise ValueError(
@@ -139,7 +188,8 @@ def _parse_machine(raw: dict, binaries: BinariesConfig, machine: str) -> Machine
         pcpu=raw["pcpu"],
         memory=raw["memory"],
         binaries=binaries,
-        domus=[_parse_domu(d, i) for i, d in enumerate(raw["domus"], 1)],
+        devices=available_devices,
+        domus=[_parse_domu(d, i, available_devices) for i, d in enumerate(raw["domus"], 1)],
         interrupt_controller=interrupt_controller,
         aia_guests=raw["aia_guests"],
         timeout=raw.get("timeout", TIMEOUT_DEFAULT),
@@ -161,6 +211,7 @@ class MachineConfig:
     memory: int  # MB
     domus: list[DomuConfig]
     binaries: BinariesConfig
+    devices: dict[str, DeviceConfig]  # full device catalog, keyed by name
     interrupt_controller: str
     aia_guests: int  # VS-level guest interrupt files per hart IMSIC.
     mmu_type: str  # Xen (host) MMU type, injected into the host dts cpus.
@@ -196,18 +247,24 @@ class MachineConfig:
         fpath: Path = resolve_path(file_name)
         raw: dict = yaml.safe_load(fpath.read_text())
 
-        required = ("binaries", "machines")
+        required = ("binaries", "machines", "devices")
         missing = [k for k in required if k not in raw]
         if missing:
             raise ValueError(f"Global config {file_name} missing keys: {missing}")
+
+        binaries: BinariesConfig = _parse_binaries(raw["binaries"])
+
+        devices: dict[str, DeviceConfig] = {}
+        for k, v in raw["devices"].items():
+            device = _parse_device(k, v)
+            devices[device.name] = device
 
         machines = raw["machines"]
         if machine not in machines:
             known = ", ".join(sorted(machines)) or "(none)"
             raise ValueError(f"unknown machine {machine!r}; known machines: {known}")
 
-        binaries: BinariesConfig = _parse_binaries(raw["binaries"])
-        return _parse_machine(machines[machine], binaries, machine)
+        return _parse_machine(machines[machine], binaries, machine, devices)
 
     def __post_init__(self):
         super().__setattr__("dt", build_xen_device_tree(self))

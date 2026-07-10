@@ -10,8 +10,8 @@
 #   - Absolute paths are used as-is.
 #
 # Each DomU's `dt` declares a guest load `addr` and a `devices` list; the
-# partial device tree is rendered from dts/domu.dts.j2 (its CATALOG defines
-# the device keys: fakedev0, fakedev1, uart1, uart2) at config-parse time.
+# partial device tree is rendered from dts/qemu-domu.dts.j2 at config-parse
+# time, picking device keys from the `devices:` catalog below.
 
 
 # Global binaries. kernel/initrd are anchored (&kernel / &initrd) as defaults,
@@ -22,6 +22,23 @@ binaries:
   xen:      xen
   kernel:   &kernel Image.gz
   initrd:   &initrd initrd.img
+
+# Device catalog: metadata shared by the Xen host platform DT and the DomU
+# passthrough partial DT (pfdt). A DomU's `dt.devices` list picks keys from
+# here; the host DT also references some directly.
+#   node       - DT node name              type - IRQ trigger type (anchors below)
+#   compatible - DT compatible string      clock - optional clock-frequency (uarts)
+#   addr       - MMIO base                 irqs - hwirq numbers
+
+# IRQ trigger types (Linux dt-bindings/interrupt-controller/irq.h).
+.irq_edge_rising: &irq_edge_rising 1
+.irq_level_high:  &irq_level_high 4
+
+devices:
+  fakedev0: { node: fakedev-irq@e000000, compatible: "mchp,fakedev-irq", addr: 0xe000000, irqs: [15, 16], type: *irq_edge_rising }
+  fakedev1: { node: fakedev-irq@e001000, compatible: "mchp,fakedev-irq", addr: 0xe001000, irqs: [17, 18], type: *irq_edge_rising }
+  uart1:    { node: serial@11001000, compatible: ns16550a, addr: 0x11001000, irqs: [11], type: *irq_level_high, clock: 0x384000 }
+  uart2:    { node: serial@11002000, compatible: ns16550a, addr: 0x11002000, irqs: [12], type: *irq_level_high, clock: 0x384000 }
 
 # Shared machine defaults, merged with `<<: *anchor`. Override any field by
 # re-stating it under the machine. Per-intc anchors only set interrupt_controller

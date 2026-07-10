@@ -84,37 +84,17 @@
         compatible = "simple-bus";
         ranges;
 
-{%- set fakedev1 = c.CATALOG['fakedev1'] %}
-        {{ fakedev1.node }} {
-            interrupts = <{{ c.interrupts(fakedev1, c.interrupt_cells) }}>;
+{% for d in devices %}
+        {{ d.node }} {
+            interrupts = <{{ c.interrupts(d, c.interrupt_cells) }}>;
             interrupt-parent = <&aplic_s>;
-            compatible = "{{ fakedev1.compatible }}";
+    {%- if d.clock %}
+            clock-frequency = <0x{{ '%x' % d.clock }}>;
+            reg = <0x00 0x{{ '%x' % d.addr }} 0x00 0x1000>;
+    {%- endif %}
+            compatible = "{{ d.compatible }}";
         };
-
-{%- set fakedev0 = c.CATALOG['fakedev0'] %}
-        {{ fakedev0.node }} {
-            interrupts = <{{ c.interrupts(fakedev0, c.interrupt_cells) }}>;
-            interrupt-parent = <&aplic_s>;
-            compatible = "{{ fakedev0.compatible }}";
-        };
-
-{%- set uart2 = c.CATALOG['uart2'] %}
-        {{ uart2.node }} {
-            interrupts = <{{ c.interrupts(uart2, c.interrupt_cells) }}>;
-            interrupt-parent = <&aplic_s>;
-            clock-frequency = <0x{{ '%x' % uart2.clock }}>;
-            reg = <0x00 0x{{ '%x' % uart2.addr }} 0x00 0x1000>;
-            compatible = "{{ uart2.compatible }}";
-        };
-
-{%- set uart1 = c.CATALOG['uart1'] %}
-        {{ uart1.node }} {
-            interrupts = <{{ c.interrupts(uart1, c.interrupt_cells) }}>;
-            interrupt-parent = <&aplic_s>;
-            clock-frequency = <0x{{ '%x' % uart1.clock }}>;
-            reg = <0x00 0x{{ '%x' % uart1.addr }} 0x00 0x1000>;
-            compatible = "{{ uart1.compatible }}";
-        };
+{% endfor %}
 
         serial@10000000 {
             interrupts = <{{ c.interrupts({'irqs':[10],'type':c.IRQ_TYPE_LEVEL_HIGH}, c.interrupt_cells) }}>;
