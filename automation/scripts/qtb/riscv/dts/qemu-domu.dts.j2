@@ -3,9 +3,12 @@
 {#-
  * Jinja2 dom0less DomU partial device tree (pfdt). See docs/misc/passthrough.txt.
  *
- * Render with `devices`, a list of DeviceConfig objects (see config.py).
+ * Render with `devices`, a list of DeviceConfig objects (see config.py), and
+ * the guest's `interrupt_controller`.
  *
- * Guest VINTC is APLIC-IMSIC: interrupts are <irq type> pairs (#interrupt-cells = 2).
+ * Interrupt encoding follows the guest VINTC (see qemu-common.dts.j2):
+ * APLIC-IMSIC uses <irq type> pairs (#interrupt-cells = 2); PLIC uses
+ * <irq> (#interrupt-cells = 1).
 -#}
 {%- import "qemu-common.dts.j2" as c with context -%}
 

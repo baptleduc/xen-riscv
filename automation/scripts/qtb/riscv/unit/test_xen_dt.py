@@ -57,7 +57,7 @@ def test_domu_data_modules(make_domu):
 
 
 def test_render_domu_dts_renders_catalog_devices():
-    out = xen_dt._render_domu_dts([_parse_device(FAKEDEV0), _parse_device(UART1)])
+    out = xen_dt._render_domu_dts([_parse_device(FAKEDEV0), _parse_device(UART1)], "aplic-imsic")
     # fakedev0
     assert "fakedev-irq@e000000 {" in out
     assert 'compatible = "mchp,fakedev-irq";' in out
@@ -73,6 +73,13 @@ def test_render_domu_dts_renders_catalog_devices():
     assert "interrupts = <11 4>;" in out
     assert "clock-frequency = <0x384000>;" in out
     assert 'xen,path = "/soc/serial@11001000";' in out
+
+
+def test_render_domu_dts_plic_uses_single_cell():
+    out = xen_dt._render_domu_dts([_parse_device(FAKEDEV0), _parse_device(UART1)], "plic")
+    assert "#interrupt-cells = <1>;" in out
+    assert "interrupts = <15 16>;" in out  # bare hwirqs, no trigger-type cell
+    assert "interrupts = <11>;" in out
 
 
 # ---- _render_xen_dts ----
@@ -102,6 +109,20 @@ def test_render_injects_xen_mmu_type(make_domu):
     assert 'mmu-type = "riscv,sv39";' in out
 
 
+def test_render_xen_dts_plic_emits_plic_not_aplic(make_domu):
+    machine = _machineconfig(
+        [make_domu(interrupt_controller="plic")], ic="plic"
+    )
+    out = xen_dt._render_xen_dts(machine)
+
+    assert "plic@c000000 {" in out
+    assert 'compatible = "sifive,plic-1.0.0", "riscv,plic0";' in out
+    assert "interrupt-parent = <&plic>;" in out
+    assert "aplic@" not in out  # no APLIC/IMSIC nodes on a PLIC machine
+    assert "imsics@" not in out
+    assert "smaia" not in out  # AIA ISA extensions dropped for PLIC
+
+
 # ---- build_domu_partial_device_tree / build_xen_device_tree ----
 
 
@@ -114,7 +135,7 @@ def test_build_domu_partial_device_tree_compiles(tmp_path):
         mock.patch.object(xen_dt, "compile_to_dtb", return_value=dtb) as compile_to_dtb,
     ):
         result = xen_dt.build_domu_partial_device_tree(
-            [_parse_device(FAKEDEV0)], addr=0x9A000000, index=1
+            [_parse_device(FAKEDEV0)], addr=0x9A000000, index=1, interrupt_controller="aplic-imsic"
         )
 
     write_dts.assert_called_once()

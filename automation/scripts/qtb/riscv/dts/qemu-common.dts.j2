@@ -6,9 +6,17 @@
     config.yaml under `devices:` and is passed in to the templates as `catalog`.
 -#}
 
-{#- #interrupt-cells for the APLIC-IMSIC vintc: interrupts are <irq type>
-    pairs, so two cells. -#}
-{%- set interrupt_cells = 2 %}
+{#- #interrupt-cells for the guest vintc, from `interrupt_controller`:
+    APLIC-IMSIC interrupts are <irq type> pairs (two cells); PLIC interrupts
+    are a single <irq> (one cell). -#}
+{%- set use_imsic = interrupt_controller == "aplic-imsic" %}
+{%- set interrupt_cells = 2 if use_imsic else 1 %}
+
+{#- interrupts-extended body: for each of `ncpus` harts, one `&cpuN_intc <irq>`
+    entry per irq in `irqs`. Used by the per-hart interrupt controllers below. -#}
+{%- macro hart_ext(ncpus, irqs) -%}
+{% for i in range(ncpus) %}{% for irq in irqs %}&cpu{{ i }}_intc {{ irq }}{{ " " if not (loop.last and i == ncpus - 1) }}{% endfor %}{% endfor %}
+{%- endmacro -%}
 
 {#- Build the `interrupts` value for one device, given the interrupt-parent's
     #interrupt-cells (`cells`). Each irq is one specifier taking `cells` u32s,

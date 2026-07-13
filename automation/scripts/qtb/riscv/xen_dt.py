@@ -92,10 +92,12 @@ def _env() -> Environment:
     )
 
 
-def _render_domu_dts(devices: frozenset[DeviceConfig]) -> str:
+def _render_domu_dts(
+    devices: frozenset[DeviceConfig], interrupt_controller: str
+) -> str:
     """Render a DomU partial device tree (pfdt) for `devices`."""
     tmpl = _env().get_template("qemu-domu.dts.j2")
-    return tmpl.render(devices=devices)
+    return tmpl.render(devices=devices, interrupt_controller=interrupt_controller)
 
 
 def _render_xen_dts(machine: MachineConfig) -> str:
@@ -109,6 +111,7 @@ def _render_xen_dts(machine: MachineConfig) -> str:
         ncpus=machine.pcpu,
         mmu_type=machine.mmu_type,
         xen_bootargs=machine.xen_bootargs,
+        interrupt_controller=machine.interrupt_controller,
         # Number of address bits needed to select one of aia_guests VS-mode
         # guest interrupt files (index 0 reserved, unusable).
         guest_index_bits=machine.aia_guests.bit_length(),
@@ -118,11 +121,13 @@ def _render_xen_dts(machine: MachineConfig) -> str:
 
 
 def build_domu_partial_device_tree(
-    devices: frozenset[DeviceConfig], addr: int, index: int
+    devices: frozenset[DeviceConfig], addr: int, index: int, interrupt_controller: str
 ) -> DeviceTree:
     """Compile the DomU partial device tree for `devices` into the scratch dir."""
     out = temp_dir()
-    dts: Path = write_dts(_render_domu_dts(devices), f"domu{index}", out)
+    dts: Path = write_dts(
+        _render_domu_dts(devices, interrupt_controller), f"domu{index}", out
+    )
     dtb: Path = compile_to_dtb(dts, out)
     return DeviceTree(dts=dts, dtb=dtb, addr=addr)
 

@@ -755,3 +755,8 @@ qemu-smoke-riscv64-gcc-dom0less-1smp-2domu-1vcpu-aplic-imsic-credit:
   extends: .qemu-qtb-riscv64
   variables:
     QTB_TEST: dom0less-1smp-2domu-1vcpu-aplic-imsic-credit
+
+qemu-smoke-riscv64-gcc-dom0less-1smp-1domu-1vcpu-plic-null:
+  extends: .qemu-qtb-riscv64
+  variables:
+    QTB_TEST: dom0less-1smp-1domu-1vcpu-plic-null
