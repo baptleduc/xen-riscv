@@ -27,7 +27,7 @@ XEN_MMU_TYPE_DEFAULT: str = MMU_TYPE_DEFAULT
 XEN_BOOTARGS_DEFAULT: str = ""
 DOMU_BOOTARGS_DEFAULT: str = "rw root=/dev/ram"
 
-INTERRUPT_CONTROLLERS: set = {"aplic-imsic"}
+INTERRUPT_CONTROLLERS: set = {"aplic-imsic", "plic"}
 
 
 def required_keys(argument_name: str, keys: set, label: str = ""):
@@ -85,11 +85,14 @@ class DomuConfig:
     devices: list[DeviceConfig]
     addr: InitVar[int]  # domU partial device tree load address
     index: InitVar[int]  # position in the machine's domU list, for the dts filename
+    interrupt_controller: InitVar[str]
 
-    def __post_init__(self, addr: int, index: int):
+    def __post_init__(self, addr: int, index: int, interrupt_controller: str):
         super().__setattr__(
             "dt",
-            build_domu_partial_device_tree(self.devices, addr, index),
+            build_domu_partial_device_tree(
+                self.devices, addr, index, interrupt_controller
+            ),
         )
 
 
@@ -125,7 +128,7 @@ def _dt_params(raw: dict) -> tuple[int, list[DeviceConfig]]:
 
 
 @required_keys("raw", {"kernel", "initrd", "dt", "vcpu"}, label="domU config")
-def _parse_domu(raw: dict, index: int) -> DomuConfig:
+def _parse_domu(raw: dict, index: int, interrupt_controller: str) -> DomuConfig:
     addr, devices = _dt_params(raw["dt"])
     return DomuConfig(
         kernel=_parse_artifact(raw["kernel"]),
@@ -136,6 +139,7 @@ def _parse_domu(raw: dict, index: int) -> DomuConfig:
         addr=addr,
         devices=devices,
         index=index,
+        interrupt_controller=interrupt_controller,
     )
 
 
@@ -172,7 +176,7 @@ def _parse_machine(
     devices: list[DeviceConfig] = []
     domus: list[DomuConfig] = []
     for i, d in enumerate(raw["domus"], 1):
-        domu = _parse_domu(d, i)
+        domu = _parse_domu(d, i, interrupt_controller)
         domus.append(domu)
         devices.extend(domu.devices)
 
@@ -184,7 +188,7 @@ def _parse_machine(
         devices=devices,
         domus=domus,
         interrupt_controller=interrupt_controller,
-        aia_guests=raw["aia_guests"],
+        aia_guests=0 if interrupt_controller == "plic" else raw["aia_guests"],
         mmu_type=raw.get("mmu_type", XEN_MMU_TYPE_DEFAULT),
         xen_bootargs=raw.get("xen_bootargs", XEN_BOOTARGS_DEFAULT),
     )

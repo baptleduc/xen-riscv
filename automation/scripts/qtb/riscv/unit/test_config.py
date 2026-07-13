@@ -90,7 +90,7 @@ def test_parse_domu_applies_defaults(make_file):
         "dt": {"addr": "0x9a000000", "devices": [FAKEDEV0, UART1]},
         "vcpu": 1,
     }
-    domu = _parse_domu(raw, index=1)
+    domu = _parse_domu(raw, index=1, interrupt_controller="aplic-imsic")
 
     assert domu.vcpu == 1
     assert domu.kernel.path.name == "Image.gz"
@@ -114,7 +114,7 @@ def test_parse_domu_missing_key_raises(make_file):
         "vcpu": 1,
     }
     with pytest.raises(ValueError, match="missing keys"):
-        _parse_domu(raw, index=1)
+        _parse_domu(raw, index=1, interrupt_controller="aplic-imsic")
 
 
 def test_parse_domu_honours_explicit_overrides(make_file):
@@ -126,7 +126,7 @@ def test_parse_domu_honours_explicit_overrides(make_file):
         "mmu_type": "sv39",
         "bootargs": "console=ttyS0",
     }
-    domu = _parse_domu(raw, index=1)
+    domu = _parse_domu(raw, index=1, interrupt_controller="aplic-imsic")
     assert domu.mmu_type == "sv39"
     assert domu.bootargs == "console=ttyS0"
 

@@ -52,6 +52,10 @@ devices:
   aia_guests: 7
   interrupt_controller: aplic-imsic
 
+.plic: &plic
+  <<: *base
+  interrupt_controller: plic
+
 machines:
   dom0less-1smp-1domu-1vcpu-aplic-imsic-null:
     <<: *aplic_imsic
@@ -136,3 +140,15 @@ machines:
         vcpu:     1
         mmu_type: sv48
         bootargs: "rw root=/dev/ram console=ttyS0,115200n8"
+
+  dom0less-1smp-1domu-1vcpu-plic-null:
+    <<: *plic
+    xen_bootargs: "sched=null"
+    pcpu: 1
+    domus:
+      - kernel:   { addr: 0x808ef000, path: *kernel }
+        initrd:   { addr: 0x90400000, path: *initrd }
+        dt:       { addr: 0x9A000000, devices: [*fakedev0, *uart1] }
+        vcpu:     1
+        mmu_type: sv48
+        bootargs: "rw root=/dev/ram console=ttyS0,115200n8 earlycon=sbi"

@@ -53,6 +53,7 @@ def make_domu(make_file):
         mmu="sv48",
         bootargs="rw root=/dev/ram",
         devices=(FAKEDEV0, UART1),
+        interrupt_controller="aplic-imsic",
     ) -> DomuConfig:
         kernel = Path(make_file("Image.gz", 32))
         initrd = Path(make_file("initrd.img", 64))
@@ -65,6 +66,7 @@ def make_domu(make_file):
             addr=addr,
             devices=[_parse_device(d) for d in devices],
             index=index,
+            interrupt_controller=interrupt_controller,
         )
 
     return _make

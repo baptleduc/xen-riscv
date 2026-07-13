@@ -44,3 +44,8 @@ tests:
     vcpu_irq_map:
       - {15: 0}
       - {17: 0}
+
+  dom0less-1smp-1domu-1vcpu-plic-null:
+    machine: dom0less-1smp-1domu-1vcpu-plic-null
+    vcpu_irq_map:
+      - {15: 0}

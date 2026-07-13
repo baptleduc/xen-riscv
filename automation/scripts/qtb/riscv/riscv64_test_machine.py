@@ -53,10 +53,14 @@ class RiscvTestMachine(QtbMachine):
 
     def _machine_args(self, memory: int, cpus: int) -> Sequence[str]:
         machine = self.machine_conf
-        machine_opt = (
-            f"virt,aclint=off,aia={machine.interrupt_controller},"
-            f"aia-guests={machine.aia_guests}"
-        )
+        machine_opt = "virt,aclint=off"
+        # PLIC is QEMU virt's default irqchip; "aia=" only applies when AIA is
+        # actually in use.
+        if machine.interrupt_controller == "aplic-imsic":
+            machine_opt += (
+                f",aia={machine.interrupt_controller},"
+                f"aia-guests={machine.aia_guests}"
+            )
         args = [
             "-dtb",
             str(machine.dt.dtb),
@@ -85,24 +89,29 @@ class RiscvTestMachine(QtbMachine):
         return str(self.machine_conf.binaries.qemu)
 
     def _resolve_irqchip_path(self) -> str:
-        """Locate the QOM path of the S-mode riscv.aplic (mmode == false), whose
-        input lines carry device IRQs."""
+        """Locate the QOM path of the irqchip whose input lines carry device IRQs.
+
+        aplic-imsic: the S-mode riscv.aplic (mmode == false).
+        PLIC: the single riscv.plic, which serves both privilege levels.
+        """
         if self._irqchip_path is not None:
             return self._irqchip_path
 
+        imsic = self.machine_conf.interrupt_controller == "aplic-imsic"
+        qom_type = "aplic" if imsic else "plic"
         entries = self.qmp("qom-list", path="/machine/unattached")["return"]
         for entry in entries:
-            if "aplic" not in entry.get("type", ""):
+            if qom_type not in entry.get("type", ""):
                 continue
             path = "/machine/unattached/" + entry["name"]
             # The M-mode APLIC has mmode=True; skip it, device IRQs land on S.
-            if self.qmp("qom-get", path=path, property="mmode")["return"]:
+            if imsic and self.qmp("qom-get", path=path, property="mmode")["return"]:
                 continue
 
             self._irqchip_path = path
             return path
 
-        raise RuntimeError("could not locate aplic under /machine/unattached")
+        raise RuntimeError(f"could not locate {qom_type} under /machine/unattached")
 
     def inject_irq(self, irq: int) -> None:
         """Pulse one irq input line from the host over qtest."""
