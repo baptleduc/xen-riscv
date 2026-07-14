@@ -56,9 +56,11 @@ static int vgein_init(void)
 
     vgein->bmp = 0;
 
-    if ( !vgein->geilen )
-        return -EOPNOTSUPP;
-
+    /*
+     * geilen == 0 means the hart has no guest interrupt files at all, and its
+     * vCPUs fall back to the IMSIC SW interrupt file. Nothing else to set up
+     * for that case, so it isn't an error any more.
+     */
     return 0;
 }
 

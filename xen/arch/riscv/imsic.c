@@ -1318,8 +1318,9 @@ static void imsic_vsfile_local_update(const struct imsic_vsfile_data *idata)
  * it is up to the caller to set hstatus.VGEIN at the right moment, see
  * imsic_vsfile_set_vgein().
  *
- * Returns the id of the file, or 0, with the domain crashed, if none could be
- * taken.
+ * Returns the id of the file, or 0 if none could be taken: either no h/w file
+ * is free on that pCPU, which leaves the vCPU with its s/w file, or the file
+ * couldn't be mapped, in which case the domain has been crashed.
  */
 static unsigned int imsic_vsfile_acquire(struct vcpu *v)
 {
@@ -1331,19 +1332,13 @@ static unsigned int imsic_vsfile_acquire(struct vcpu *v)
     /* @v gets a file of the pCPU it runs on, which clears it below. */
     ASSERT(cpu == smp_processor_id());
 
+    /*
+     * A zero id means no h/w guest interrupt file was free on @cpu, which
+     * leaves the vCPU on the IMSIC SW interrupt file it already has.
+     */
     vsfile_id = vgein_assign(v);
     if ( !vsfile_id )
-    {
-        /*
-         * vgein_assign() returns 0 when no free h/w guest interrupt file is
-         * available. s/w guest interrupt files aren't supported yet, so such
-         * a vCPU can't be run.
-         */
-        domain_crash(v->domain,
-                     "%pv: no free h/w guest interrupt file on CPU%u\n",
-                     v, cpu);
         return 0;
-    }
 
     vsfile_data.hgei = vsfile_id;
 
