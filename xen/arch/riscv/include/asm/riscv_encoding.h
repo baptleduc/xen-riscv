@@ -217,6 +217,8 @@
 #define ISELECT_MASK			0x1ff
 #define ISELECT_IPRIO0			0x30
 #define ISELECT_IPRIO15			0x3f
+#define ISELECT_IMSIC_FIRST		0x70
+#define ISELECT_IMSIC_LAST		0xff
 
 #if __riscv_xlen == 64
 #define MHPMEVENT_OF			(_UL(1) << 63)
