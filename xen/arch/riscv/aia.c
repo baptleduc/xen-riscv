@@ -381,6 +381,9 @@ int cf_check vcpu_aia_rmw_ireg(struct vcpu *v, unsigned int csr_num,
     if ( isel >= ISELECT_IPRIO0 && isel <= ISELECT_IPRIO15 )
         return aia_rmw_iprio(v, isel, val, new_val, wr_mask);
 
+    if ( isel >= ISELECT_IMSIC_FIRST && isel <= ISELECT_IMSIC_LAST )
+        return vcpu_imsic_rmw(v, isel, val, new_val, wr_mask);
+
     return -EINVAL;
 }
 
@@ -388,5 +391,8 @@ int cf_check vcpu_aia_rmw_topei(struct vcpu *v, unsigned int csr_num,
                                 unsigned long *val, unsigned long new_val,
                                 unsigned long wr_mask)
 {
-    return -EOPNOTSUPP;
+    if ( !aia_usable() )
+        return -EOPNOTSUPP;
+
+    return vcpu_imsic_rmw(v, IMSIC_TOPEI, val, new_val, wr_mask);
 }
