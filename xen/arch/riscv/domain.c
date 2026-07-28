@@ -330,6 +330,8 @@ int arch_vcpu_create(struct vcpu *v)
 
 void arch_vcpu_destroy(struct vcpu *v)
 {
+    v->domain->arch.vintc->ops->vcpu_deinit(v);
+
     vcpu_timer_destroy(v);
 
     vfree((void *)&v->arch.cpu_info[1] - STACK_SIZE);

@@ -16,6 +16,8 @@
 #include <xen/stdbool.h>
 #include <xen/types.h>
 
+#include <asm/riscv_encoding.h>
+
 #define IMSIC_MMIO_PAGE_SHIFT   12
 #define IMSIC_MMIO_PAGE_SZ      (1UL << IMSIC_MMIO_PAGE_SHIFT)
 
@@ -32,6 +34,11 @@
 #define IMSIC_EIPx_BITS         32
 
 #define IMSIC_EIE0              0xC0
+
+/* Sentinel isel value used for TOPEI access via the SW interrupt file */
+#define IMSIC_TOPEI             (ISELECT_MASK + 1)
+
+struct imsic_mrif;
 
 struct imsic_msi {
     paddr_t base_addr;
@@ -111,6 +118,12 @@ struct vimsic_state {
     unsigned int vsfile_cpu;
     /* Xen's mapping of the h/w IMSIC VS-file, NULL while there is none. */
     void __iomem *vsfile_va;
+
+    /* Software backing store for the vCPU's IMSIC file */
+    struct imsic_mrif *swfile;
+    unsigned int nr_eix;
+    unsigned int nr_msis;
+    spinlock_t swfile_extirq_lock;
 };
 
 struct dt_device_node;
@@ -136,6 +149,9 @@ void cf_check imsic_ctxt_switch_from(struct vcpu *p);
 void cf_check imsic_ctxt_switch_to(struct vcpu *n);
 
 int imsic_map_guest_file(struct vcpu *v, unsigned int vsfile_id);
+
+int vcpu_imsic_rmw(struct vcpu *v, unsigned long isel, unsigned long *val,
+                   unsigned long new_val, unsigned long wr_mask);
 
 void imsic_vsfile_attach(struct vcpu *v);
 

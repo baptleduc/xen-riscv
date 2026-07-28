@@ -29,6 +29,7 @@
 
 #include <asm/aia.h>
 #include <asm/aplic.h>
+#include <asm/atomic.h>
 #include <asm/imsic.h>
 #include <asm/io.h>
 #include <asm/p2m.h>
@@ -70,6 +71,10 @@ static unsigned int __ro_after_init guest_num_msis;
  * stored as pairs of 64-bit doublewords.
  */
 #define IMSIC_MAX_EIX DIV_ROUND_UP(IMSIC_MAX_ID + 1, 64)
+#define IMSIC_EIPx_PER_EIX (64 / IMSIC_EIPx_BITS)
+
+/* Number of EIPx (and EIEx) registers needed to hold all interrupt IDs. */
+#define IMSIC_NR_EIX       DIV_ROUND_UP(IMSIC_MAX_ID + 1, IMSIC_EIPx_BITS)
 
 struct imsic_mrif_eix {
     uint64_t eip;
@@ -633,6 +638,7 @@ int cf_check vcpu_imsic_init(struct vcpu *v)
 
     /* Setup IMSIC context  */
     rwlock_init(&imsic_state->vsfile_lock);
+    spin_lock_init(&imsic_state->swfile_extirq_lock);
 
     /*
      * xvzalloc() already cleared the context, so guest_file_id == 0, i.e. the
@@ -640,6 +646,22 @@ int cf_check vcpu_imsic_init(struct vcpu *v)
      * initializer as its s/w VS-file value is CPU_NONE rather than 0.
      */
     imsic_state->vsfile_cpu = CPU_NONE;
+
+    /*
+     * guest_num_msis is the riscv,num-ids value advertised to the guest, and
+     * identities run 1..riscv,num-ids, so the file has to cover one bit more
+     * than that for the unusable identity 0.
+     */
+    imsic_state->nr_msis = guest_num_msis + 1;
+    imsic_state->nr_eix = DIV_ROUND_UP(imsic_state->nr_msis, 64);
+
+    /* Allocate SW interrupt file */
+    imsic_state->swfile = xvzalloc(struct imsic_mrif);
+    if ( !imsic_state->swfile )
+    {
+        XVFREE(imsic_state);
+        return -ENOMEM;
+    }
 
     v->arch.vimsic_state = imsic_state;
 
@@ -908,6 +930,21 @@ static void cf_check imsic_vsfile_local_drain(void *data)
 
 void cf_check vcpu_imsic_deinit(struct vcpu *v)
 {
+    struct vimsic_state *imsic_state = v->arch.vimsic_state;
+
+    /* vcpu_imsic_init() may have failed or not run at all. */
+    if ( !imsic_state )
+        return;
+
+    /*
+     * Only a vCPU which has never run can get here so far, as domains can't
+     * be destroyed yet. Tearing down one which has run would first require
+     * cutting off the interrupt producers which may still aim at its
+     * interrupt files, and giving its HW VS-file back.
+     */
+    ASSERT(v->arch.last_cpu == CPU_NONE);
+
+    XVFREE(imsic_state->swfile);
     XVFREE(v->arch.vimsic_state);
 }
 
@@ -1335,6 +1372,242 @@ static void imsic_vsfile_set_vgein(struct vcpu *v, unsigned int hgei)
 
     regs->hstatus &= ~HSTATUS_VGEIN;
     regs->hstatus |= MASK_INSR(hgei, HSTATUS_VGEIN);
+}
+
+#ifdef CONFIG_RISCV_32
+#define IMSIC_LR_SC_SUFFIX "w"
+#else
+#define IMSIC_LR_SC_SUFFIX "d"
+#endif
+
+static unsigned long imsic_mrif_atomic_rmw(unsigned long *ptr,
+                                           unsigned long new_val,
+                                           unsigned long wr_mask)
+{
+    unsigned long old_val, tmp;
+
+    asm volatile (
+        "0: lr." IMSIC_LR_SC_SUFFIX ".aq %[old], %[mem]\n"
+        "   and     %[tmp], %[old], %[mask]\n"
+        "   or      %[tmp], %[tmp], %[val]\n"
+        "   sc." IMSIC_LR_SC_SUFFIX ".rl %[tmp], %[tmp], %[mem]\n"
+        "   bnez    %[tmp], 0b"
+        : [mem] "+A" (*ptr), [old] "=&r" (old_val), [tmp] "=&r" (tmp)
+        : [mask] "r" (~wr_mask), [val] "r" (new_val & wr_mask)
+        : "memory");
+
+    return old_val;
+}
+
+#undef IMSIC_LR_SC_SUFFIX
+
+/*
+ * Read-modify-write the MRIF register selected by @isel.
+ *
+ * Returns:
+ *   0       - success; if @val is non-NULL it receives the previous value.
+ *   -ENOENT - @isel is a reserved slot within the IMSIC iselect range. Per
+ *             the AIA spec such slots are RAZ/WI, so the caller treats this
+ *             as success (read zero, ignore the write).
+ *   -EINVAL - @isel names an EIP/EIE register that does not exist for this
+ *             vCPU (index >= nr_eix, or an odd index on RV64). The caller
+ *             raises an illegal-instruction trap.
+ */
+static int imsic_mrif_rmw(struct imsic_mrif *mrif, unsigned int nr_eix,
+                          unsigned long isel, unsigned long *val,
+                          unsigned long new_val, unsigned long wr_mask)
+{
+    struct imsic_mrif_eix *eix;
+    unsigned long *ei, num, eix_idx, old_val = 0;
+    bool pend;
+
+    switch ( isel )
+    {
+    case IMSIC_EIDELIVERY:
+        old_val = imsic_mrif_atomic_rmw(&mrif->eidelivery,
+                                        new_val, wr_mask & 0x1);
+        break;
+
+    case IMSIC_EITHRESHOLD:
+        old_val = imsic_mrif_atomic_rmw(&mrif->eithreshold,
+                                        new_val, wr_mask & IMSIC_MAX_ID);
+        break;
+
+    case IMSIC_EIP0 ... (IMSIC_EIP0 + IMSIC_NR_EIX - 1):
+    case IMSIC_EIE0 ... (IMSIC_EIE0 + IMSIC_NR_EIX - 1):
+        pend = (isel < IMSIC_EIE0);
+        num = pend ? (isel - IMSIC_EIP0) : (isel - IMSIC_EIE0);
+        eix_idx = num / IMSIC_EIPx_PER_EIX;
+
+        if ( eix_idx >= nr_eix )
+            return -EINVAL;
+        eix = &mrif->eix[eix_idx];
+
+        ei = (unsigned long *)(pend ? &eix->eip : &eix->eie);
+
+        /* On RV64 only the even-numbered EIPx/EIEx registers exist. */
+        if ( !IS_ENABLED(CONFIG_RISCV_32) && (num & 1) )
+            return -EINVAL;
+
+        /* On RV32 an odd register is the upper half of the 64-bit field. */
+        ei += num & 1;
+
+        /* Bit0 of EIP0 or EIE0 is read-only */
+        if ( !num )
+            wr_mask &= ~BIT(0, UL);
+
+        old_val = imsic_mrif_atomic_rmw(ei, new_val, wr_mask);
+        break;
+
+    default:
+        return -ENOENT;
+    }
+
+    if ( val )
+        *val = old_val;
+
+    return 0;
+}
+
+/*
+ * A plain read is enough here: MRIF fields are accessed as naturally aligned
+ * unsigned long (the 64-bit EIx groups one unsigned long at a time), so
+ * read_atomic() cannot tear, and every reader either runs under
+ * swfile_extirq_lock or is racing with MSI delivery in a way no barrier
+ * could resolve. See the commit message for why this diverges from the
+ * fetch_or(0) used by the KVM reference implementation.
+ */
+static inline unsigned long imsic_mrif_atomic_read(const unsigned long *ptr)
+{
+    return read_atomic(ptr);
+}
+
+/*
+ * Read a whole 64-bit EIx group of an MRIF, one unsigned long at a time: on
+ * RV32 the group spans two of them, low half first.
+ */
+static uint64_t imsic_mrif_eix_read64(const uint64_t *ptr)
+{
+    const unsigned long *p = (const unsigned long *)ptr;
+    uint64_t val = imsic_mrif_atomic_read(&p[0]);
+
+    if ( IS_ENABLED(CONFIG_RISCV_32) )
+        val |= (uint64_t)imsic_mrif_atomic_read(&p[1]) << 32;
+
+    return val;
+}
+
+static uint32_t imsic_mrif_topei(const struct imsic_mrif *mrif,
+                                 unsigned int nr_eix, unsigned int nr_msis)
+{
+    unsigned long eithreshold = imsic_mrif_atomic_read(&mrif->eithreshold);
+    unsigned int max_msi = (eithreshold && eithreshold <= nr_msis) ?
+                           eithreshold : nr_msis;
+
+    for ( unsigned int ei = 0; ei < nr_eix; ei++ )
+    {
+        const struct imsic_mrif_eix *eix = &mrif->eix[ei];
+        uint64_t eipend = imsic_mrif_eix_read64(&eix->eie) &
+                          imsic_mrif_eix_read64(&eix->eip);
+        unsigned int imin;
+        unsigned int imax;
+
+        if ( !eipend )
+            continue;
+
+        imin = ei * 64;
+        imax = ((imin + 64) < max_msi) ? imin + 64 : max_msi;
+
+        /* ID 0 is not a valid interrupt identity. */
+        for ( unsigned int i = (!imin) ? 1 : imin; i < imax; i++ )
+        {
+            if ( eipend & BIT(i - imin, ULL) )
+                return (i << TOPI_IID_SHIFT) | i;
+        }
+    }
+
+    return 0;
+}
+
+static void imsic_swfile_extirq_update(struct vcpu *v)
+{
+    struct vimsic_state *imsic = v->arch.vimsic_state;
+    struct imsic_mrif *mrif = imsic->swfile;
+    unsigned long flags;
+
+    /*
+     * The critical section is necessary during external interrupt
+     * updates to avoid the risk of losing interrupts due to potential
+     * interruptions between reading topei and updating pending status.
+     */
+
+    spin_lock_irqsave(&imsic->swfile_extirq_lock, flags);
+
+    if ( imsic_mrif_atomic_read(&mrif->eidelivery) &&
+         imsic_mrif_topei(mrif, imsic->nr_eix, imsic->nr_msis) )
+        vcpu_set_interrupt(v, IRQ_VS_EXT);
+    else
+        vcpu_unset_interrupt(v, IRQ_VS_EXT);
+
+    spin_unlock_irqrestore(&imsic->swfile_extirq_lock, flags);
+}
+
+int vcpu_imsic_rmw(struct vcpu *v, unsigned long isel, unsigned long *val,
+                   unsigned long new_val, unsigned long wr_mask)
+{
+    struct vimsic_state *imsic = v->arch.vimsic_state;
+    int rc = 0;
+
+    /* A domain without a virtual IMSIC has no interrupt file to access. */
+    if ( !imsic )
+        return -EINVAL;
+
+    /*
+     * With a HW guest interrupt file the hardware handles every access to a
+     * register which exists. What still traps, e.g. an access to an
+     * odd-numbered EIPx/EIEx register on RV64, is to one which doesn't.
+     */
+    if ( vcpu_guest_file_id(v) )
+        return -EINVAL;
+
+    if ( isel == IMSIC_TOPEI )
+    {
+        /* Read pending and enabled interrupt with highest priority */
+        uint32_t topei = imsic_mrif_topei(imsic->swfile, imsic->nr_eix,
+                                          imsic->nr_msis);
+        if ( val )
+            *val = topei;
+
+        /* Writes ignore value and clear top pending interrupt */
+        if ( topei && wr_mask )
+        {
+            struct imsic_mrif_eix *eix;
+
+            topei >>= TOPI_IID_SHIFT;
+
+            eix = &imsic->swfile->eix[topei / 64];
+
+            clear_bit(topei & (64 - 1), (unsigned long *)&eix->eip);
+        }
+    }
+    else
+    {
+        rc = imsic_mrif_rmw(imsic->swfile, imsic->nr_eix, isel,
+                            val, new_val, wr_mask);
+
+        /* A reserved iselect slot (-ENOENT) is RAZ/WI, i.e. not an error. */
+        if ( rc == -ENOENT )
+        {
+            if ( val )
+                *val = 0;
+            rc = 0;
+        }
+    }
+
+    if ( !rc && wr_mask )
+        imsic_swfile_extirq_update(v);
+
+    return rc;
 }
 
 /*
