@@ -16,8 +16,10 @@
 #include <xen/xvmalloc.h>
 
 #include <asm/aia.h>
+#include <asm/atomic.h>
 #include <asm/imsic.h>
 #include <asm/intc.h>
+#include <asm/irq.h>
 #include <asm/mmio.h>
 #include <asm/vaplic.h>
 
@@ -121,6 +123,23 @@ static bool vaplic_rectified_input(const struct vaplic_source *src)
     }
 }
 
+/*
+ * The EIID to put into the physical TARGET register of source @irqn, whose
+ * guest TARGET value @target names @v:
+ *  - if @v has a HW VS-file, the MSI goes straight into that guest file, so
+ *    it carries the EIID the guest chose;
+ *  - otherwise it goes into Xen's own interrupt file, shared by all sources
+ *    on that pCPU, so it carries the source number instead: by that number
+ *    Xen recognises the source once it claims the MSI, and the guest's EIID
+ *    is applied when vaplic_irq_handler() injects it.
+ */
+static uint32_t vaplic_msi_eiid(const struct vcpu *v, unsigned int irqn,
+                                uint32_t target)
+{
+    return vcpu_guest_file_id(v) ? MASK_EXTR(target, APLIC_TARGET_EIID)
+                                 : irqn;
+}
+
 /* Emulate a read of target[@irqn]. */
 static uint32_t vaplic_target_read(const struct domain *d, unsigned int irqn)
 {
@@ -183,7 +202,7 @@ static void vaplic_target_write(const struct domain *d, unsigned int irqn,
      * H extension, which a guest's harts don't. Bit 11 is reserved and reads
      * as zero, so only Hart Index and EIID are kept.
      * What ends up in the h/w register of a h/w source is Xen's own value
-     * anyway: aplic_msi_target_gen() takes only EIID from it.
+     * anyway: at most its EIID is taken from it (see vaplic_msi_eiid()).
      */
     value &= APLIC_TARGET_HART_IDX | APLIC_TARGET_EIID;
 
@@ -202,20 +221,16 @@ static void vaplic_target_write(const struct domain *d, unsigned int irqn,
         read_lock(&vimsic_state->vsfile_lock);
 
         /*
-         * The h/w register names the hart and the guest interrupt file MSIs
-         * are sent to, and there is none of either until the target vCPU is
-         * given a h/w guest interrupt file, so until then only the stored
-         * copy is updated. imsic_vsfile_attach() writes it to the h/w, through
-         * vaplic_reconfigure_target(), once there is such a file.
-         *
-         * TODO: once s/w guest interrupt files are supported, a vCPU using
-         * one still needs its MSIs, so the h/w register will have to be
-         * written for it too, pointing at an interrupt file Xen receives
-         * them in on the vCPU's behalf.
+         * The h/w register is written whichever interrupt file the target
+         * vCPU uses: with a h/w guest interrupt file it carries the EIID the
+         * guest chose, with a s/w one the source number, by which Xen
+         * recognises the source when taking the MSI in its own file (see
+         * vaplic_msi_eiid()).
          */
-        if ( vimsic_state->vsfile_cpu != CPU_NONE )
-            aplic_hw_write_reg(offsetof(struct aplic_regs, target[irqn - 1]),
-                               aplic_msi_target_gen(target_vcpu, value));
+        aplic_hw_write_reg(offsetof(struct aplic_regs, target[irqn - 1]),
+                           aplic_msi_target_gen(target_vcpu,
+                                                vaplic_msi_eiid(target_vcpu,
+                                                                irqn, value)));
 
         read_unlock(&vimsic_state->vsfile_lock);
     }
@@ -275,7 +290,9 @@ void vaplic_reconfigure_target(const struct vcpu *v)
              */
             read_lock(&vimsic_state->vsfile_lock);
             aplic_hw_write_reg(offsetof(struct aplic_regs, target[irqn - 1]),
-                               aplic_msi_target_gen(v, target));
+                               aplic_msi_target_gen(v,
+                                                    vaplic_msi_eiid(v, irqn,
+                                                                    target)));
             read_unlock(&vimsic_state->vsfile_lock);
         }
 
@@ -975,6 +992,12 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
          */
         i = regoffset_to_word_idx(offset - APLIC_GENMSI);
 
+        /*
+         * Return the emulated register, not the physical one: the physical
+         * TARGET holds Xen's encoding (its own hart/guest indices, and in SW
+         * mode the source number as EIID), while the guest must read back
+         * what it wrote.
+         */
         *out = vaplic_target_read(currd, i);
 
         return true;
@@ -1222,6 +1245,40 @@ static const struct mmio_handler_ops vaplic_mmio_ops = {
     .write = vaplic_mmio_write,
 };
 
+static void cf_check vaplic_irq_handler(int irq, void *dev_id)
+{
+    const struct irq_guest *info = dev_id;
+    const struct domain *d = info->d;
+    unsigned int virq = info->virq;
+    uint32_t target;
+    struct vcpu *v;
+    uint32_t eiid;
+
+    /* regs.sources[] is indexed by the guest's source number, not by @irq. */
+    if ( !virq || virq >= d->arch.vintc->nr_virqs )
+        return;
+
+    /*
+     * Read TARGET once and decode both the vCPU and the EIID from that one
+     * value: the guest may rewrite TARGET concurrently, as this doesn't take
+     * src->lock, and reading it twice could then pair the old vCPU with the
+     * new EIID, i.e. inject an interrupt the guest never configured.
+     */
+    target = read_atomic(&to_vaplic(d)->regs.sources[virq].target);
+    v = vaplic_target_decode_vcpu(d, target);
+    eiid = MASK_EXTR(target, APLIC_TARGET_EIID);
+
+    if ( !v || !eiid )
+    {
+        dprintk(XENLOG_WARNING,
+                "vaplic: IRQ %d (vIRQ %u) fired but no guest target\n",
+                irq, virq);
+        return;
+    }
+
+    vcpu_imsic_inject(v, eiid);
+}
+
 static const struct vintc_ops vintc_ops = {
     .vcpu_init = vcpu_imsic_init,
     .vcpu_deinit = vcpu_imsic_deinit,
@@ -1239,6 +1296,7 @@ static const struct vintc_ops vintc_ops = {
      */
     .enter_guest = imsic_migrate_vcpu,
     .set_irq_level = vaplic_set_irq_level,
+    .irq_handler = vaplic_irq_handler,
 };
 
 int domain_vaplic_init(struct domain *d)

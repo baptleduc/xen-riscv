@@ -79,6 +79,7 @@ struct vaplic_regs {
 
 struct vaplic {
     struct vintc vintc;
+
     struct vaplic_regs regs;
 
     /*
