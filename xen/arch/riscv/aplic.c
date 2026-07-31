@@ -140,15 +140,21 @@ static unsigned long aplic_hart_index(unsigned int cpu)
  * the pair still targets the old file. The migration code therefore has to
  * call vaplic_reconfigure_target() once it has updated the pair, to rewrite
  * every source targeting the vCPU.
+ *
+ * A s/w file isn't tied to a pCPU: the MSI is taken in Xen's own interrupt
+ * file (guest index 0) and injected from there, so there is no such pair to
+ * keep consistent, and v->processor only selects the pCPU taking the MSI. It
+ * doesn't matter if it goes stale when the vCPU moves: Xen keeps the EIE bits
+ * of all sources set on every pCPU (see aplic_init_cpu_intc()).
  */
-uint32_t aplic_msi_target_gen(const struct vcpu *v, uint32_t base_val)
+uint32_t aplic_msi_target_gen(const struct vcpu *v, unsigned int eiid)
 {
     const struct vimsic_state *vimsic_state = v->arch.vimsic_state;
     unsigned int guest_id = vcpu_guest_file_id(v);
+    unsigned int cpu = vimsic_state->vsfile_cpu;
     unsigned long hart_index;
 
     ASSERT(rw_is_locked(&vimsic_state->vsfile_lock));
-    ASSERT(imsic_is_hw_vsfile(vimsic_state->vsfile_cpu));
 
     /*
      * The callers rely on the physical APLIC being in MSI delivery mode.
@@ -157,13 +163,16 @@ uint32_t aplic_msi_target_gen(const struct vcpu *v, uint32_t base_val)
      */
     ASSERT(aplic_msi_mode());
 
-    hart_index = aplic_hart_index(vimsic_state->vsfile_cpu);
+    if ( cpu == CPU_NONE )
+        cpu = v->processor;
 
-    base_val &= APLIC_TARGET_EIID;
-    base_val |= MASK_INSR(guest_id, APLIC_TARGET_GUEST_IDX);
-    base_val |= MASK_INSR(hart_index, APLIC_TARGET_HART_IDX);
+    ASSERT(cpu < nr_cpu_ids);
 
-    return base_val;
+    hart_index = aplic_hart_index(cpu);
+
+    return MASK_INSR(eiid, APLIC_TARGET_EIID) |
+           MASK_INSR(guest_id, APLIC_TARGET_GUEST_IDX) |
+           MASK_INSR(hart_index, APLIC_TARGET_HART_IDX);
 }
 
 /* Dummy target: valid write to Xen's S-file, but IMSIC drops EIID 0. */
