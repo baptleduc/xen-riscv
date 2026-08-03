@@ -1298,6 +1298,47 @@ int map_regions_p2mt(struct domain *d,
     return rc;
 }
 
+static mfn_t p2m_get_entry(struct p2m_domain *p2m, gfn_t gfn,
+                           p2m_type_t *t,
+                           unsigned int *page_order);
+
+/*
+ * Remove the G-stage mapping of [@gfn, @gfn + @nr).
+ *
+ * TODO: unlike on Arm, the MFN to verify the current mapping against isn't
+ * taken, which guards concurrent unmapping of RAM pages. Nothing unmaps RAM
+ * pages through here yet: add the MFN and that check before anything does.
+ */
+int unmap_regions_p2mt(struct domain *d,
+                       gfn_t gfn,
+                       unsigned long nr)
+{
+    struct p2m_domain *p2m = p2m_get_hostp2m(d);
+    int rc;
+
+    p2m_write_lock(p2m);
+
+    if ( IS_ENABLED(CONFIG_DEBUG) )
+    {
+        for ( unsigned long i = 0; i < nr; )
+        {
+            p2m_type_t t;
+            unsigned int order;
+
+            p2m_get_entry(p2m, gfn_add(gfn, i), &t, &order);
+            /* RAM can't be unmapped through here yet, see above. */
+            ASSERT(!p2m_is_any_ram(t));
+
+            i += (1UL << order) - ((gfn_x(gfn) + i) & ((1UL << order) - 1));
+        }
+    }
+
+    rc = p2m_set_range(p2m, gfn, nr, INVALID_MFN, p2m_invalid);
+    p2m_write_unlock(p2m);
+
+    return rc;
+}
+
 /*
  * p2m_get_entry() should always return the correct order value, even if an
  * entry is not present (i.e. the GFN is outside the range):
