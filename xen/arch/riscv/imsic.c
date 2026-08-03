@@ -1649,39 +1649,20 @@ static bool imsic_vsfile_needs_move(const struct vcpu *v)
 }
 
 /*
- * Move the h/w guest interrupt file of @v to the pCPU @v runs on, following
- * "Migrating a virtual hart to a different guest interrupt file" in the AIA
- * spec. Only called by imsic_migrate_vcpu(), see the requirements there.
+ * Migrate @v from its h/w VS-file @old_vsfile_id of @old_vsfile_cpu to
+ * @new_vsfile_id, a h/w VS-file of this pCPU which has already been published
+ * for @v.
  */
-static void imsic_vsfile_move(struct vcpu *v)
+static void imsic_migrate_vcpu_to_hwfile(struct vcpu *v,
+                                         unsigned int new_vsfile_id,
+                                         unsigned int old_vsfile_id,
+                                         unsigned int old_vsfile_cpu)
 {
     struct imsic_vsfile_data vsfile_data = {
+        .hgei = new_vsfile_id,
         .nr_eix = imsic_cfg.nr_eix,
         .mrif = &(struct imsic_mrif){ },
     };
-    struct vimsic_state *imsic_state = v->arch.vimsic_state;
-    unsigned long flags;
-    unsigned int old_vsfile_id;
-    unsigned int old_vsfile_cpu;
-
-    ASSERT(local_irq_is_enabled());
-    ASSERT(imsic_vsfile_needs_move(v));
-
-    read_lock_irqsave(&imsic_state->vsfile_lock, flags);
-    old_vsfile_id = imsic_state->guest_file_id;
-    old_vsfile_cpu = imsic_state->vsfile_cpu;
-    read_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
-
-    /*
-     * At this point, all interrupt producers are still using the old IMSIC
-     * VS-file. Allocate and clear the new one before redirecting anything
-     * to it.
-     */
-
-    /* Zero-out, map and start to use the new IMSIC VS-file */
-    vsfile_data.hgei = imsic_vsfile_acquire(v);
-    if ( !vsfile_data.hgei )
-        return;
 
     /*
      * If any interrupts at an APLIC are forwarded by MSIs to the old interrupt
@@ -1707,8 +1688,44 @@ static void imsic_vsfile_move(struct vcpu *v)
 
     /* Restore register state in the new IMSIC VS-file */
     imsic_vsfile_local_update(&vsfile_data);
+}
 
-    imsic_vsfile_set_vgein(v, vsfile_data.hgei);
+/*
+ * Move the h/w guest interrupt file of @v to the pCPU @v runs on, following
+ * "Migrating a virtual hart to a different guest interrupt file" in the AIA
+ * spec. Only called by imsic_migrate_vcpu(), see the requirements there.
+ */
+static void imsic_vsfile_move(struct vcpu *v)
+{
+    struct vimsic_state *imsic_state = v->arch.vimsic_state;
+    unsigned long flags;
+    unsigned int new_vsfile_id;
+    unsigned int old_vsfile_id;
+    unsigned int old_vsfile_cpu;
+
+    ASSERT(local_irq_is_enabled());
+    ASSERT(imsic_vsfile_needs_move(v));
+
+    read_lock_irqsave(&imsic_state->vsfile_lock, flags);
+    old_vsfile_id = imsic_state->guest_file_id;
+    old_vsfile_cpu = imsic_state->vsfile_cpu;
+    read_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
+
+    /*
+     * At this point, all interrupt producers are still using the old IMSIC
+     * VS-file. Allocate and clear the new one before redirecting anything
+     * to it.
+     */
+
+    /* Zero-out, map and start to use the new IMSIC VS-file */
+    new_vsfile_id = imsic_vsfile_acquire(v);
+    if ( !new_vsfile_id )
+        return;
+
+    imsic_migrate_vcpu_to_hwfile(v, new_vsfile_id, old_vsfile_id,
+                                 old_vsfile_cpu);
+
+    imsic_vsfile_set_vgein(v, new_vsfile_id);
 }
 
 /*
