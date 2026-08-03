@@ -232,6 +232,7 @@ static void imsic_update_state(struct vcpu *v, unsigned int guest_file_id)
     write_lock_irqsave(&vimsic_state->vsfile_lock, flags);
     vimsic_state->guest_file_id = guest_file_id;
     vimsic_state->vsfile_cpu = cpu;
+    vimsic_state->msi_cpu = v->processor;
     vimsic_state->vsfile_va = vsfile_va;
     write_unlock_irqrestore(&vimsic_state->vsfile_lock, flags);
 }
@@ -606,6 +607,19 @@ int imsic_map_guest_file(struct vcpu *v, unsigned int vsfile_id)
     return res;
 }
 
+static void imsic_unmap_guest_file(struct vcpu *v)
+{
+    int res;
+    struct domain *d = v->domain;
+    paddr_t gaddr = GUEST_IMSIC_S_BASE + (IMSIC_MMIO_PAGE_SZ * v->vcpu_id);
+
+    res = unmap_regions_p2mt(d, gaddr_to_gfn(gaddr),
+                             PFN_DOWN(IMSIC_MMIO_PAGE_SZ));
+    if ( res )
+        domain_crash(d, "failed to unmap guest IMSIC at %"PRIpaddr": %d\n",
+                     gaddr, res);
+}
+
 int cf_check vcpu_imsic_init(struct vcpu *v)
 {
     struct vimsic_state *imsic_state;
@@ -621,10 +635,11 @@ int cf_check vcpu_imsic_init(struct vcpu *v)
 
     /*
      * xvzalloc() already cleared the context, so guest_file_id == 0, i.e. the
-     * always-available s/w IMSIC VS-file. Only vsfile_cpu needs an explicit
-     * initializer as its s/w VS-file value is CPU_NONE rather than 0.
+     * always-available s/w IMSIC VS-file. Only vsfile_cpu and msi_cpu need an
+     * explicit initializer as their values for it are CPU_NONE rather than 0.
      */
     imsic_state->vsfile_cpu = CPU_NONE;
+    imsic_state->msi_cpu = CPU_NONE;
 
     /*
      * guest_num_msis is the riscv,num-ids value advertised to the guest, and
@@ -842,6 +857,13 @@ static void imsic_vsfile_local_clear(const struct imsic_vsfile_data *idata)
     /* We can only zero-out if we have a IMSIC VS-file */
     if ( !idata->hgei )
         return;
+
+    /*
+     * A free VS-file is never observed from HS-mode: every path which frees
+     * one clears its HGEIE bit through imsic_vsfile_local_read_clear() on the
+     * pCPU owning it, before vgein_release() hands the file out again.
+     */
+    ASSERT(!(csr_read(CSR_HGEIE) & BIT(idata->hgei, UL)));
 
     /* Nothing on this pCPU is to run with the file selected meanwhile. */
     local_irq_save(flags);
@@ -1484,6 +1506,16 @@ static uint64_t imsic_mrif_eix_read64(const uint64_t *ptr)
     return val;
 }
 
+/* Set bits of a whole 64-bit EIx group of an MRIF, laid out the same way. */
+static void imsic_mrif_eix_or64(uint64_t *ptr, uint64_t val)
+{
+    atomic_long_t *p = (atomic_long_t *)ptr;
+
+    atomic_long_fetch_or(val, &p[0]);
+    if ( IS_ENABLED(CONFIG_RISCV_32) )
+        atomic_long_fetch_or(val >> 32, &p[1]);
+}
+
 static uint32_t imsic_mrif_topei(const struct imsic_mrif *mrif,
                                  unsigned int nr_eix, unsigned int nr_msis)
 {
@@ -1610,10 +1642,14 @@ void imsic_vsfile_attach(struct vcpu *v)
 
     ASSERT(v->arch.vimsic_state->vsfile_cpu == CPU_NONE);
 
-    /* Zero-out, map and start to use the IMSIC VS-file */
+    /*
+     * Zero-out, map and start to use the IMSIC VS-file. With none taken, the
+     * vCPU uses its s/w file, with the supervisor file of this pCPU taking the
+     * MSIs of its h/w sources.
+     */
     hgei = imsic_vsfile_acquire(v);
     if ( !hgei )
-        return;
+        imsic_update_state(v, 0);
 
     /*
      * A target the guest has programmed for the vCPU so far reached only the
@@ -1629,34 +1665,157 @@ void imsic_vsfile_attach(struct vcpu *v)
 }
 
 /*
- * Whether the h/w guest interrupt file of @v, the vCPU running on this pCPU,
- * belongs to another pCPU, i.e. has to be moved here by imsic_migrate_vcpu().
- * A vCPU without a h/w file has none to move.
+ * Whether the interrupt file of @v, the vCPU running on this pCPU, is served by
+ * another pCPU, i.e. has to be moved here by imsic_migrate_vcpu(): a h/w file
+ * of another pCPU, or a s/w file whose MSIs the supervisor file of another
+ * pCPU takes. A vCPU which hasn't been given a file yet has none to move.
  *
- * No lock is needed: vsfile_cpu of a running vCPU is changed only by the vCPU
- * itself, when it acquires a file in imsic_vsfile_attach() or
- * imsic_migrate_vcpu().
- *
- * TODO: a s/w file, once supported, has to be moved too.
+ * No lock is needed: msi_cpu of a running vCPU is changed only by the vCPU
+ * itself, in imsic_vsfile_attach() or imsic_migrate_vcpu().
  */
 static bool imsic_vsfile_needs_move(const struct vcpu *v)
 {
-    unsigned int cpu = ACCESS_ONCE(v->arch.vimsic_state->vsfile_cpu);
+    unsigned int cpu = ACCESS_ONCE(v->arch.vimsic_state->msi_cpu);
 
     ASSERT(v == current);
 
     return cpu != CPU_NONE && cpu != smp_processor_id();
 }
 
+static void imsic_swfile_update(struct vcpu *v,
+                                const struct imsic_mrif *mrif,
+                                unsigned int nr_mrif_eix)
+{
+    struct vimsic_state *vimsic_state = v->arch.vimsic_state;
+    struct imsic_mrif *smrif = vimsic_state->swfile;
+    /* @mrif holds only as many eix words as the caller read out. */
+    unsigned int nr_eix = min(vimsic_state->nr_eix, nr_mrif_eix);
+
+    imsic_mrif_atomic_rmw(&smrif->eidelivery, mrif->eidelivery, ULONG_MAX);
+    imsic_mrif_atomic_rmw(&smrif->eithreshold, mrif->eithreshold, ULONG_MAX);
+
+    for ( unsigned int i = 0; i < nr_eix; i++ )
+    {
+        imsic_mrif_eix_or64(&smrif->eix[i].eip, mrif->eix[i].eip);
+        imsic_mrif_eix_or64(&smrif->eix[i].eie, mrif->eix[i].eie);
+    }
+
+    imsic_swfile_extirq_update(v);
+}
+
+static void imsic_swfile_read_and_clear(struct vcpu *v,
+                                        struct imsic_mrif *mrif)
+{
+    struct vimsic_state *imsic_state = v->arch.vimsic_state;
+
+    /*
+     * imsic_mrif_atomic_xyz() isn't needed here: the new VS-file has already
+     * been published and all the producers redirected to it, so nothing can
+     * touch the SW-file any more, and @mrif points to a temporary MRIF on the
+     * stack.
+     */
+
+    memcpy(mrif, imsic_state->swfile, sizeof(*mrif));
+
+    memset(imsic_state->swfile, 0, sizeof(*imsic_state->swfile));
+    vcpu_unset_interrupt(v, IRQ_VS_EXT);
+}
+
 /*
- * Migrate @v from its h/w VS-file @old_vsfile_id of @old_vsfile_cpu to
- * @new_vsfile_id, a h/w VS-file of this pCPU which has already been published
- * for @v.
+ * Wait until the MSIs the h/w APLIC has already sent to the s/w file of a
+ * vCPU, i.e. to the supervisor file of @old_cpu, have arrived there. Called
+ * once the APLIC producers have been pointed at another interrupt file.
+ *
+ * Such an MSI may still be pending in that supervisor file afterwards: it is
+ * taken there as any other, and forwarded to whichever file of the vCPU is
+ * published by then.
+ */
+static void imsic_swfile_sync(unsigned int old_cpu)
+{
+    imsic_call_on_cpu(old_cpu, imsic_aplic_sync,
+                      &(struct imsic_vsfile_data){ .hgei = 0 });
+}
+
+/*
+ * Move @v from its h/w VS-file, @old_vsfile_id of @old_cpu, to its s/w file.
+ */
+static void imsic_vsfile_release(struct vcpu *v, unsigned int old_vsfile_id,
+                                 unsigned int old_cpu)
+{
+    struct imsic_mrif tmrif = { };
+
+    /*
+     * Publish the s/w file: no guest file id, and the supervisor file of this
+     * pCPU takes the MSIs of the vCPU's h/w sources.
+     */
+    imsic_update_state(v, 0);
+
+    /*
+     * Re-point the APLIC producers at the supervisor file of this pCPU:
+     * guest_file_id was zeroed above, so vaplic_reconfigure_target() generates
+     * the s/w target. This must happen before the read-and-clear below:
+     * otherwise an MSI arriving between the drain and the redirect would land
+     * in the about-to-be-freed VS-file and be lost.
+     */
+    vaplic_reconfigure_target(v);
+
+    /* Purge the G-stage mapping */
+    imsic_unmap_guest_file(v);
+
+    /* TODO: Purge the IOMMU mapping */
+
+    /*
+     * Synchronize with the APLIC, so that no straggler MSI reaches the old
+     * VS-file anymore, then read and clear its register state, all on the pCPU
+     * owning it.
+     */
+    imsic_call_on_cpu(old_cpu, imsic_vsfile_local_drain,
+                      &(struct imsic_vsfile_data){
+                          .hgei = old_vsfile_id,
+                          .nr_eix = imsic_cfg.nr_eix,
+                          .mrif = &tmrif,
+                      });
+
+    /* Update register state in IMSIC SW-file */
+    imsic_swfile_update(v, &tmrif, imsic_cfg.nr_eix);
+
+    /* Free-up old IMSIC VS-file */
+    vgein_release(v, old_vsfile_id, old_cpu);
+}
+
+/*
+ * Move @v to its s/w file, with the supervisor file of this pCPU taking the
+ * MSIs of its h/w sources, from its h/w VS-file @old_vsfile_id of @old_cpu,
+ * or from its s/w file, if @old_vsfile_id is 0, served by @old_cpu.
+ */
+static void imsic_migrate_vcpu_to_swfile(struct vcpu *v,
+                                         unsigned int old_vsfile_id,
+                                         unsigned int old_cpu)
+{
+    if ( old_vsfile_id )
+    {
+        imsic_vsfile_release(v, old_vsfile_id, old_cpu);
+        return;
+    }
+
+    /*
+     * The producers already target a supervisor file, just the one of the
+     * wrong pCPU, so redirecting them is enough.
+     */
+    imsic_update_state(v, 0);
+    vaplic_reconfigure_target(v);
+    imsic_swfile_sync(old_cpu);
+}
+
+/*
+ * Migrate @v to @new_vsfile_id, a h/w VS-file of this pCPU which has already
+ * been published for @v, from its h/w VS-file @old_vsfile_id of @old_cpu, or
+ * from its s/w file, if @old_vsfile_id is 0, served by @old_cpu.
  */
 static void imsic_migrate_vcpu_to_hwfile(struct vcpu *v,
                                          unsigned int new_vsfile_id,
                                          unsigned int old_vsfile_id,
-                                         unsigned int old_vsfile_cpu)
+                                         unsigned int old_cpu)
 {
     struct imsic_vsfile_data vsfile_data = {
         .hgei = new_vsfile_id,
@@ -1670,21 +1829,29 @@ static void imsic_migrate_vcpu_to_hwfile(struct vcpu *v,
      */
     vaplic_reconfigure_target(v);
 
-    /*
-     * Synchronize with the APLIC, so that no straggler MSI reaches the old
-     * interrupt file anymore, then read and clear the old file's register
-     * state into the MRIF. Both have to be done by the pCPU owning the old
-     * file.
-     */
-    imsic_call_on_cpu(old_vsfile_cpu, imsic_vsfile_local_drain,
-                      &(struct imsic_vsfile_data){
-                          .hgei = old_vsfile_id,
-                          .nr_eix = vsfile_data.nr_eix,
-                          .mrif = vsfile_data.mrif,
-                      });
+    if ( old_vsfile_id )
+    {
+        /*
+         * Synchronize with the APLIC, so that no straggler MSI reaches the old
+         * interrupt file anymore, then read and clear the old file's register
+         * state into the MRIF. Both have to be done by the pCPU owning the old
+         * file.
+         */
+        imsic_call_on_cpu(old_cpu, imsic_vsfile_local_drain,
+                          &(struct imsic_vsfile_data){
+                              .hgei = old_vsfile_id,
+                              .nr_eix = vsfile_data.nr_eix,
+                              .mrif = vsfile_data.mrif,
+                          });
 
-    /* Free-up old IMSIC VS-file */
-    vgein_release(v, old_vsfile_id, old_vsfile_cpu);
+        /* Free-up old IMSIC VS-file */
+        vgein_release(v, old_vsfile_id, old_cpu);
+    }
+    else
+    {
+        imsic_swfile_sync(old_cpu);
+        imsic_swfile_read_and_clear(v, vsfile_data.mrif);
+    }
 
     /* Restore register state in the new IMSIC VS-file */
     imsic_vsfile_local_update(&vsfile_data);
@@ -1701,30 +1868,34 @@ static void imsic_vsfile_move(struct vcpu *v)
     unsigned long flags;
     unsigned int new_vsfile_id;
     unsigned int old_vsfile_id;
-    unsigned int old_vsfile_cpu;
+    unsigned int old_cpu;
 
     ASSERT(local_irq_is_enabled());
     ASSERT(imsic_vsfile_needs_move(v));
 
     read_lock_irqsave(&imsic_state->vsfile_lock, flags);
     old_vsfile_id = imsic_state->guest_file_id;
-    old_vsfile_cpu = imsic_state->vsfile_cpu;
+    old_cpu = imsic_state->msi_cpu;
     read_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
 
     /*
      * At this point, all interrupt producers are still using the old IMSIC
-     * VS-file. Allocate and clear the new one before redirecting anything
-     * to it.
+     * interrupt file. Allocate and clear the new one before redirecting
+     * anything to it.
      */
 
-    /* Zero-out, map and start to use the new IMSIC VS-file */
+    /*
+     * Zero-out, map and start to use the new IMSIC VS-file. With none taken,
+     * the vCPU stays on, or is moved to, its s/w file.
+     */
     new_vsfile_id = imsic_vsfile_acquire(v);
-    if ( !new_vsfile_id )
-        return;
 
-    imsic_migrate_vcpu_to_hwfile(v, new_vsfile_id, old_vsfile_id,
-                                 old_vsfile_cpu);
+    if ( new_vsfile_id )
+        imsic_migrate_vcpu_to_hwfile(v, new_vsfile_id, old_vsfile_id, old_cpu);
+    else
+        imsic_migrate_vcpu_to_swfile(v, old_vsfile_id, old_cpu);
 
+    /* Point hstatus.VGEIN at the new IMSIC VS-file, or at none (0) */
     imsic_vsfile_set_vgein(v, new_vsfile_id);
 }
 

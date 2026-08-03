@@ -117,6 +117,13 @@ struct vimsic_state {
      * h/w IMSIC VS-file -> vsfile_cpu < NR_CPUS
      */
     unsigned int vsfile_cpu;
+    /*
+     * pCPU whose IMSIC the vCPU's interrupt producers target: the one owning
+     * its h/w IMSIC VS-file, or, with a s/w one, the one whose supervisor
+     * file takes the MSIs of the vCPU's h/w sources. CPU_NONE until the vCPU
+     * is given its first file.
+     */
+    unsigned int msi_cpu;
     /* Xen's mapping of the h/w IMSIC VS-file, NULL while there is none. */
     void __iomem *vsfile_va;
 
