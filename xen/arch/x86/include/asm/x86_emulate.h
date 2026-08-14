@@ -13,6 +13,7 @@
 #define __ASM_X86_X86_EMULATE_H__
 
 #include <xen/types.h>
+#include <xen/bug.h>
 #include <xen/lib.h>
 #include <asm/regs.h>
 #include <asm/x86-defns.h>
