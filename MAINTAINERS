@@ -615,6 +615,14 @@ F:	stubdom/vtpm/
 F:	stubdom/vtpmmgr/
 F:	docs/misc/vtpm-platforms.txt
 
+VUART
+M:	Denis Mukhin <dmukhin@ford.com>
+S:	Maintained
+F:	common/emul/vuart/ns16x50.c
+F:	common/emul/vuart/vuart.c
+F:	docs/misc/console.txt
+F:	xen/include/xen/vuart.h
+
 X86 ARCHITECTURE
 M:	Jan Beulich <jbeulich@suse.com>
 M:	Andrew Cooper <andrew.cooper3@citrix.com>
