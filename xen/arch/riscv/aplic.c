@@ -546,7 +546,7 @@ static void cf_check aplic_guest_irq_shutdown(struct irq_desc *desc)
     spin_unlock(&aplic.lock);
 }
 
-/* Shared by ->enable(), ->disable() and ->end(), which have no state. */
+/* Shared by ->enable() and ->disable(), which have no state. */
 static void cf_check aplic_guest_irq_stub(struct irq_desc *desc)
 {
     BUG_ON("unimplemented");
@@ -564,7 +564,6 @@ static const hw_irq_controller aplic_guest_irq_type = {
     .shutdown     = aplic_guest_irq_shutdown,
     .enable       = aplic_guest_irq_stub,
     .disable      = aplic_guest_irq_stub,
-    .end          = aplic_guest_irq_stub,
     .set_affinity = aplic_guest_set_irq_affinity,
 };
 
