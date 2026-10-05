@@ -527,9 +527,26 @@ static unsigned int cf_check aplic_guest_irq_startup(struct irq_desc *desc)
 }
 
 /*
- * Shared by ->shutdown(), ->enable(), ->disable() and ->end(), which have
- * no state.
+ * A released source belongs to nobody, so it mustn't generate MSIs any more.
+ *
+ * IRQ_DISABLED needs no update, as nothing ever clears it for a guest IRQ.
+ * Xen's EIE bit for the source is left alone: no MSI is generated once the
+ * APLIC enable bit is clear, so the bit is harmless.
  */
+static void cf_check aplic_guest_irq_shutdown(struct irq_desc *desc)
+{
+    ASSERT(aplic_msi_mode());
+
+    ASSERT(spin_is_locked(&desc->lock));
+
+    spin_lock(&aplic.lock);
+
+    writel(desc->irq, &aplic.regs->clrienum);
+
+    spin_unlock(&aplic.lock);
+}
+
+/* Shared by ->enable(), ->disable() and ->end(), which have no state. */
 static void cf_check aplic_guest_irq_stub(struct irq_desc *desc)
 {
     BUG_ON("unimplemented");
@@ -544,7 +561,7 @@ static void cf_check aplic_guest_set_irq_affinity(struct irq_desc *desc,
 static const hw_irq_controller aplic_guest_irq_type = {
     .typename     = "aplic-guest",
     .startup      = aplic_guest_irq_startup,
-    .shutdown     = aplic_guest_irq_stub,
+    .shutdown     = aplic_guest_irq_shutdown,
     .enable       = aplic_guest_irq_stub,
     .disable      = aplic_guest_irq_stub,
     .end          = aplic_guest_irq_stub,
