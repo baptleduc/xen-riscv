@@ -300,6 +300,80 @@ void vaplic_reconfigure_target(const struct vcpu *v)
     }
 }
 
+/*
+ * Detach every interrupt source of v's domain that is targeted at v.
+ *
+ * This is the tear-down counterpart of vaplic_reconfigure_target(): unlike
+ * migration there is no new interrupt file to retarget the sources to, so the
+ * producers are silenced for good and the sources are put back into the state
+ * they had before the domain got them. That is needed whichever interrupt file
+ * v uses:
+ *
+ *  - a h/w VS-file is about to be handed back to the per-pCPU vGEIN pool, from
+ *    where it can be given to a vCPU of a different domain, so no producer may
+ *    be left aiming at it;
+ *  - a s/w file is reached through vaplic_irq_handler() ->
+ *    vcpu_imsic_inject(), which dereferences the swfile that
+ *    vcpu_imsic_deinit() frees right after calling this.
+ *
+ * The order of the three writes per source matters:
+ *
+ *  - the enable bit goes first: an enabled source must never be left pointing
+ *    at nothing in particular;
+ *  - EIID 0 is not a valid identity, so an MSI built out of a zeroed target
+ *    register is ignored by any IMSIC;
+ *  - an inactive source has read-only zero pending and enable bits, so nothing
+ *    accumulates in the APLIC while the interrupt belongs to nobody.
+ */
+static void __maybe_unused vaplic_release_target(const struct vcpu *v)
+{
+    const struct domain *d = v->domain;
+    const struct vintc *vintc = d->arch.vintc;
+    struct vaplic *vaplic;
+    unsigned int irqn;
+
+    /* A domain which never got that far has no producers to silence. */
+    if ( !vintc || !vintc->hw_irqs )
+        return;
+
+    /* to_vaplic() is container_of() on ->vintc, hence only after the check. */
+    vaplic = to_vaplic(d);
+
+    /* Only a h/w source has h/w registers to reset. */
+    bitmap_for_each ( irqn, vintc->hw_irqs, vintc->nr_virqs )
+    {
+        struct vaplic_source *src = &vaplic->regs.sources[irqn];
+        unsigned long flags;
+        unsigned int offset;
+
+        /* APLIC interrupt sources start from 1, there is no source 0. */
+        if ( !irqn )
+            continue;
+
+        /*
+         * src->lock keeps the h/w registers of the source from being
+         * rewritten by a concurrent guest write of its target register.
+         */
+        spin_lock_irqsave(&src->lock, flags);
+
+        if ( vaplic_target_decode_vcpu(d, read_atomic(&src->target)) == v )
+        {
+            offset = offsetof(struct aplic_regs, clrienum);
+            aplic_hw_write_reg(offset, irqn);
+
+            offset = offsetof(struct aplic_regs, target) +
+                     (irqn - 1) * sizeof(uint32_t);
+            aplic_hw_write_reg(offset, 0);
+
+            offset = offsetof(struct aplic_regs, sourcecfg) +
+                     (irqn - 1) * sizeof(uint32_t);
+            aplic_hw_write_reg(offset, APLIC_SOURCECFG_SM_INACTIVE);
+        }
+
+        spin_unlock_irqrestore(&src->lock, flags);
+    }
+}
+
 /* Number of setie[] words covering the sources of @d. */
 static unsigned int vaplic_nr_words(const struct domain *d)
 {
