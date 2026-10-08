@@ -140,10 +140,8 @@ int imsic_init(const struct dt_device_node *node);
 
 const struct imsic_config *imsic_get_config(void);
 
-void imsic_irq_enable(unsigned int hwirq);
-void imsic_irq_disable(unsigned int hwirq);
-
 void imsic_ids_local_delivery(bool enable);
+void imsic_ids_local_enable(unsigned int first, unsigned int nr);
 
 int cf_check vcpu_imsic_init(struct vcpu *v);
 void cf_check vcpu_imsic_deinit(struct vcpu *v);

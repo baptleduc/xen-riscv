@@ -277,57 +277,20 @@ static void imsic_local_eix_update(unsigned long base_id, unsigned long num_id,
     }
 }
 
-void imsic_irq_enable(unsigned int irq)
+/*
+ * Enable identities @first .. @first + @nr - 1 in the interrupt file of the
+ * CPU this runs on. None of them may be a reserved one: the sync barrier
+ * relies on the EIE bit of its identity being clear.
+ */
+void __init imsic_ids_local_enable(unsigned int first, unsigned int nr)
 {
-    /*
-     * The only caller of imsic_irq_enable() is aplic_irq_enable(), which
-     * already runs with IRQs disabled. Therefore, there's no need to use
-     * spin_lock_irqsave() in this function.
-     *
-     * This ASSERT is added as a safeguard: if imsic_irq_enable() is ever
-     * called from a context where IRQs are not disabled,
-     * spin_lock_irqsave() should be used instead of spin_lock().
-     */
-    ASSERT(!local_irq_is_enabled());
-    /* aplic_init() keeps the APLIC sources off the reserved identities. */
-    ASSERT(irq && irq <= imsic_nr_free_ids(&imsic_cfg));
+    unsigned long flags;
 
-    spin_lock(&imsic_cfg.lock);
-    /*
-     * There is no irq - 1 here (look at aplic_set_irq_type()) because:
-     * From the spec:
-     *   When an interrupt file supports distinct interrupt identities,
-     *   valid identity numbers are between 1 and inclusive. The identity
-     *   numbers within this range are said to be implemented by the interrupt
-     *   file; numbers outside this range are not implemented. The number zero
-     *   is never a valid interrupt identity.
-     *   ...
-     *   Bit positions in a valid eiek register that don’t correspond to a
-     *   supported interrupt identity (such as bit 0 of eie0) are read-only zeros.
-     *
-     * So in EIx registers interrupt i corresponds to bit i in comparison wiht
-     * APLIC's sourcecfg which starts from 0.
-     */
-    imsic_local_eix_update(irq, 1, false, true);
-    spin_unlock(&imsic_cfg.lock);
-}
+    ASSERT(first && first + nr - 1 <= imsic_nr_free_ids(&imsic_cfg));
 
-void imsic_irq_disable(unsigned int irq)
-{
-   /*
-    * The only caller of imsic_irq_disable() is aplic_irq_disable(), which
-    * already runs with IRQs disabled. Therefore, there's no need to use
-    * spin_lock_irqsave() in this function.
-    *
-    * This ASSERT is added as a safeguard: if imsic_irq_disable() is ever
-    * called from a context where IRQs are not disabled,
-    * spin_lock_irqsave() should be used instead of spin_lock().
-    */
-    ASSERT(!local_irq_is_enabled());
-
-    spin_lock(&imsic_cfg.lock);
-    imsic_local_eix_update(irq, 1, false, false);
-    spin_unlock(&imsic_cfg.lock);
+    spin_lock_irqsave(&imsic_cfg.lock, flags);
+    imsic_local_eix_update(first, nr, false, true);
+    spin_unlock_irqrestore(&imsic_cfg.lock, flags);
 }
 
 static bool imsic_local_is_pending(unsigned int id)
