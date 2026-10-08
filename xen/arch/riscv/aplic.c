@@ -335,16 +335,6 @@ static void cf_check aplic_irq_enable(struct irq_desc *desc)
     spin_lock(&aplic.lock);
 
     desc->status &= ~IRQ_DISABLED;
-    /*
-     * wmb() (fence ow,ow) orders the ->status memory write (w) before the
-     * CSR write inside imsic_irq_enable() (device output, o on RISC-V).
-     * arch_lock_release_barrier() uses fence rw,rw which does not cover
-     * device output (o), so wmb() is required to close that gap.
-     */
-    wmb();
-
-    /* Enable interrupt in IMSIC */
-    imsic_irq_enable(desc->irq);
 
     /* Enable interrupt in APLIC */
     writel(desc->irq, &aplic.regs->setienum);
@@ -368,18 +358,34 @@ static void cf_check aplic_irq_disable(struct irq_desc *desc)
     /* Disable interrupt in APLIC */
     writel(desc->irq, &aplic.regs->clrienum);
 
-    /* Disable interrupt in IMSIC */
-    imsic_irq_disable(desc->irq);
     /*
-     * wmb() (fence ow,ow) ensures the CSR write (device output, o) inside
-     * imsic_irq_disable() is globally visible before ->status is marked
-     * IRQ_DISABLED. imsic_irq_disable()'s spin_unlock uses fence rw,rw
-     * which does not order device output (o) writes before subsequent
-     * memory writes (w), so an explicit wmb() is needed here.
+     * fence(o, w) ensures the clrienum write (device output, o) is
+     * globally visible before ->status is marked IRQ_DISABLED, as writel()
+     * doesn't order device output (o) before subsequent memory writes (w).
      */
-    wmb();
+    RISCV_FENCE(o, w);
 
     desc->status |= IRQ_DISABLED;
+
+    spin_unlock(&aplic.lock);
+}
+
+/*
+ * An MSI which was already on its way when the IRQ got disabled is taken but
+ * not handled by do_IRQ(). Make the source pending again in the APLIC, which
+ * forwards it once the IRQ is enabled again, rather than lose it. A released
+ * IRQ is left alone, so that no stale MSI reaches the source's next owner.
+ */
+static void cf_check aplic_irq_end(struct irq_desc *desc)
+{
+    ASSERT(spin_is_locked(&desc->lock));
+
+    if ( !(desc->status & IRQ_DISABLED) || !desc->action )
+        return;
+
+    spin_lock(&aplic.lock);
+
+    writel(desc->irq, &aplic.regs->setipnum);
 
     spin_unlock(&aplic.lock);
 }
@@ -509,6 +515,17 @@ static int cf_check aplic_init_cpu_intc(void)
      */
     imsic_ids_local_delivery(true);
 
+    /*
+     * The MSI of APLIC source N carries identity N (see aplic_init()). The
+     * EIE bits of all sources are kept set in the interrupt file of every
+     * CPU, and a source is masked with its APLIC enable bit alone, which
+     * stops its MSIs at their origin; for the IRQs routed to a guest,
+     * vaplic_emulate_store() passes the guest's SETIE* and CLRIE* writes
+     * straight through to the APLIC. Thus the EIE bits never have to follow
+     * a source's mask, nor its TARGET register as that moves between CPUs.
+     */
+    imsic_ids_local_enable(1, aplic_info.num_irqs);
+
     return 0;
 }
 
@@ -518,6 +535,7 @@ static const hw_irq_controller aplic_xen_irq_type = {
     .shutdown     = aplic_irq_disable,
     .enable       = aplic_irq_enable,
     .disable      = aplic_irq_disable,
+    .end          = aplic_irq_end,
     .set_affinity = aplic_set_irq_affinity,
 };
 
