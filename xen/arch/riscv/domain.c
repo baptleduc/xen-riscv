@@ -336,9 +336,9 @@ static void csr_regs_ctxt_switch_from(struct vcpu *p)
      *
      * p->arch.hedeleg = csr_read(CSR_HEDELEG);
      * p->arch.hideleg = csr_read(CSR_HIDELEG);
-     * p->arch.henvcfg = csr_read64(CSR_HENVCFG);
+     * p->arch.henvcfg = csr_read64(HENVCFG);
      * p->arch.hcounteren = csr_read(CSR_HCOUNTEREN);
-     * p->arch.htimedelta = csr_read64(CSR_HTIMEDELTA);
+     * p->arch.htimedelta = csr_read64(HTIMEDELTA);
      *
      * if ( riscv_isa_extension_available(NULL, RISCV_ISA_EXT_smstateen) )
      *     p->arch.hstateen0 = csr_read(CSR_HSTATEEN0);
@@ -347,7 +347,7 @@ static void csr_regs_ctxt_switch_from(struct vcpu *p)
     p->arch.hvip = csr_read(CSR_HVIP);
 
     p->arch.vsstatus = csr_read(CSR_VSSTATUS);
-    p->arch.vsie = csr_read64(CSR_VSIE);
+    p->arch.vsie = csr_read64(VSIE);
     p->arch.vstvec = csr_read(CSR_VSTVEC);
     p->arch.vsscratch = csr_read(CSR_VSSCRATCH);
     p->arch.vscause = csr_read(CSR_VSCAUSE);
@@ -360,15 +360,15 @@ static void csr_regs_ctxt_switch_to(struct vcpu *n)
     csr_write(CSR_HEDELEG, n->arch.hedeleg);
     csr_write(CSR_HIDELEG, n->arch.hideleg);
     csr_write(CSR_HVIP, n->arch.hvip);
-    csr_write64(CSR_HENVCFG, n->arch.henvcfg);
+    csr_write64(HENVCFG, n->arch.henvcfg);
     csr_write(CSR_HCOUNTEREN, n->arch.hcounteren);
-    csr_write64(CSR_HTIMEDELTA, n->arch.htimedelta);
+    csr_write64(HTIMEDELTA, n->arch.htimedelta);
 
     if ( riscv_isa_extension_available(NULL, RISCV_ISA_EXT_smstateen) )
         csr_write(CSR_HSTATEEN0, n->arch.hstateen0);
 
     csr_write(CSR_VSSTATUS, n->arch.vsstatus);
-    csr_write64(CSR_VSIE, n->arch.vsie);
+    csr_write64(VSIE, n->arch.vsie);
     csr_write(CSR_VSTVEC, n->arch.vstvec);
     csr_write(CSR_VSSCRATCH, n->arch.vsscratch);
     csr_write(CSR_VSCAUSE, n->arch.vscause);
