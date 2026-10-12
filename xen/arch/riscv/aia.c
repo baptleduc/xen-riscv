@@ -4,8 +4,8 @@
 #include <xen/cpu.h>
 #include <xen/errno.h>
 #include <xen/init.h>
-#include <xen/sections.h>
 #include <xen/sched.h>
+#include <xen/sections.h>
 #include <xen/spinlock.h>
 #include <xen/types.h>
 
