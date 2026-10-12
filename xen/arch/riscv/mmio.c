@@ -62,8 +62,8 @@ static enum io_state try_handle_mmio(mmio_info_t *info)
 
     if ( info->is_write )
         return handler.ops->write(v, info);
-    else
-        return handler.ops->read(v, info);
+
+    return handler.ops->read(v, info);
 }
 
 /*

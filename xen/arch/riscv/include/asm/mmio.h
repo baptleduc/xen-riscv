@@ -18,8 +18,7 @@ typedef struct {
     register_t data;
 } mmio_info_t;
 
-enum io_state
-{
+enum io_state {
     IO_ABORT,       /* The IO was handled and led to an abort. */
     IO_HANDLED,     /* The IO was successfully handled. */
     IO_UNHANDLED,   /* No handler found for the IO. */
