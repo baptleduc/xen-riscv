@@ -15,8 +15,8 @@
 #include <xen/init.h>
 #include <xen/irq.h>
 #include <xen/mm.h>
-#include <xen/sections.h>
 #include <xen/sched.h>
+#include <xen/sections.h>
 #include <xen/spinlock.h>
 #include <xen/types.h>
 #include <xen/vmap.h>
@@ -50,8 +50,9 @@ static bool aplic_msi_mode(void)
  * interrupt files (e.g., in a cluster or socket) co-located in memory.
  *
  * The physical address of an outgoing MSI is calculated by bitwise ORing a
- * Base Physical Page Number (Base PPN) with the Group Index (g), the Hart
- * Index (h) and, for a supervisor-level interrupt domain, the Guest Index:
+ * Base Physical Page Number (Base PPN) with the group number (g), the
+ * hart number relative to the group (h) and, for a supervisor-level
+ * interrupt domain, the Guest Index:
  *
  *   ( Base PPN | (g << (HHXS + 12)) | (h << LHXS) | Guest Index ) << 12
  *

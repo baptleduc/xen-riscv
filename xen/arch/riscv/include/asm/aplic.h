@@ -27,8 +27,6 @@
  * Blocks of related constants are sorted by register offset.
  */
 
-#define APLIC_CTRL_REGION_OFFSET_MASK       0x3fff
-
 #define APLIC_DOMAINCFG                     0x0000
 /*
  * domaincfg read-only fields (AIA spec):
@@ -106,6 +104,7 @@
 #define  APLIC_TARGET_IPRIO             GENMASK(7, 0)
 #define   APLIC_TARGET_IPRIO_DEFAULT    1U
 
+#define APLIC_IDC_BASE                  0x4000
 #define APLIC_IDC_SIZE                  32
 
 #define APLIC_MIN_SIZE                  0x4000

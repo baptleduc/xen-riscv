@@ -108,8 +108,8 @@ void vaplic_reconfigure_target(const struct vcpu *v)
     }
 }
 
-static inline uint32_t generate_auth_mask(const struct domain *currd,
-                                          unsigned int word_idx)
+static uint32_t generate_auth_mask(const struct domain *currd,
+                                   unsigned int word_idx)
 {
     unsigned int first_bit = word_idx * sizeof(uint32_t) * BITS_PER_BYTE;
 
@@ -130,11 +130,26 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
 {
     const struct domain *currd = curr->domain;
     const struct vaplic *vaplic = to_vaplic(currd);
-    const unsigned int offset = addr & APLIC_CTRL_REGION_OFFSET_MASK;
+    const unsigned int offset = addr - vaplic->regs_start;
     uint32_t auth_mask;
     unsigned int i;
 
     ASSERT(curr == current);
+
+    /*
+     * Starting at offset 0x4000, the control region may hold IDC structures,
+     * which are used only in direct delivery mode. vAPLIC supports only MSI
+     * delivery mode and doesn't implement them, so all the bytes from there
+     * on are reserved: they read as zero and writes to them are ignored.
+     */
+    if ( offset >= APLIC_IDC_BASE )
+    {
+        gdprintk(XENLOG_DEBUG, "Unimplemented APLIC IDC read at offset %#x\n",
+                 offset);
+        *out = 0;
+
+        return true;
+    }
 
     switch ( offset )
     {
@@ -182,6 +197,15 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
 
         return true;
 
+    /*
+     * TODO: emulate genmsi. A write to it has to send an extempore MSI to
+     * the target vCPU, and a guest typically waits for that MSI to become
+     * pending in its interrupt file. Just recording the written value would
+     * leave such a guest waiting forever, so until genmsi is emulated, an
+     * access to it is treated as an unhandled one, which gets the domain
+     * crashed.
+     */
+    case APLIC_GENMSI:
     default:
         gdprintk(XENLOG_WARNING, "Unhandled APLIC read at offset %#x\n",
                  offset);
@@ -198,21 +222,28 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
                                  uint32_t value)
 {
     const struct domain *currd = curr->domain;
-    unsigned int offset = addr & APLIC_CTRL_REGION_OFFSET_MASK;
+    struct vaplic *vaplic = to_vaplic(currd);
+    unsigned int offset = addr - vaplic->regs_start;
 
     ASSERT(curr == current);
+
+    /* The IDC area is reserved (see vaplic_emulate_load()), ignore writes. */
+    if ( offset >= APLIC_IDC_BASE )
+    {
+        gdprintk(XENLOG_DEBUG,
+                 "Unimplemented APLIC IDC write at offset %#x (value %#x)\n",
+                 offset, value);
+
+        return true;
+    }
 
     switch ( offset )
     {
     case APLIC_DOMAINCFG:
-    {
-        struct vaplic *vaplic = to_vaplic(currd);
-
         vaplic->regs.domaincfg = APLIC_DOMAINCFG_RO |
                                  (value & APLIC_DOMAINCFG_WMASK);
 
         return true;
-    }
 
     case APLIC_SOURCECFG_BASE ... APLIC_SOURCECFG_LAST:
         /*
@@ -283,7 +314,6 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
 
     case APLIC_TARGET_BASE ... APLIC_TARGET_LAST:
     {
-        struct vaplic *vaplic = to_vaplic(currd);
         /*
          * Look at vaplic_emulate_load() for explanation why APLIC_GENMSI is
          * subtracted.
@@ -377,6 +407,8 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
         return true;
     }
 
+    /* TODO: emulate genmsi, see vaplic_emulate_load(). */
+    case APLIC_GENMSI:
     default:
     fail:
         gdprintk(XENLOG_WARNING,
