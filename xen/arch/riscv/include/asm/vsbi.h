@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier:  GPL-2.0-only */
 
-#ifndef ASM_RISCV_VSBI_H
-#define ASM_RISCV_VSBI_H
+#ifndef RISCV_VSBI_H
+#define RISCV_VSBI_H
 
 struct cpu_user_regs;
 
