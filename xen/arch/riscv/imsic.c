@@ -24,11 +24,13 @@
 #include <xen/sched.h>
 #include <xen/smp.h>
 #include <xen/spinlock.h>
+#include <xen/vmap.h>
 #include <xen/xvmalloc.h>
 
 #include <asm/aia.h>
 #include <asm/aplic.h>
 #include <asm/imsic.h>
+#include <asm/io.h>
 #include <asm/p2m.h>
 #include <asm/vaplic.h>
 
@@ -251,10 +253,16 @@ static void imsic_update_state(struct vcpu *v, unsigned int guest_file_id)
     unsigned long flags;
     struct vimsic_state *vimsic_state = v->arch.vimsic_state;
     unsigned int cpu = guest_file_id ? v->processor : CPU_NONE;
+    void __iomem *vsfile_va = NULL;
+
+    if ( guest_file_id )
+        vsfile_va = imsic_cfg.msi[cpu].vsfile_va +
+                    guest_file_id * IMSIC_MMIO_PAGE_SZ;
 
     write_lock_irqsave(&vimsic_state->vsfile_lock, flags);
     vimsic_state->guest_file_id = guest_file_id;
     vimsic_state->vsfile_cpu = cpu;
+    vimsic_state->vsfile_va = vsfile_va;
     write_unlock_irqrestore(&vimsic_state->vsfile_lock, flags);
 }
 
@@ -743,6 +751,77 @@ static void cf_check imsic_aplic_sync(void *unused)
         cpu_relax();
 }
 
+/*
+ * Make sure that all the MSIs the APLIC has already sent to @v's IMSIC
+ * interrupt file have arrived there.
+ *
+ * The barrier has to be executed by the pCPU owning the file, so for a file
+ * owned by another pCPU an IPI is sent, which has to be done with IRQs
+ * enabled.
+ *
+ * vsfile_lock can't be held across the barrier: imsic_update_state() takes
+ * its write side with IRQs disabled, so a pCPU spinning on it couldn't take
+ * the IPI sent here. Nor is it needed, should @v be migrated meanwhile:
+ *  - the migration itself does the barrier for the old file before moving
+ *    its state into the new one, and @v doesn't run (so its guest can't
+ *    see what is pending in its interrupt file) until the migration is
+ *    over, which imsic_vsfile_move() relies on anyway;
+ *  - MSIs are redirected to the new file only after it has been published,
+ *    so whatever reaches the new file was sent after the lookup done here.
+ */
+void vcpu_imsic_aplic_sync(const struct vcpu *v)
+{
+    unsigned int cpu = ACCESS_ONCE(v->arch.vimsic_state->vsfile_cpu);
+
+    /* With no interrupt file, there is nothing an MSI can be on its way to. */
+    if ( cpu == CPU_NONE )
+        return;
+
+    imsic_call_on_cpu(cpu, imsic_aplic_sync, NULL);
+}
+
+/*
+ * Make interrupt identity @iid pending in @v's IMSIC interrupt file, as an MSI
+ * addressed to that file would.
+ *
+ * An identity an IMSIC would ignore is ignored here too, and reported as
+ * success. -ENODEV means that @v has no interrupt file to inject into: a vCPU
+ * is given one only when it runs for the first time.
+ */
+int vcpu_imsic_inject(struct vcpu *v, unsigned int iid)
+{
+    struct vimsic_state *imsic = v->arch.vimsic_state;
+    unsigned long flags;
+    int rc = 0;
+
+    /* Identity 0 and identities the file doesn't implement are ignored. */
+    if ( !iid || iid > guest_num_msis )
+        return 0;
+
+    /*
+     * The read side is held across the write, not just across the choice of
+     * the interrupt file: what has to be excluded is a migration draining the
+     * chosen file between the choice and the write. imsic_update_state()
+     * publishes a new file under the write side, and the old file is drained
+     * only afterwards, so an injection either completes into the old file
+     * before the drain reads it, or starts after the publish and lands in the
+     * new one.
+     *
+     * Unlike the VS CSR interface, an MSI write works from any pCPU, so the
+     * file doesn't have to be reached through the pCPU owning it.
+     */
+    read_lock_irqsave(&imsic->vsfile_lock, flags);
+
+    if ( imsic->vsfile_cpu != CPU_NONE )
+        writel(iid, imsic->vsfile_va + IMSIC_MMIO_SETIPNUM_LE);
+    else
+        rc = -ENODEV;
+
+    read_unlock_irqrestore(&imsic->vsfile_lock, flags);
+
+    return rc;
+}
+
 static void cf_check imsic_vsfile_local_clear(void *data)
 {
     unsigned int i;
@@ -996,6 +1075,17 @@ int __init imsic_init(const struct dt_device_node *node)
         msi[cpu].base_addr = mmios[index].base_addr;
         msi[cpu].offset = reloff;
 
+        msi[cpu].vsfile_va =
+            ioremap(msi[cpu].base_addr + msi[cpu].offset,
+                    IMSIC_HART_SIZE(imsic_cfg.guest_index_bits));
+        if ( !msi[cpu].vsfile_va )
+        {
+            printk(XENLOG_ERR "%s: failed to map IMSIC block for cpu%u\n",
+                   node->name, cpu);
+            rc = -ENOMEM;
+            goto imsic_init_err;
+        }
+
         nr_handlers++;
     }
 
@@ -1017,7 +1107,13 @@ int __init imsic_init(const struct dt_device_node *node)
 
  imsic_init_err:
     xvfree(mmios);
-    xvfree(msi);
+    if ( msi )
+    {
+        for ( unsigned int i = 0; i < nr_cpu_ids; i++ )
+            if ( msi[i].vsfile_va )
+                iounmap(msi[i].vsfile_va);
+        xvfree(msi);
+    }
 
     return rc;
 }

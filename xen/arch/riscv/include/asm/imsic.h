@@ -19,6 +19,8 @@
 #define IMSIC_MMIO_PAGE_SHIFT   12
 #define IMSIC_MMIO_PAGE_SZ      (1UL << IMSIC_MMIO_PAGE_SHIFT)
 
+#define IMSIC_MMIO_SETIPNUM_LE  0x00
+
 #define IMSIC_MIN_ID            63
 #define IMSIC_MAX_ID            2047
 
@@ -34,6 +36,12 @@
 struct imsic_msi {
     paddr_t base_addr;
     unsigned long offset;
+    /*
+     * Xen's mapping of this hart's IMSIC block (the S-file at offset 0,
+     * followed by the guest interrupt files), so that an MSI can be sent to
+     * any of the hart's guest interrupt files through its SETIPNUM register.
+     */
+    void __iomem *vsfile_va;
 };
 
 struct imsic_config {
@@ -90,6 +98,11 @@ struct vimsic_state {
      * h/w IMSIC VS-file -> vsfile_cpu < NR_CPUS
      */
     unsigned int vsfile_cpu;
+    /*
+     * Xen's mapping of the h/w IMSIC VS-file, NULL while there is none. Kept
+     * in sync with guest_file_id and vsfile_cpu by imsic_update_state().
+     */
+    void __iomem *vsfile_va;
 };
 
 struct dt_device_node;
@@ -119,5 +132,8 @@ int imsic_map_guest_file(struct vcpu *v, unsigned int vsfile_id);
 void imsic_migrate_vcpu(struct vcpu *v);
 
 void imsic_vsfile_attach(struct vcpu *v);
+
+void vcpu_imsic_aplic_sync(const struct vcpu *v);
+int vcpu_imsic_inject(struct vcpu *v, unsigned int iid);
 
 #endif /* RISCV_IMSIC_H */

@@ -41,6 +41,11 @@ unsigned int __ro_after_init guest_aplic_num_sources;
  */
 #define regoffset_to_word_idx(reg_val) ((reg_val) / sizeof(uint32_t))
 
+static bool vaplic_is_msi_mode(const struct vaplic *vaplic)
+{
+    return vaplic->regs.domaincfg & APLIC_DOMAINCFG_DM;
+}
+
 static uint32_t vaplic_target_read(const struct domain *d, unsigned int irqn)
 {
     const struct vaplic *vaplic = to_vaplic(d);
@@ -180,6 +185,17 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
 
         return true;
 
+    case APLIC_GENMSI:
+        /*
+         * genmsi is read-only zero in direct delivery mode. In MSI delivery
+         * mode, vaplic_emulate_store() sends an extempore MSI before the
+         * write to genmsi completes, so Busy always reads as zero.
+         */
+        *out = vaplic_is_msi_mode(vaplic) ? read_atomic(&vaplic->regs.genmsi)
+                                          : 0;
+
+        return true;
+
     case APLIC_TARGET_BASE ... APLIC_TARGET_LAST:
         /*
          * As target registers start from 1:
@@ -197,15 +213,6 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
 
         return true;
 
-    /*
-     * TODO: emulate genmsi. A write to it has to send an extempore MSI to
-     * the target vCPU, and a guest typically waits for that MSI to become
-     * pending in its interrupt file. Just recording the written value would
-     * leave such a guest waiting forever, so until genmsi is emulated, an
-     * access to it is treated as an unhandled one, which gets the domain
-     * crashed.
-     */
-    case APLIC_GENMSI:
     default:
         gdprintk(XENLOG_WARNING, "Unhandled APLIC read at offset %#x\n",
                  offset);
@@ -312,6 +319,62 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
 
         break;
 
+    case APLIC_GENMSI:
+    {
+        struct vcpu *target_vcpu;
+
+        /* genmsi is read-only zero in direct delivery mode. */
+        if ( !vaplic_is_msi_mode(vaplic) )
+            return true;
+
+        /*
+         * Hart Index and EIID behave as in a target register, Busy is
+         * read-only and all the other bits are reserved.
+         */
+        value &= APLIC_GENMSI_HART_IDX | APLIC_GENMSI_EIID;
+
+        target_vcpu = domain_vcpu(currd,
+                                  MASK_EXTR(value, APLIC_GENMSI_HART_IDX));
+        if ( !target_vcpu )
+        {
+            gdprintk(XENLOG_ERR, "Invalid vCPU id in genmsi\n");
+
+            /* Ignore such writings */
+            return true;
+        }
+
+        write_atomic(&vaplic->regs.genmsi, value);
+
+        /*
+         * The physical genmsi has no Guest Index field, so it can't send an
+         * MSI to a guest interrupt file. Do what it would do instead: wait for
+         * the MSIs sent to the target's interrupt file earlier to arrive, and
+         * only then make EIID pending there.
+         *
+         * The wait has to be done by the pCPU owning the target's interrupt
+         * file, possibly not this one, and reaching another pCPU through an
+         * IPI takes IRQs enabled, while a trap taken from a guest is handled
+         * with them disabled. Enable them for the time of the wait: no lock
+         * is held here, and the CSRs describing the trap have been read
+         * already.
+         */
+        ASSERT(!local_irq_is_enabled());
+        local_irq_enable();
+        vcpu_imsic_aplic_sync(target_vcpu);
+        local_irq_disable();
+
+        /*
+         * A vCPU which has never run has no interrupt file to send the MSI
+         * to, and the one it is given later starts zeroed anyway.
+         */
+        if ( vcpu_imsic_inject(target_vcpu,
+                               MASK_EXTR(value, APLIC_GENMSI_EIID)) )
+            gdprintk(XENLOG_DEBUG, "genmsi: %pv has no interrupt file\n",
+                     target_vcpu);
+
+        return true;
+    }
+
     case APLIC_TARGET_BASE ... APLIC_TARGET_LAST:
     {
         /*
@@ -324,7 +387,7 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
             /* Interrupt not enabled, ignore it */
             return true;
 
-        if ( vaplic->regs.domaincfg & APLIC_DOMAINCFG_DM )
+        if ( vaplic_is_msi_mode(vaplic) )
         {
             struct vaplic_source *src = &vaplic->regs.sources[srcn];
             struct vcpu *target_vcpu;
@@ -407,8 +470,6 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
         return true;
     }
 
-    /* TODO: emulate genmsi, see vaplic_emulate_load(). */
-    case APLIC_GENMSI:
     default:
     fail:
         gdprintk(XENLOG_WARNING,
