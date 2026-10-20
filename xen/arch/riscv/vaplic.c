@@ -388,7 +388,7 @@ static uint32_t vaplic_sourcecfg_read(const struct domain *d,
 }
 
 /* Emulate a write of @value to sourcecfg[@irqn]. */
-static void vaplic_sourcecfg_write(const struct domain *d, unsigned int irqn,
+static void vaplic_sourcecfg_write(struct domain *d, unsigned int irqn,
                                    uint32_t value)
 {
     struct vaplic *vaplic = to_vaplic(d);
@@ -503,7 +503,7 @@ static uint32_t vaplic_setie_read(const struct domain *d,
 }
 
 /* Emulate a write of @value to setie[@word_idx]. */
-static void vaplic_setie_write(const struct domain *d, unsigned int word_idx,
+static void vaplic_setie_write(struct domain *d, unsigned int word_idx,
                                uint32_t value)
 {
     struct vaplic *vaplic = to_vaplic(d);
@@ -540,7 +540,7 @@ static void vaplic_setie_write(const struct domain *d, unsigned int word_idx,
 }
 
 /* Emulate a write of @value to clrie[@word_idx]. */
-static void vaplic_clrie_write(const struct domain *d, unsigned int word_idx,
+static void vaplic_clrie_write(struct domain *d, unsigned int word_idx,
                                uint32_t value)
 {
     struct vaplic *vaplic = to_vaplic(d);
@@ -584,7 +584,7 @@ static uint32_t vaplic_domaincfg_read(const struct domain *d)
     return val;
 }
 
-static void vaplic_domaincfg_write(const struct domain *d, uint32_t value)
+static void vaplic_domaincfg_write(struct domain *d, uint32_t value)
 {
     struct vaplic *vaplic = to_vaplic(d);
     uint32_t domaincfg = APLIC_DOMAINCFG_RO | APLIC_DOMAINCFG_DM |
