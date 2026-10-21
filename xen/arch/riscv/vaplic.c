@@ -530,7 +530,7 @@ static void vaplic_sourcecfg_write(struct domain *d, unsigned int irqn,
  * Forward by MSI the pending and enabled virtual sources among @srcs, word
  * @word_idx in the setip[] layout.
  */
-static void vaplic_forward_msis(const struct domain *d, unsigned int word_idx,
+static void vaplic_forward_msis(struct domain *d, unsigned int word_idx,
                                 uint32_t srcs)
 {
     struct vaplic *vaplic = to_vaplic(d);
@@ -803,7 +803,7 @@ static uint32_t vaplic_ip_read(const struct domain *d, unsigned int word_idx,
  * Emulate a write of @value to setip[@word_idx] (@setip) or to
  * in_clrip[@word_idx].
  */
-static void vaplic_ip_write(const struct domain *d, unsigned int word_idx,
+static void vaplic_ip_write(struct domain *d, unsigned int word_idx,
                             uint32_t value, bool setip)
 {
     struct vaplic *vaplic = to_vaplic(d);
