@@ -349,7 +349,7 @@ static uint32_t vaplic_genmsi_read(const struct domain *d)
     return read_atomic(&to_vaplic(d)->regs.genmsi);
 }
 
-static void vaplic_genmsi_write(const struct domain *d, uint32_t value)
+static void vaplic_genmsi_write(struct domain *d, uint32_t value)
 {
     struct vaplic *vaplic = to_vaplic(d);
     const struct vcpu *v;
