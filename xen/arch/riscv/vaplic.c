@@ -843,7 +843,7 @@ static void vaplic_ip_write(struct domain *d, unsigned int word_idx,
  * Set the level of the line of virtual source @virq of @d, as the emulator of
  * the device in Xen driving it does.
  */
-static void cf_check vaplic_set_irq_level(const struct domain *d,
+static void cf_check vaplic_set_irq_level(struct domain *d,
                                           unsigned int virq, bool level)
 {
     struct vaplic *vaplic = to_vaplic(d);

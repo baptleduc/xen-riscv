@@ -80,7 +80,7 @@ struct vintc_ops {
     void (*enter_guest)(struct vcpu *curr);
 
     /* Set the level of the line of a virtual source */
-    void (*set_irq_level)(const struct domain *d, unsigned int virq,
+    void (*set_irq_level)(struct domain *d, unsigned int virq,
                           bool level);
 };
 
@@ -117,7 +117,7 @@ void vintc_ctxt_switch_to(struct vcpu *n);
 
 void vintc_enter_guest(struct vcpu *curr);
 
-void vintc_set_irq_level(const struct domain *d, unsigned int virq,
+void vintc_set_irq_level(struct domain *d, unsigned int virq,
                          bool level);
 
 #endif /* RISCV_INTC_H */

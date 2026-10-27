@@ -231,7 +231,7 @@ void vintc_enter_guest(struct vcpu *curr)
  * a source has to be reserved with vintc_reserve_virq(), and no h/w IRQ may be
  * routed to it.
  */
-void vintc_set_irq_level(const struct domain *d, unsigned int virq,
+void vintc_set_irq_level(struct domain *d, unsigned int virq,
                          bool level)
 {
     const struct vintc_ops *ops = d->arch.vintc->ops;
