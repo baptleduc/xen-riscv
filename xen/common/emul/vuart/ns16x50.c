@@ -801,11 +801,11 @@ static int cf_check ns16x50_io_handle(
 
     if ( d != owner )
     {
-        ns16x50_err(vdev, "%c io 0x%04x %d: does not match current domain %pv\n",
+        ns16x50_err(vdev, "%c io 0x%04x %d: does not match current domain %pd\n",
                     op, addr, size, d);
 
         ASSERT_UNREACHABLE();
-        goto out;
+        goto out_unlock;
     }
 
     info = vuart->info;
@@ -816,14 +816,14 @@ static int cf_check ns16x50_io_handle(
     {
         ns16x50_err(vdev, "%c 0x%04x %d: unaligned access\n",
                     op, addr, size);
-        goto out;
+        goto out_unlock;
     }
 
     if ( reg >= NS16X50_REGS_NUM )
     {
         ns16x50_err(vdev, "%c io 0x%04x %d: LCR=%02x %02"PRIx32" 0x%08"PRIx32": not implemented\n",
                     op, addr, size, vdev->regs[UART_LCR], reg, *data);
-        goto out;
+        goto out_unlock;
     }
 
     if ( dir == IOREQ_WRITE )
@@ -842,8 +842,9 @@ static int cf_check ns16x50_io_handle(
         ns16x50_err(vdev, "%c 0x%04x %d: LCR=%02x %02"PRIx32" 0x%08"PRIx32": unsupported access\n",
                     op, addr, size, vdev->regs[UART_LCR], reg, *data);
 
-out:
+out_unlock:
     spin_unlock(&vdev->lock);
+out:
     rcu_unlock_domain(d);
 
     return X86EMUL_OKAY;
