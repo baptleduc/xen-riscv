@@ -5,13 +5,14 @@ menu "UART Emulation"
 
 config VUART_NS16X50
 	bool "NS16550-compatible UART Emulator" if EXPERT
-	depends on X86 && HVM
+	depends on (X86 && HVM) || RISCV
 	select VUART_FRAMEWORK
 	help
 	  In-hypervisor NS16550-compatible UART emulation.
 
-	  Only one legacy PC COM port is emulated for domain with a certain ID
-	  (set via 'vuart=<domid>:<compatible>[,com[1-4]]' command line setting).
+	  On x86, only one legacy PC COM port is emulated for domain with a
+	  certain ID (set via 'vuart=<domid>:<compatible>[,com[1-4]]' command line
+	  setting).
 
 	  This is strictly for testing purposes (such as early HVM guest console),
 	  and not appropriate for use in production.
