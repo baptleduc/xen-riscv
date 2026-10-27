@@ -15,6 +15,18 @@
  */
 #define GUEST_IMSIC_S_BASE _UL(0x28000000)
 
+/*
+ * Base address and size of the guest's emulated NS16550-compatible UART, and
+ * the vAPLIC source its interrupt line is connected to. The address and the
+ * source are those of the UART of the QEMU virt machine.
+ *
+ * A h/w IRQ routed to the guest can't use the same source, see
+ * vintc_reserve_virq().
+ */
+#define GUEST_VUART_BASE  _UL(0x10000000)
+#define GUEST_VUART_SIZE  _UL(0x8)
+#define GUEST_VUART_IRQ   10
+
 #define GUEST_RAM_BANKS   2
 
 /*
