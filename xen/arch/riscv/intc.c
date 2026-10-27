@@ -5,10 +5,12 @@
 #include <xen/device_tree.h>
 #include <xen/dt-overlay.h>
 #include <xen/errno.h>
+#include <xen/fdt-domain-build.h>
 #include <xen/fdt-kernel.h>
 #include <xen/init.h>
 #include <xen/irq.h>
 #include <xen/lib.h>
+#include <xen/libfdt/libfdt.h>
 #include <xen/sched.h>
 #include <xen/spinlock.h>
 #include <xen/xvmalloc.h>
@@ -134,6 +136,20 @@ int __init make_intc_domU_node(struct kernel_info *kinfo)
     const struct vintc *vintc = kinfo->bd.d->arch.vintc;
 
     return vintc->init_ops->make_domu_dt_node(kinfo);
+}
+
+int __init domain_fdt_property_irq(const struct kernel_info *kinfo,
+                                   unsigned int virq, unsigned int type)
+{
+    const struct vintc *vintc = kinfo->bd.d->arch.vintc;
+    int res;
+
+    res = vintc->init_ops->fdt_property_irq(kinfo->fdt, virq, type);
+    if ( res )
+        return res;
+
+    return fdt_property_cell(kinfo->fdt, "interrupt-parent",
+                             kinfo->phandle_intc);
 }
 
 int domain_vintc_init(struct domain *d)

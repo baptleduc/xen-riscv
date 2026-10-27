@@ -34,6 +34,15 @@ int make_memory_node(const struct kernel_info *kinfo, int addrcells,
                      int sizecells, const struct membanks *mem);
 int make_timer_node(const struct kernel_info *kinfo);
 
+/*
+ * Write the "interrupts" and "interrupt-parent" properties of the node being
+ * created in the device tree of a domain, for the interrupt line of a device
+ * emulated by Xen, connected to virtual IRQ @virq and of trigger type @type
+ * (one of DT_IRQ_TYPE_*).
+ */
+int domain_fdt_property_irq(const struct kernel_info *kinfo,
+                            unsigned int virq, unsigned int type);
+
 static inline int get_allocation_size(paddr_t size)
 {
     /*
