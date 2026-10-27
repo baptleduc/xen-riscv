@@ -14,6 +14,9 @@ config VUART_NS16X50
 	  certain ID (set via 'vuart=<domid>:<compatible>[,com[1-4]]' command line
 	  setting).
 
+	  On RISC-V, an MMIO-mapped UART is emulated for each domain constructed
+	  from the device tree whose node has the 'vuart = "ns16550"' property.
+
 	  This is strictly for testing purposes (such as early HVM guest console),
 	  and not appropriate for use in production.
 

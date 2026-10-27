@@ -6,10 +6,63 @@
 #include <xen/init.h>
 #include <xen/libfdt/libfdt.h>
 #include <xen/sched.h>
+#include <xen/vuart.h>
 
+#include <asm/guest-layout.h>
 #include <asm/intc.h>
 #include <asm/p2m.h>
 #include <asm/vsbi-uart.h>
+
+/*
+ * Emulate the UART the "vuart" property of the domain node names by the
+ * compatible string of its emulator, e.g. vuart = "ns16550".
+ */
+static int __init init_emulated_uart(struct domain *d,
+                                     const struct dt_device_node *node)
+{
+    struct vuart_info info = {
+        .name = "uart0",
+        .flags = VUART_CONSOLE_INPUT,
+        .base_addr = GUEST_VUART_BASE,
+        .size = GUEST_VUART_SIZE,
+        .irq = GUEST_VUART_IRQ,
+    };
+    const char *compat;
+    int rc;
+
+    rc = dt_property_read_string(node, "vuart", &compat);
+    if ( rc == -EINVAL )
+        return 0;
+
+    if ( rc || strlcpy(info.compatible, compat, sizeof(info.compatible)) >=
+               sizeof(info.compatible) )
+    {
+        printk(XENLOG_ERR "%pd: malformed \"vuart\" property\n", d);
+        return -EINVAL;
+    }
+
+    if ( !IS_ENABLED(CONFIG_VUART_FRAMEWORK) )
+    {
+        printk(XENLOG_ERR "%pd: Xen is built without UART emulators\n", d);
+        return -EOPNOTSUPP;
+    }
+
+    /* The source the line of the UART is connected to drives no h/w IRQ. */
+    rc = vintc_reserve_virq(d, info.irq);
+    if ( rc )
+    {
+        printk(XENLOG_ERR "%pd: can't reserve vIRQ %u of the vUART: %d\n",
+               d, info.irq, rc);
+        return rc;
+    }
+
+    rc = vuart_init(d, &info);
+    if ( rc )
+        printk(XENLOG_ERR "%pd: can't emulate a \"%s\" UART: %d\n",
+               d, info.compatible, rc);
+
+    return rc;
+}
 
 int __init init_vuart(struct domain *d, struct kernel_info *kinfo,
                       const struct dt_device_node *node)
@@ -25,7 +78,7 @@ int __init init_vuart(struct domain *d, struct kernel_info *kinfo,
             return rc;
     }
 
-    return rc;
+    return init_emulated_uart(d, node);
 }
 
 int __init init_intc_phandle(struct kernel_info *kinfo, const char *name,
@@ -46,9 +99,7 @@ int __init init_intc_phandle(struct kernel_info *kinfo, const char *name,
 
 int __init make_arch_nodes(struct kernel_info *kinfo)
 {
-    /* No RISC-V specific nodes need to be made, at the moment. */
-
-    return 0;
+    return vuart_add_node(kinfo->bd.d, kinfo);
 }
 
 int __init arch_parse_dom0less_node(struct dt_device_node *node,

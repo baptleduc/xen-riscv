@@ -11,6 +11,7 @@
 #include <xen/softirq.h>
 #include <xen/tasklet.h>
 #include <xen/vmap.h>
+#include <xen/vuart.h>
 
 #include <asm/aia.h>
 #include <asm/bitops.h>
@@ -459,6 +460,8 @@ int arch_sanitise_domain_config(const struct xen_domctl_createdomain *config)
 void arch_domain_destroy(struct domain *d)
 {
     printk(XENLOG_WARNING "%s: not fully implemented\n", __func__);
+
+    vuart_deinit(d);
 
     domain_vintc_deinit(d);
 
