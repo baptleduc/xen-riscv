@@ -1168,8 +1168,21 @@ static int __init cf_check vaplic_make_domu_dt_node(struct kernel_info *kinfo)
     return fdt_end_node(fdt);
 }
 
+static int __init cf_check vaplic_fdt_property_irq(void *fdt,
+                                                   unsigned int virq,
+                                                   unsigned int type)
+{
+    const __be32 intr[FDT_VAPLIC_INT_CELLS] = {
+        cpu_to_be32(virq),
+        cpu_to_be32(type),
+    };
+
+    return fdt_property(fdt, "interrupts", intr, sizeof(intr));
+}
+
 static const struct vintc_init_ops __initconstrel init_ops = {
     .make_domu_dt_node = vaplic_make_domu_dt_node,
+    .fdt_property_irq = vaplic_fdt_property_irq,
 };
 
 static enum io_state cf_check vaplic_mmio_read(struct vcpu *curr,

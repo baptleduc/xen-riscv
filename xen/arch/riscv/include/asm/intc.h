@@ -64,6 +64,12 @@ struct intc_hw_init_ops {
 struct vintc_init_ops {
     /* Create interrupt controller node for domain */
     int (*make_domu_dt_node)(struct kernel_info *kinfo);
+
+    /*
+     * Write the "interrupts" property of the device node being created, for
+     * virtual source @virq of trigger type @type (one of DT_IRQ_TYPE_*)
+     */
+    int (*fdt_property_irq)(void *fdt, unsigned int virq, unsigned int type);
 };
 
 struct vintc_ops {
