@@ -260,6 +260,20 @@ bool domain_has_vuart(const struct domain *d)
 }
 
 /*
+ * Add the node describing the emulated UART, if the domain has one, to the
+ * device tree of the domain being constructed.
+ */
+int __init vuart_add_node(const struct domain *d, struct kernel_info *kinfo)
+{
+    const struct vuart *vuart = d->console->vuart;
+
+    if ( vuart && vuart->emulator->add_node )
+        return vuart->emulator->add_node(vuart->vdev, kinfo);
+
+    return 0;
+}
+
+/*
  * Local variables:
  * mode: C
  * c-file-style: "BSD"

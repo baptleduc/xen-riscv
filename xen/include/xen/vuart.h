@@ -10,6 +10,7 @@
 #include <xen/serial.h>
 #include <public/xen.h>
 
+struct kernel_info;
 struct vuart_emulator;
 
 enum {
@@ -60,6 +61,13 @@ struct vuart_emulator {
      * Can be NULL.
      */
     int (*put_rx)(void *arg, char c);
+
+    /*
+     * Add the node describing the emulated UART to the device tree of the
+     * domain being constructed.
+     * Can be NULL.
+     */
+    int (*add_node)(void *arg, struct kernel_info *kinfo);
 };
 
 #define VUART_REGISTER(name, x) \
@@ -80,6 +88,7 @@ int vuart_init(struct domain *d, const struct vuart_info *info);
 void vuart_deinit(struct domain *d);
 void vuart_dump_state(const struct domain *d);
 bool domain_has_vuart(const struct domain *d);
+int vuart_add_node(const struct domain *d, struct kernel_info *kinfo);
 
 #else
 
@@ -99,6 +108,12 @@ static inline void vuart_dump_state(const struct domain *d)
 static inline bool domain_has_vuart(const struct domain *d)
 {
     return false;
+}
+
+static inline int vuart_add_node(const struct domain *d,
+                                 struct kernel_info *kinfo)
+{
+    return 0;
 }
 
 #endif /* CONFIG_VUART_FRAMEWORK */
