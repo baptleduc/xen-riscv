@@ -13,7 +13,7 @@
  *     https://iccircle.com/static/upload/img20240313113905.pdf
  *
  * Limitations:
- * - Only x86;
+ * - Only x86 (I/O port based UART) and RISC-V (MMIO based UART);
  * - Only Xen console as a backend, no inter-domain communication (similar to
  *   vpl011 on Arm);
  * - Only 8n1 emulation (8-bit data, no parity, 1 stop bit);
@@ -23,7 +23,7 @@
  * - No integration w/ VM snapshotting (HVM_REGISTER_SAVE_RESTORE() and
  *   friends);
  * - No ISA IRQ sharing allowed;
- * - No MMIO-based UART emulation.
+ * - No MMIO-based UART emulation on x86.
  */
 
 #define pr_prefix               "ns16x50"
@@ -37,15 +37,25 @@
 #define ns16x50_log_level       0
 #endif
 
+#ifdef CONFIG_X86
 #include <asm/x86_emulate.h>
+#else
+#include <asm/intc.h>
+#include <asm/mmio.h>
+#endif
 
 #include <xen/8250-uart.h>
 #include <xen/console.h>
 #include <xen/err.h>
+#ifdef CONFIG_DOM0LESS_BOOT
+#include <xen/fdt-domain-build.h>
+#include <xen/libfdt/libfdt.h>
+#endif
 #include <xen/iocap.h>
 #include <xen/vuart.h>
 #include <xen/xvmalloc.h>
 
+#include <public/hvm/ioreq.h>
 #include <public/io/console.h>
 
 #define ns16x50_log(n, lvl, vdev, fmt, args...) \
@@ -99,6 +109,43 @@ struct vuart_ns16x50 {
     bool irq_asserted;                  /* IRQ line status */
     bool thr_pending;                   /* THR interrupt reason status */
 };
+
+/*
+ * On x86 the I/O port handler runs with IRQs enabled, and asserts the IRQ under
+ * vdev->lock through vPIC or vIOAPIC, the locks of which aren't IRQ-safe. On
+ * RISC-V the MMIO handlers run with IRQs disabled, and the console input comes
+ * with IRQs enabled, so vdev->lock has to be taken with IRQs disabled
+ * everywhere.
+ */
+static inline void ns16x50_lock(struct vuart_ns16x50 *vdev,
+                                unsigned long *flags)
+{
+#ifdef CONFIG_X86
+    spin_lock(&vdev->lock);
+#else
+    spin_lock_irqsave(&vdev->lock, *flags);
+#endif
+}
+
+static inline bool ns16x50_trylock(struct vuart_ns16x50 *vdev,
+                                   unsigned long *flags)
+{
+#ifdef CONFIG_X86
+    return spin_trylock(&vdev->lock);
+#else
+    return spin_trylock_irqsave(&vdev->lock, *flags);
+#endif
+}
+
+static inline void ns16x50_unlock(struct vuart_ns16x50 *vdev,
+                                  unsigned long *flags)
+{
+#ifdef CONFIG_X86
+    spin_unlock(&vdev->lock);
+#else
+    spin_unlock_irqrestore(&vdev->lock, *flags);
+#endif
+}
 
 static bool ns16x50_fifo_rx_empty(const struct vuart_ns16x50 *vdev)
 {
@@ -322,6 +369,7 @@ static void ns16x50_irq_check(struct vuart_ns16x50 *vdev)
 
     vdev->irq_asserted = asserted;
 
+#ifdef CONFIG_X86
     if ( has_vpic(d) )
     {
         if ( asserted )
@@ -345,6 +393,15 @@ static void ns16x50_irq_check(struct vuart_ns16x50 *vdev)
                   iir,
                   asserted ? "assert" : "deassert",
                   has_vpic(d) ? "vPIC" : "vIOAPIC");
+#else
+    /* The line drives a virtual source of the vINTC, as a level. */
+    vintc_set_irq_level(d, info->irq, asserted);
+
+    ns16x50_debug(vdev, "IRQ#%d IIR 0x%02x %s\n",
+                  info->irq,
+                  iir,
+                  asserted ? "assert" : "deassert");
+#endif
 }
 
 /*
@@ -721,11 +778,12 @@ static void cf_check ns16x50_dump_state(void *arg)
     const struct vuart_info *info;
     const struct xencons_interface *cons;
     const uint8_t *regs;
+    unsigned long flags;
 
     ASSERT(vdev);
 
     /* Allow printing state in case of a deadlock. */
-    if ( !spin_trylock(&vdev->lock) )
+    if ( !ns16x50_trylock(vdev, &flags) )
         return;
 
     d = vdev->owner;
@@ -733,8 +791,9 @@ static void cf_check ns16x50_dump_state(void *arg)
     cons = &vdev->cons;
     regs = &vdev->regs[0];
 
-    printk("Virtual " pr_prefix " (%s) I/O port 0x%"PRIx64" IRQ#%d owner %pd\n",
-            vdev->name, info->base_addr, info->irq, d);
+    printk("Virtual " pr_prefix " (%s) %s 0x%"PRIx64" IRQ#%d owner %pd\n",
+            vdev->name, IS_ENABLED(CONFIG_X86) ? "I/O port" : "MMIO",
+            info->base_addr, info->irq, d);
 
     printk("  RX FIFO size %ld in_prod %d in_cons %d used %d\n",
             ARRAY_SIZE(cons->in), cons->in_prod, cons->in_cons,
@@ -762,16 +821,16 @@ static void cf_check ns16x50_dump_state(void *arg)
     printk("  %02"PRIx8" MSR %02"PRIx8"\n", UART_MSR, regs[UART_MSR]);
     printk("  %02"PRIx8" SCR %02"PRIx8"\n", UART_SCR, regs[UART_SCR]);
 
-    spin_unlock(&vdev->lock);
+    ns16x50_unlock(vdev, &flags);
 #endif /* CONFIG_VUART_NS16X50_DEBUG */
 }
 
 /*
- * Emulate I/O access to ns16x50 register.
- * Note, emulation always returns X86EMUL_OKAY, once I/O port trap is enabled.
+ * Emulate access to ns16x50 register, at I/O port or guest physical address
+ * @addr.
  */
-static int cf_check ns16x50_io_handle(
-    int dir, unsigned int addr, unsigned int size, uint32_t *data)
+static void ns16x50_access(int dir, unsigned long addr, unsigned int size,
+                           uint32_t *data)
 {
     const char op = (dir == IOREQ_WRITE) ? 'W' : 'R';
     struct domain *d = rcu_lock_current_domain();
@@ -779,12 +838,13 @@ static int cf_check ns16x50_io_handle(
     struct vuart_ns16x50 *vdev = NULL;
     const struct domain *owner;
     const struct vuart_info *info;
+    unsigned long flags;
     uint32_t reg;
     int rc;
 
     if ( !vuart )
     {
-        printk(XENLOG_ERR "%c io 0x%04x %d: not initialized\n",
+        printk(XENLOG_ERR "%c io 0x%04lx %d: not initialized\n",
                op, addr, size);
 
         ASSERT_UNREACHABLE();
@@ -794,14 +854,14 @@ static int cf_check ns16x50_io_handle(
     vdev = vuart->vdev;
     ASSERT(vdev);
 
-    spin_lock(&vdev->lock);
+    ns16x50_lock(vdev, &flags);
 
     owner = vuart->owner;
     ASSERT(owner);
 
     if ( d != owner )
     {
-        ns16x50_err(vdev, "%c io 0x%04x %d: does not match current domain %pd\n",
+        ns16x50_err(vdev, "%c io 0x%04lx %d: does not match current domain %pd\n",
                     op, addr, size, d);
 
         ASSERT_UNREACHABLE();
@@ -814,14 +874,14 @@ static int cf_check ns16x50_io_handle(
     reg = addr - info->base_addr;
     if ( !IS_ALIGNED(reg, size) )
     {
-        ns16x50_err(vdev, "%c 0x%04x %d: unaligned access\n",
+        ns16x50_err(vdev, "%c 0x%04lx %d: unaligned access\n",
                     op, addr, size);
         goto out_unlock;
     }
 
     if ( reg >= NS16X50_REGS_NUM )
     {
-        ns16x50_err(vdev, "%c io 0x%04x %d: LCR=%02x %02"PRIx32" 0x%08"PRIx32": not implemented\n",
+        ns16x50_err(vdev, "%c io 0x%04lx %d: LCR=%02x %02"PRIx32" 0x%08"PRIx32": not implemented\n",
                     op, addr, size, vdev->regs[UART_LCR], reg, *data);
         goto out_unlock;
     }
@@ -836,19 +896,62 @@ static int cf_check ns16x50_io_handle(
         ns16x50_dump_state(vdev);
 
     if ( rc == 0 )
-        ns16x50_debug(vdev, "%c 0x%04x %d: LCR=%02x %02"PRIx32" 0x%08"PRIx32"\n",
+        ns16x50_debug(vdev, "%c 0x%04lx %d: LCR=%02x %02"PRIx32" 0x%08"PRIx32"\n",
                       op, addr, size, vdev->regs[UART_LCR], reg, *data);
     else
-        ns16x50_err(vdev, "%c 0x%04x %d: LCR=%02x %02"PRIx32" 0x%08"PRIx32": unsupported access\n",
+        ns16x50_err(vdev, "%c 0x%04lx %d: LCR=%02x %02"PRIx32" 0x%08"PRIx32": unsupported access\n",
                     op, addr, size, vdev->regs[UART_LCR], reg, *data);
 
 out_unlock:
-    spin_unlock(&vdev->lock);
+    ns16x50_unlock(vdev, &flags);
 out:
     rcu_unlock_domain(d);
+}
+
+#ifdef CONFIG_X86
+/*
+ * Emulate I/O access to ns16x50 register.
+ * Note, emulation always returns X86EMUL_OKAY, once I/O port trap is enabled.
+ */
+static int cf_check ns16x50_io_handle(
+    int dir, unsigned int addr, unsigned int size, uint32_t *data)
+{
+    ns16x50_access(dir, addr, size, data);
 
     return X86EMUL_OKAY;
 }
+#else
+/*
+ * Emulate MMIO access to ns16x50 register.
+ * Note, as on x86, the access is always reported as handled, a bad one being
+ * only logged.
+ */
+static enum io_state cf_check ns16x50_mmio_read(struct vcpu *v,
+                                                mmio_info_t *info)
+{
+    uint32_t data = 0;
+
+    ns16x50_access(IOREQ_READ, info->gpa, info->len, &data);
+    info->data = data;
+
+    return IO_HANDLED;
+}
+
+static enum io_state cf_check ns16x50_mmio_write(struct vcpu *v,
+                                                 const mmio_info_t *info)
+{
+    uint32_t data = info->data;
+
+    ns16x50_access(IOREQ_WRITE, info->gpa, info->len, &data);
+
+    return IO_HANDLED;
+}
+
+static const struct mmio_handler_ops ns16x50_mmio_ops = {
+    .read  = ns16x50_mmio_read,
+    .write = ns16x50_mmio_write,
+};
+#endif /* CONFIG_X86 */
 
 static void ns16x50_reset(struct vuart_ns16x50 *vdev)
 {
@@ -880,6 +983,7 @@ static int ns16x50_init(void *arg)
     d = vdev->owner;
     info = vdev->info;
 
+#ifdef CONFIG_X86
     /* Disallow sharing physical I/O port */
     rc = ioports_deny_access(d, info->base_addr,
                              info->base_addr + info->size - 1);
@@ -909,12 +1013,29 @@ static int ns16x50_init(void *arg)
                     info->irq, rc);
         return rc;
     }
+#endif /* CONFIG_X86 */
 
     ns16x50_reset(vdev);
 
     ns16x50_irq_check(vdev);
 
+#ifdef CONFIG_X86
     register_portio_handler(d, info->base_addr, info->size, ns16x50_io_handle);
+#else
+    /*
+     * The virtual IRQ is a vINTC source which the caller of vuart_init() has
+     * reserved (see vintc_reserve_virq()), and there is no physical one to
+     * deny access to.
+     */
+    rc = register_mmio_handler(d, &ns16x50_mmio_ops, info->base_addr,
+                               info->size);
+    if ( rc )
+    {
+        ns16x50_err(info, "MMIO range [%#lx..%#lx]: cannot register: %d\n",
+                    info->base_addr, info->base_addr + info->size - 1, rc);
+        return rc;
+    }
+#endif
 
     return 0;
 }
@@ -924,26 +1045,37 @@ static void cf_check ns16x50_deinit(void *arg)
     struct vuart_ns16x50 *vdev = arg;
     const struct vuart_info *info;
     struct domain *d;
+    unsigned long flags;
+#ifdef CONFIG_X86
     int rc;
+#endif
 
     ASSERT(vdev);
 
     d = vdev->owner;
     info = vdev->info;
 
+#ifdef CONFIG_X86
     write_lock(&d->event_lock);
     rc = domain_emuirq_unclaim(d, info->irq);
     write_unlock(&d->event_lock);
     if ( rc )
         ns16x50_err(vdev, "virtual IRQ#%d: cannot unclaim: %d\n",
                     info->irq, rc);
+#endif
 
-    spin_lock(&vdev->lock);
+    ns16x50_lock(vdev, &flags);
     ns16x50_fifo_tx_flush(vdev);
-    spin_unlock(&vdev->lock);
+    ns16x50_unlock(vdev, &flags);
 
+    /*
+     * On RISC-V, the MMIO handler can't be unregistered: it goes away together
+     * with the domain.
+     */
+#ifdef CONFIG_X86
     ioports_permit_access(d, info->base_addr,
                           info->base_addr + info->size - 1);
+#endif
 }
 
 static void * cf_check ns16x50_alloc(struct domain *d, const struct vuart_info *info)
@@ -951,7 +1083,7 @@ static void * cf_check ns16x50_alloc(struct domain *d, const struct vuart_info *
     struct vuart_ns16x50 *vdev;
     int rc;
 
-    if ( !is_hvm_domain(d) )
+    if ( IS_ENABLED(CONFIG_X86) && !is_hvm_domain(d) )
     {
         ns16x50_err(info, "not an HVM domain\n");
         return ERR_PTR(-ENOSYS);
@@ -996,12 +1128,13 @@ static void cf_check ns16x50_free(void *arg)
 static int cf_check ns16x50_put_rx(void *arg, char ch)
 {
     struct vuart_ns16x50 *vdev = arg;
+    unsigned long flags;
     uint8_t *regs;
     int rc = -EBUSY;
 
     ASSERT(vdev);
 
-    spin_lock(&vdev->lock);
+    ns16x50_lock(vdev, &flags);
 
     regs = vdev->regs;
 
@@ -1034,11 +1167,73 @@ static int cf_check ns16x50_put_rx(void *arg, char ch)
         rc = 0;
     }
 
-    spin_unlock(&vdev->lock);
+    ns16x50_unlock(vdev, &flags);
     if ( ns16x50_log_level >= 3 )
         ns16x50_dump_state(vdev);
 
     return rc;
+}
+
+/*
+ * Add the node of the UART, as described by the "ns16550a" binding, to the
+ * device tree of the domain being constructed.
+ */
+static int __init cf_check ns16x50_add_node(void *arg,
+                                            struct kernel_info *kinfo)
+{
+#ifdef CONFIG_DOM0LESS_BOOT
+    const struct vuart_ns16x50 *vdev = arg;
+    const struct vuart_info *info = vdev->info;
+    void *fdt = kinfo->fdt;
+    __be32 reg[GUEST_ROOT_ADDRESS_CELLS + GUEST_ROOT_SIZE_CELLS];
+    __be32 *cells = reg;
+    int res;
+
+    res = domain_fdt_begin_node(fdt, "serial", info->base_addr);
+    if ( res )
+        return res;
+
+    res = fdt_property_string(fdt, "compatible", "ns16550a");
+    if ( res )
+        return res;
+
+    dt_child_set_range(&cells, GUEST_ROOT_ADDRESS_CELLS, GUEST_ROOT_SIZE_CELLS,
+                       info->base_addr, info->size);
+
+    res = fdt_property(fdt, "reg", reg, sizeof(reg));
+    if ( res )
+        return res;
+
+    /* The registers are a byte wide each, and follow one another. */
+    res = fdt_property_cell(fdt, "reg-shift", 0);
+    if ( res )
+        return res;
+
+    res = fdt_property_cell(fdt, "reg-io-width", 1);
+    if ( res )
+        return res;
+
+    /* The divisor ns16x50_reset() sets is for 115200 baud at this clock. */
+    res = fdt_property_cell(fdt, "clock-frequency", UART_CLOCK_HZ);
+    if ( res )
+        return res;
+
+    res = fdt_property_cell(fdt, "current-speed", 115200);
+    if ( res )
+        return res;
+
+    /*
+     * The line is asserted for as long as an enabled interrupt is pending,
+     * see ns16x50_irq_check().
+     */
+    res = domain_fdt_property_irq(kinfo, info->irq, DT_IRQ_TYPE_LEVEL_HIGH);
+    if ( res )
+        return res;
+
+    return fdt_end_node(fdt);
+#else
+    return 0;
+#endif /* CONFIG_DOM0LESS_BOOT */
 }
 
 #define ns16x50_emulator                \
@@ -1048,6 +1243,7 @@ static int cf_check ns16x50_put_rx(void *arg, char ch)
     .free       = ns16x50_free,         \
     .dump_state = ns16x50_dump_state,   \
     .put_rx     = ns16x50_put_rx,       \
+    .add_node   = ns16x50_add_node,     \
 }
 
 VUART_REGISTER(ns16x50, ns16x50_emulator);

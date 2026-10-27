@@ -21,7 +21,7 @@ extern const struct vuart_emulator vuart_array_end[];
 static domid_t __read_mostly opt_vuart_domid = DOMID_INVALID;
 static const struct vuart_info * __read_mostly opt_vuart_info;
 
-#ifdef CONFIG_VUART_NS16X50
+#if defined(CONFIG_VUART_NS16X50) && defined(CONFIG_X86)
 #define VUART_COMPAT    "ns16550"
 #define VUART_NAME      "com1"
 #else
@@ -40,7 +40,7 @@ static const struct vuart_info * __read_mostly opt_vuart_info;
 
 static const struct vuart_info vuart_supported[] =
 {
-#ifdef CONFIG_VUART_NS16X50
+#if defined(CONFIG_VUART_NS16X50) && defined(CONFIG_X86)
     VUART("ns16550", "com1", 0x3f8, 8, 4),
     VUART("ns16550", "com2", 0x2f8, 8, 3),
     VUART("ns16550", "com3", 0x3fe, 8, 4),
