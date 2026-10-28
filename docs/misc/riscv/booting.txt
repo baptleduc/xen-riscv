@@ -46,3 +46,34 @@ Some of them are nevertheless recommended, as functionality depends on them:
   implemented, so on such hardware a guest-page fault reported with a zero
   htval crashes the domain. See resolve_faulting_gpa() in
   xen/arch/riscv/emulate.c.
+
+Platform assumptions
+====================
+
+Xen relies on the assumption that a write by a hart to an IMSIC interrupt
+file takes effect in the file immediately, while the AIA specification
+guarantees only that it does so eventually. Under this assumption, a fence
+is enough to make sure that an interrupt Xen injects into a guest interrupt
+file isn't lost when Xen moves the vCPU owning the file to another pCPU and
+reads the old file. More details can be found in [1].
+
+The patch [2] tried to do without this assumption by reserving an identity
+in every guest interrupt file, writing it to the old file before reading
+the file and waiting for it to become pending there. That still can't fully
+guarantee that the guest doesn't interfere with the synchronization, as a
+guest can make the reserved identity pending itself, so the solution isn't
+ideal. Also, as the number of identities given to a guest has to be one
+less than a multiple of 64, reserving one can take a group of 64 identities
+from a guest: of the 255 identities QEMU provides, a guest gets 191. On a
+platform whose guest interrupt files implement only 63 identities, an
+identity can't be reserved at all, and Xen panics at boot.
+
+Another way would be to wait for some time before giving the old guest
+interrupt file to another vCPU, until all the writes to it have taken
+effect. That isn't a good solution either, as the AIA specification doesn't
+bound the time a store to seteipnum_le may take to set the pending bit in
+the file's eip array.
+
+[1] https://github.com/riscv/riscv-aia/issues/172
+
+[2] https://lore.kernel.org/xen-devel/14a3fd206ac6e16dc0ea17b13f698c7a7822abf3.1794562488.git.oleksii.kurochko@gmail.com/
