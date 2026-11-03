@@ -30,10 +30,11 @@ unsigned int __ro_after_init guest_aplic_num_sources;
 #define FDT_VAPLIC_INT_CELLS 2
 
 /*
- * Only sources with a h/w IRQ routed to the domain (see vintc.hw_irqs) are
- * backed by the h/w. Of the registers of virtual sources, only sourcecfg[]
- * and the enable bits are emulated yet: the others read as zero and ignore
- * writes, like those of sources not assigned to the domain.
+ * Only a h/w source of a domain, one a h/w IRQ is routed to (see
+ * vintc.hw_irqs), may be accessed in the h/w. A virtual source has nothing
+ * there: its sourcecfg[], target[] and enable bit are emulated, and the rest
+ * of its registers, until they are emulated too, read as zero and ignore
+ * writes, like those of a source not assigned to the domain.
  *
  * A write passed through to the h/w can thus affect only the h/w sources of
  * the domain: a write to setip[], clrip[], setie[] or clrie[] is masked
@@ -125,8 +126,8 @@ static uint32_t vaplic_target_read(const struct domain *d, unsigned int irqn)
     unsigned long flags;
     uint32_t val = 0;
 
-    /* Only a h/w source is emulated so far; any other reads as zero. */
-    if ( !vaplic_is_hw_source(d, irqn) )
+    /* target[] of a source not assigned to @d is read-only zero. */
+    if ( !vaplic_is_assigned(d, irqn) )
         return 0;
 
     irqn = array_index_nospec(irqn, vaplic->vintc.nr_virqs);
@@ -204,8 +205,7 @@ static void vaplic_target_write(const struct domain *d, unsigned int irqn,
     struct vaplic_source *src;
     unsigned long flags;
 
-    /* Only a h/w source is emulated so far; otherwise, ignore the write. */
-    if ( !vaplic_is_hw_source(d, irqn) )
+    if ( !vaplic_is_assigned(d, irqn) )
         return;
 
     irqn = array_index_nospec(irqn, d->arch.vintc->nr_virqs);
@@ -227,8 +227,8 @@ static void vaplic_target_write(const struct domain *d, unsigned int irqn,
      * spec makes it read-only zero unless the domain's harts implement the
      * H extension, which a guest's harts don't. Bit 11 is reserved and reads
      * as zero, so only Hart Index and EIID are kept.
-     * What ends up in the h/w register is Xen's own value anyway:
-     * aplic_msi_target_gen() takes only EIID from it.
+     * What ends up in the h/w register of a h/w source is Xen's own value
+     * anyway: aplic_msi_target_gen() takes only EIID from it.
      */
     value &= APLIC_TARGET_HART_IDX | APLIC_TARGET_EIID;
 
@@ -237,7 +237,10 @@ static void vaplic_target_write(const struct domain *d, unsigned int irqn,
     spin_lock_irqsave(&src->lock, flags);
 
     write_atomic(&src->target, value);
-    vaplic_hw_target_write(d, irqn, value);
+
+    /* Only a h/w source has a h/w register to update. */
+    if ( vaplic_is_hw_source(d, irqn) )
+        vaplic_hw_target_write(d, irqn, value);
 
     spin_unlock_irqrestore(&src->lock, flags);
 }
@@ -468,10 +471,8 @@ static void vaplic_sourcecfg_write(const struct domain *d, unsigned int irqn,
     spin_unlock(&vaplic->lock);
 
     /*
-     * TODO: when the pending bit and target[] of a virtual source are
-     * emulated:
-     *  - making the source inactive has to clear the pending bit too, and
-     *    target[] has to read as zero while the source is inactive;
+     * TODO: when the pending bit of a virtual source is emulated:
+     *  - making the source inactive has to clear it too;
      *  - a write which leaves the source active may change its rectified
      *    input value, which may set its pending bit (or, for a
      *    level-sensitive source, clear it). If domaincfg.IE is 1, a source
