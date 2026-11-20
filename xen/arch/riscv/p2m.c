@@ -588,7 +588,8 @@ static inline void p2m_clean_pte(pte_t *p, bool clean_cache)
     p2m_write_pte(p, pte, clean_cache);
 }
 
-static void p2m_set_pte_flags(pte_t *e, p2m_type_t t)
+static void p2m_set_pte_flags(const struct p2m_domain *p2m, pte_t *e,
+                              p2m_type_t t)
 {
     e->pte &= ~PTE_ACCESS_MASK;
 
@@ -617,8 +618,14 @@ static void p2m_set_pte_flags(pte_t *e, p2m_type_t t)
      *       mentioned above, it would be better to stop setting the A/D
      *       bits here and instead handle the page faults that occur due to
      *       unset A/D bits.
+     *
+     * An IOMMU sharing the P2M doesn't update the A/D bits unless it supports
+     * it and is asked to (capabilities.AMO_HWAD, DC.tc.GADE), otherwise it
+     * faults the DMA whatever the harts do: set them up front as well for a
+     * domain using an IOMMU.
      */
-    if ( riscv_isa_extension_available(NULL, RISCV_ISA_EXT_svade) )
+    if ( riscv_isa_extension_available(NULL, RISCV_ISA_EXT_svade) ||
+         is_iommu_enabled(p2m->domain) )
         e->pte |= PTE_ACCESSED | PTE_DIRTY;
 
     switch ( t )
@@ -673,7 +680,7 @@ static pte_t p2m_pte_from_mfn(mfn_t mfn, p2m_type_t t,
             break;
         }
 
-        p2m_set_pte_flags(&e, t);
+        p2m_set_pte_flags(ctx->p2m, &e, t);
         p2m_set_type(&e, t, ctx);
     }
     else
