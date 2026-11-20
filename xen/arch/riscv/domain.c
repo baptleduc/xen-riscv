@@ -453,6 +453,14 @@ void sync_vcpu_execstate(struct vcpu *v)
 
 int arch_sanitise_domain_config(const struct xen_domctl_createdomain *config)
 {
+    /* The P2M table must always be shared between the CPU and the IOMMU */
+    if ( config->iommu_opts & XEN_DOMCTL_IOMMU_no_sharept )
+    {
+        dprintk(XENLOG_INFO,
+                "Unsupported iommu option: XEN_DOMCTL_IOMMU_no_sharept\n");
+        return -EOPNOTSUPP;
+    }
+
     return 0;
 }
 
@@ -463,6 +471,12 @@ void arch_domain_destroy(struct domain *d)
     domain_vintc_deinit(d);
 
     domain_io_free(d);
+
+    /*
+     * The IOMMU page table is shared with the P2M, so always call
+     * iommu_domain_destroy() before the P2M is torn down.
+     */
+    iommu_domain_destroy(d);
 }
 
 int arch_domain_create(struct domain *d,
@@ -475,6 +489,10 @@ int arch_domain_create(struct domain *d,
         return 0;
 
     init_guest_isa(d);
+
+    /* p2m_init() relies on some value initialized by the IOMMU subsystem */
+    if ( (rc = iommu_domain_init(d, config->iommu_opts)) != 0 )
+        goto fail;
 
     if ( (rc = p2m_init(d, config)) != 0)
         goto fail;
