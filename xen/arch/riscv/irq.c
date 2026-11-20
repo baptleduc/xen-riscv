@@ -345,6 +345,32 @@ static void irq_release_action(const struct irq_desc *desc,
         xvfree(action);
 }
 
+int request_irq(unsigned int irq, unsigned int irqflags,
+                void (*handler)(int irq, void *dev_id),
+                const char *devname, void *dev_id)
+{
+    struct irqaction *action;
+    int rc;
+
+    if ( irq >= nr_irqs || !handler )
+        return -EINVAL;
+
+    action = xvzalloc(struct irqaction);
+    if ( !action )
+        return -ENOMEM;
+
+    action->handler = handler;
+    action->name = devname;
+    action->dev_id = dev_id;
+    action->free_on_release = true;
+
+    rc = setup_irq(irq, irqflags, action);
+    if ( rc )
+        xvfree(action);
+
+    return rc;
+}
+
 void release_irq(unsigned int irq, const void *dev_id)
 {
     struct irq_desc *desc = irq_to_desc(irq);
