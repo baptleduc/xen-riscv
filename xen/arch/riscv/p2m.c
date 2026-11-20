@@ -416,17 +416,12 @@ int p2m_init(struct domain *d, const struct xen_domctl_createdomain *config)
     p2m->lowest_mapped_gfn = _gfn(ULONG_MAX);
 
     /*
-     * Currently, the infrastructure required to enable CONFIG_HAS_PASSTHROUGH
-     * is not ready for RISC-V support.
-     *
-     * When CONFIG_HAS_PASSTHROUGH=y, p2m->clean_dcache must be properly
-     * initialized.
-     * At the moment, it defaults to false because the p2m structure is
-     * zero-initialized.
+     * The P2M is shared with the IOMMU, hence the d-cache has to be cleaned
+     * after an update of the page tables if the IOMMU walks them in a
+     * non-coherent way.
      */
-#ifdef CONFIG_HAS_PASSTHROUGH
-#   error "Add init of p2m->clean_dcache"
-#endif
+    p2m->clean_dcache = is_iommu_enabled(d) &&
+                        !iommu_has_feature(d, IOMMU_FEAT_COHERENT_WALK);
 
     gpa_bits = P2M_GFN_LEVEL_SHIFT(p2m->mode->paging_levels + 1) +
                P2M_ROOT_EXTRA_BITS;
@@ -593,7 +588,8 @@ static inline void p2m_clean_pte(pte_t *p, bool clean_cache)
     p2m_write_pte(p, pte, clean_cache);
 }
 
-static void p2m_set_pte_flags(pte_t *e, p2m_type_t t)
+static void p2m_set_pte_flags(const struct p2m_domain *p2m, pte_t *e,
+                              p2m_type_t t)
 {
     e->pte &= ~PTE_ACCESS_MASK;
 
@@ -622,8 +618,14 @@ static void p2m_set_pte_flags(pte_t *e, p2m_type_t t)
      *       mentioned above, it would be better to stop setting the A/D
      *       bits here and instead handle the page faults that occur due to
      *       unset A/D bits.
+     *
+     * An IOMMU sharing the P2M doesn't update the A/D bits unless it supports
+     * it and is asked to (capabilities.AMO_HWAD, DC.tc.GADE), otherwise it
+     * faults the DMA whatever the harts do: set them up front as well for a
+     * domain using an IOMMU.
      */
-    if ( riscv_isa_extension_available(NULL, RISCV_ISA_EXT_svade) )
+    if ( riscv_isa_extension_available(NULL, RISCV_ISA_EXT_svade) ||
+         is_iommu_enabled(p2m->domain) )
         e->pte |= PTE_ACCESSED | PTE_DIRTY;
 
     switch ( t )
@@ -678,7 +680,7 @@ static pte_t p2m_pte_from_mfn(mfn_t mfn, p2m_type_t t,
             break;
         }
 
-        p2m_set_pte_flags(&e, t);
+        p2m_set_pte_flags(ctx->p2m, &e, t);
         p2m_set_type(&e, t, ctx);
     }
     else
@@ -1186,17 +1188,25 @@ static int p2m_set_entry(struct p2m_domain *p2m,
     p2m->need_flush = true;
 
     /*
-     * Currently, the infrastructure required to enable CONFIG_HAS_PASSTHROUGH
-     * is not ready for RISC-V support.
-     *
-     * When CONFIG_HAS_PASSTHROUGH=y, iommu_iotlb_flush() should be done
-     * here.
+     * The P2M is shared with the IOMMU, so its IOTLB has to be flushed
+     * before the original entry (and the sub-tree it may point to) is
+     * freed below.
      */
-#ifdef CONFIG_HAS_PASSTHROUGH
-#   error "add code to flush IOMMU TLB"
-#endif
+    if ( is_iommu_enabled(p2m->domain) &&
+         (pte_is_valid(orig_pte) || pte_is_valid(*entry)) )
+    {
+        unsigned int flush_flags = 0;
 
-    rc = 0;
+        if ( pte_is_valid(orig_pte) )
+            flush_flags |= IOMMU_FLUSHF_modified;
+        if ( pte_is_valid(*entry) )
+            flush_flags |= IOMMU_FLUSHF_added;
+
+        rc = iommu_iotlb_flush(p2m->domain, _dfn(gfn_x(gfn)),
+                               BIT(page_order, UL), flush_flags);
+    }
+    else
+        rc = 0;
 
     /*
      * In case of a VALID -> INVALID transition, the original PTE should

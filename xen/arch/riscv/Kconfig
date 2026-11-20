@@ -9,9 +9,11 @@ config RISCV
 	select HAS_DOM0LESS
 	select HAS_DOMAIN_TYPE
 	select HAS_EX_TABLE
+	select HAS_PASSTHROUGH
 	select HAS_PMAP
 	select HAS_UBSAN
 	select HAS_VMAP
+	select IOMMU_FORCE_PT_SHARE
 
 config RISCV_64
 	def_bool y
