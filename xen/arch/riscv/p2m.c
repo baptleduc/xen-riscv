@@ -416,17 +416,12 @@ int p2m_init(struct domain *d, const struct xen_domctl_createdomain *config)
     p2m->lowest_mapped_gfn = _gfn(ULONG_MAX);
 
     /*
-     * Currently, the infrastructure required to enable CONFIG_HAS_PASSTHROUGH
-     * is not ready for RISC-V support.
-     *
-     * When CONFIG_HAS_PASSTHROUGH=y, p2m->clean_dcache must be properly
-     * initialized.
-     * At the moment, it defaults to false because the p2m structure is
-     * zero-initialized.
+     * The P2M is shared with the IOMMU, hence the d-cache has to be cleaned
+     * after an update of the page tables if the IOMMU walks them in a
+     * non-coherent way.
      */
-#ifdef CONFIG_HAS_PASSTHROUGH
-#   error "Add init of p2m->clean_dcache"
-#endif
+    p2m->clean_dcache = is_iommu_enabled(d) &&
+                        !iommu_has_feature(d, IOMMU_FEAT_COHERENT_WALK);
 
     gpa_bits = P2M_GFN_LEVEL_SHIFT(p2m->mode->paging_levels + 1) +
                P2M_ROOT_EXTRA_BITS;
@@ -1186,17 +1181,25 @@ static int p2m_set_entry(struct p2m_domain *p2m,
     p2m->need_flush = true;
 
     /*
-     * Currently, the infrastructure required to enable CONFIG_HAS_PASSTHROUGH
-     * is not ready for RISC-V support.
-     *
-     * When CONFIG_HAS_PASSTHROUGH=y, iommu_iotlb_flush() should be done
-     * here.
+     * The P2M is shared with the IOMMU, so its IOTLB has to be flushed
+     * before the original entry (and the sub-tree it may point to) is
+     * freed below.
      */
-#ifdef CONFIG_HAS_PASSTHROUGH
-#   error "add code to flush IOMMU TLB"
-#endif
+    if ( is_iommu_enabled(p2m->domain) &&
+         (pte_is_valid(orig_pte) || pte_is_valid(*entry)) )
+    {
+        unsigned int flush_flags = 0;
 
-    rc = 0;
+        if ( pte_is_valid(orig_pte) )
+            flush_flags |= IOMMU_FLUSHF_modified;
+        if ( pte_is_valid(*entry) )
+            flush_flags |= IOMMU_FLUSHF_added;
+
+        rc = iommu_iotlb_flush(p2m->domain, _dfn(gfn_x(gfn)),
+                               BIT(page_order, UL), flush_flags);
+    }
+    else
+        rc = 0;
 
     /*
      * In case of a VALID -> INVALID transition, the original PTE should
