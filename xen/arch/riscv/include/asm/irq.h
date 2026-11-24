@@ -19,8 +19,9 @@
 
 #define IRQ_NO_PRIORITY 0
 
+#define nr_irqs NR_IRQS
+
 /* TODO */
-#define nr_irqs 0U
 #define nr_static_irqs 0
 #define arch_hwdom_irqs(domid) 0U
 
