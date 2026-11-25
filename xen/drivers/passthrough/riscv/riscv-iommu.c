@@ -2,13 +2,29 @@
 /*
  * RISC-V IOMMU driver.
  *
+ * Supported:
+ *  - platform (device tree) masters, possibly with several device IDs;
+ *  - single stage (G-stage only) translation, the G-stage page tables are
+ *    shared with the P2M;
+ *  - 1, 2 and 3 level device directory tables;
+ *  - wired interrupts.
+ *
+ * Not supported (yet):
+ *  - first stage translation and process directory tables;
+ *  - MSI translation (MSI_FLAT/MSI_MRIF) and MSI notification;
+ *  - PCIe (ATS, PRI and the page request queue);
+ *  - masters protected by more than one IOMMU;
+ *  - big endian accesses and hardware performance monitoring.
+ *
  * Copyright (C) 2024 Microchip
  */
 
 #include <xen/device_tree.h>
 #include <xen/iommu.h>
+#include <xen/iommu-fwspec.h>
 #include <xen/irq.h>
 #include <xen/lib.h>
+#include <xen/list.h>
 #include <xen/mm.h>
 #include <xen/param.h>
 #include <xen/sched.h>
@@ -18,6 +34,7 @@
 
 #include <asm/device.h>
 #include <asm/io.h>
+#include <asm/p2m.h>
 
 #include "riscv-iommu.h"
 
@@ -39,6 +56,10 @@
 #define iommu_dbg(iommu, fmt, ...)  ((void)(iommu))
 #endif
 
+#define dev_print(lvl, dev, fmt, ...)                                       \
+    printk(lvl "riscv-iommu: %s: " fmt, dt_node_full_name(dev_to_dt(dev)),  \
+           ## __VA_ARGS__)
+
 /* PPN[53:10] <-> physical address conversions */
 #define phys_to_ppn(pa)     MASK_INSR(paddr_to_pfn(pa), GENMASK_ULL(53, 10))
 #define ppn_to_phys(ppn)    pfn_to_paddr(MASK_EXTR(ppn, GENMASK_ULL(53, 10)))
@@ -49,6 +70,43 @@
  */
 static unsigned int __initdata ddt_levels = 3;
 integer_param("riscv-iommu-ddt-levels", ddt_levels);
+
+static DEFINE_SPINLOCK(riscv_iommu_list_lock);
+static LIST_HEAD(riscv_iommu_list);
+
+/* Per Xen domain data */
+struct riscv_iommu_domain {
+    spinlock_t lock;
+    /* Masters assigned to the domain */
+    struct list_head masters;
+};
+
+/* Per master data, kept in iommu_fwspec->iommu_priv */
+struct riscv_iommu_master {
+    struct device *dev;
+    struct riscv_iommu_device *iommu;
+    /* Domain the master is assigned to, NULL if none */
+    struct domain *d;
+    struct list_head list;
+};
+
+/* Device directory index geometry, see "Device-directory-table (DDT)" */
+struct riscv_iommu_ddi {
+    unsigned int shift;
+    unsigned int width;
+};
+
+static const struct riscv_iommu_ddi ddi_base[] = {
+    { .shift = 0,  .width = 7 },
+    { .shift = 7,  .width = 9 },
+    { .shift = 16, .width = 8 },
+};
+
+static const struct riscv_iommu_ddi ddi_ext[] = {
+    { .shift = 0,  .width = 6 },
+    { .shift = 6,  .width = 9 },
+    { .shift = 15, .width = 9 },
+};
 
 static uint32_t iommu_read32(const struct riscv_iommu_device *iommu,
                              unsigned int off)
@@ -105,6 +163,31 @@ static int riscv_iommu_write_ddtp(const struct riscv_iommu_device *iommu,
     return 0;
 }
 
+static struct riscv_iommu_device *riscv_iommu_find(const struct device *dev)
+{
+    struct riscv_iommu_device *iommu, *found = NULL;
+
+    spin_lock(&riscv_iommu_list_lock);
+    list_for_each_entry ( iommu, &riscv_iommu_list, list )
+    {
+        if ( iommu->dev == dev )
+        {
+            found = iommu;
+            break;
+        }
+    }
+    spin_unlock(&riscv_iommu_list_lock);
+
+    return found;
+}
+
+static struct riscv_iommu_master *riscv_iommu_master_get(struct device *dev)
+{
+    const struct iommu_fwspec *fwspec = dev_iommu_fwspec_get(dev);
+
+    return fwspec ? fwspec->iommu_priv : NULL;
+}
+
 /*
  * Wait for the IOMMU not to be busy with a write to qcsr, as qcsr mustn't be
  * written again before, and return its value then. A busy bit that never
@@ -128,17 +211,18 @@ static int riscv_iommu_qcsr_wait_idle(const struct riscv_iommu_device *iommu,
 /* Command queue */
 
 /*
- * Wait for cqh, the index of the next command the IOMMU will fetch, to reach
- * idx. On an error the IOMMU stops processing the queue until the error is
- * cleared: the wait then times out.
+ * Wait for cqh, the index of the next command the IOMMU will fetch, to be at
+ * idx (at == true) or to be elsewhere (at == false). On an error the IOMMU
+ * stops processing the queue until the error is cleared: the wait then times
+ * out.
  */
 static int riscv_iommu_cmdq_poll_head(const struct riscv_iommu_device *iommu,
-                                      unsigned int idx)
+                                      unsigned int idx, bool at)
 {
     s_time_t deadline = NOW() + RISCV_IOMMU_TIMEOUT;
 
-    while ( (iommu_read32(iommu, RISCV_IOMMU_REG_CQH) &
-             iommu->cmdq.mask) != idx )
+    while ( ((iommu_read32(iommu, RISCV_IOMMU_REG_CQH) &
+              iommu->cmdq.mask) == idx) != at )
     {
         if ( NOW() > deadline )
             return -ETIMEDOUT;
@@ -174,12 +258,64 @@ static int riscv_iommu_cmdq_check(struct riscv_iommu_device *iommu)
     riscv_iommu_cmd_iofence(&fence);
     riscv_iommu_cmdq_write(iommu, &fence);
 
-    rc = riscv_iommu_cmdq_poll_head(iommu, iommu->cmdq.tail);
+    rc = riscv_iommu_cmdq_poll_head(iommu, iommu->cmdq.tail, true);
     if ( rc )
         iommu_err(iommu, "command queue not processed (cqcsr %#x)\n",
                   iommu_read32(iommu, RISCV_IOMMU_REG_CQCSR));
 
     return rc;
+}
+
+/* The queue is full while cqh is right after the tail. */
+static int riscv_iommu_cmdq_post(struct riscv_iommu_device *iommu,
+                                 const struct riscv_iommu_command *cmd)
+{
+    const struct riscv_iommu_queue *q = &iommu->cmdq;
+    int rc;
+
+    rc = riscv_iommu_cmdq_poll_head(iommu, (q->tail + 1) & q->mask, false);
+    if ( rc )
+        return rc;
+
+    riscv_iommu_cmdq_write(iommu, cmd);
+
+    return 0;
+}
+
+/*
+ * Send a command and wait for it to have taken effect.
+ *
+ * The IOMMU fetches commands in order but may execute them out of order, so
+ * cqh moving past a command doesn't mean that it has been executed. An
+ * IOFENCE.C completes, i.e. cqh moves past it, only once all the commands
+ * fetched before it have completed and been committed: post one after the
+ * command and wait for the queue to be drained. cmdq.lock is held all along,
+ * so that the commands of other CPUs don't get in between.
+ *
+ * Like Linux, a command which doesn't complete within RISCV_IOMMU_TIMEOUT,
+ * e.g. on an error of the queue, is only reported.
+ */
+static void riscv_iommu_cmd_send(struct riscv_iommu_device *iommu,
+                                 const struct riscv_iommu_command *cmd)
+{
+    struct riscv_iommu_command fence;
+    int rc;
+
+    riscv_iommu_cmd_iofence(&fence);
+
+    spin_lock(&iommu->cmdq.lock);
+
+    rc = riscv_iommu_cmdq_post(iommu, cmd);
+    if ( !rc )
+        rc = riscv_iommu_cmdq_post(iommu, &fence);
+    if ( !rc )
+        rc = riscv_iommu_cmdq_poll_head(iommu, iommu->cmdq.tail, true);
+
+    spin_unlock(&iommu->cmdq.lock);
+
+    if ( rc )
+        iommu_err(iommu, "command %#"PRIx64" %#"PRIx64" not completed\n",
+                  cmd->dword0, cmd->dword1);
 }
 
 /* Fault queue */
@@ -351,6 +487,90 @@ static void riscv_iommu_irq_handler(int irq, void *dev_id)
 
 /* Device directory table */
 
+static const struct riscv_iommu_ddi *
+riscv_iommu_ddi(const struct riscv_iommu_device *iommu)
+{
+    return iommu->extended_dc ? ddi_ext : ddi_base;
+}
+
+static bool riscv_iommu_devid_valid(const struct riscv_iommu_device *iommu,
+                                    uint32_t devid)
+{
+    const struct riscv_iommu_ddi *ddi = riscv_iommu_ddi(iommu);
+    unsigned int l = iommu->ddt_levels;
+
+    return devid < BIT(ddi[l].shift + ddi[l].width, ULL);
+}
+
+/*
+ * Return the device context of @devid, allocating the intermediate levels
+ * of the directory if @alloc is set. Must be called with ddt_lock held.
+ */
+static struct riscv_iommu_dc *
+riscv_iommu_get_dc(struct riscv_iommu_device *iommu, uint32_t devid,
+                   bool alloc)
+{
+    const struct riscv_iommu_ddi *ddi = riscv_iommu_ddi(iommu);
+    unsigned int level = iommu->ddt_levels;
+    uint64_t *table = iommu->ddt_root;
+    unsigned int idx;
+
+    ASSERT(spin_is_locked(&iommu->ddt_lock));
+
+    if ( !riscv_iommu_devid_valid(iommu, devid) )
+        return NULL;
+
+    for ( ; level > 0; level-- )
+    {
+        uint64_t *ddte;
+
+        idx = (devid >> ddi[level].shift) & (BIT(ddi[level].width, U) - 1);
+        ddte = &table[idx];
+
+        if ( !(*ddte & RISCV_IOMMU_DDTE_V) )
+        {
+            void *next;
+
+            if ( !alloc )
+                return NULL;
+
+            next = alloc_xenheap_page();
+            if ( !next )
+                return NULL;
+
+            clear_page(next);
+
+            /*
+             * The cleared table must be visible before the entry, which is
+             * written with a single store not to be seen valid with a
+             * partial PPN.
+             */
+            wmb();
+            write_atomic(ddte, phys_to_ppn(virt_to_maddr(next)) |
+                               RISCV_IOMMU_DDTE_V);
+
+            /*
+             * No invalidation is needed: the entry was invalid, so it can't
+             * be cached, and the IODIR.INVAL_DDT the caller sends once the
+             * DC is written makes the IOMMU observe all the stores to the
+             * DDT done before, this one included.
+             */
+        }
+
+        table = maddr_to_virt(ppn_to_phys(*ddte));
+    }
+
+    idx = devid & (BIT(ddi[0].width, U) - 1);
+
+    BUILD_BUG_ON(sizeof(struct riscv_iommu_dc) != 64);
+
+    return (struct riscv_iommu_dc *)
+           ((uint8_t *)table +
+            idx * (iommu->extended_dc ? sizeof(struct riscv_iommu_dc)
+                                      : offsetof(struct riscv_iommu_dc,
+                                                 msiptp)));
+}
+
 static void riscv_iommu_free_ddt(void *table, unsigned int level)
 {
     unsigned int i;
@@ -372,6 +592,7 @@ static int riscv_iommu_enable_ddt(struct riscv_iommu_device *iommu)
 {
     /* The mode of the requested number of levels. */
     unsigned int mode = RISCV_IOMMU_DDTP_MODE_1LVL + ddt_levels - 1;
+    struct riscv_iommu_command cmd;
     uint64_t ddtp;
 
     if ( mode < RISCV_IOMMU_DDTP_MODE_1LVL ||
@@ -390,6 +611,23 @@ static int riscv_iommu_enable_ddt(struct riscv_iommu_device *iommu)
         return -ENOMEM;
 
     clear_page(iommu->ddt_root);
+
+    /*
+     * The IOMMU may still cache device contexts and translations of a
+     * directory set up before, e.g. by the firmware: switching it Off
+     * doesn't drop them. Invalidate them all while it is still Off, so that
+     * none is used once the new directory is enabled:
+     * - IODIR.INVAL_DDT: the device contexts;
+     * - IOTINVAL.GVMA: the G-stage translations of all the GSCIDs;
+     * - IOTINVAL.VMA: the first-stage translations of the host address
+     *   spaces (Bare G-stage), which is what the firmware would set up.
+     */
+    riscv_iommu_cmd_iodir_inval_ddt_all(&cmd);
+    riscv_iommu_cmd_send(iommu, &cmd);
+    riscv_iommu_cmd_iotinval_gvma_all(&cmd);
+    riscv_iommu_cmd_send(iommu, &cmd);
+    riscv_iommu_cmd_iotinval_vma_all(&cmd);
+    riscv_iommu_cmd_send(iommu, &cmd);
 
     /*
      * DDTP.MODE is WARL: start from the requested number of levels and fall
@@ -657,8 +895,295 @@ static void riscv_iommu_free_irqs(struct riscv_iommu_device *iommu)
         release_irq(iommu->irqs[i], iommu);
 }
 
+/* Device assignment */
+
+static uint64_t riscv_iommu_gstage_cap(unsigned int hgatp_mode)
+{
+    switch ( hgatp_mode )
+    {
+    case HGATP_MODE_SV39X4: return RISCV_IOMMU_CAP_SV39X4;
+    case HGATP_MODE_SV48X4: return RISCV_IOMMU_CAP_SV48X4;
+    case HGATP_MODE_SV57X4: return RISCV_IOMMU_CAP_SV57X4;
+    default:                return 0;
+    }
+}
+
+/*
+ * Invalidate the first nr_ids device contexts of master, set up for the domain
+ * whose GSCID is gscid.
+ */
+static void riscv_iommu_clear_dcs(struct riscv_iommu_master *master,
+                                  unsigned int nr_ids, unsigned int gscid)
+{
+    struct riscv_iommu_device *iommu = master->iommu;
+    const struct iommu_fwspec *fwspec = dev_iommu_fwspec_get(master->dev);
+    struct riscv_iommu_command cmd;
+    unsigned int i;
+
+    if ( !nr_ids )
+        return;
+
+    spin_lock(&iommu->ddt_lock);
+
+    for ( i = 0; i < nr_ids; i++ )
+    {
+        struct riscv_iommu_dc *dc =
+            riscv_iommu_get_dc(iommu, fwspec->ids[i], false);
+
+        if ( !dc )
+            continue;
+
+        /*
+         * First-stage translation isn't supported for now, so only
+         * G-stage translations may be cached for the GSCID: see below.
+         */
+        ASSERT(!dc->fsc);
+
+        /* Invalidate the context first, then the rest of it. */
+        write_atomic(&dc->tc, 0);
+        wmb();
+        dc->iohgatp = 0;
+        dc->ta = 0;
+        dc->fsc = 0;
+
+        riscv_iommu_cmd_iodir_inval_ddt(&cmd, fwspec->ids[i]);
+        riscv_iommu_cmd_send(iommu, &cmd);
+    }
+
+    spin_unlock(&iommu->ddt_lock);
+
+    /*
+     * The IOTLB is tagged by GSCID, not by device ID: the specification
+     * requires invalidating it once a DC using the GSCID is changed.
+     * First-stage translation isn't supported for now, so IOTINVAL.GVMA
+     * is enough.
+     */
+    riscv_iommu_cmd_iotinval_gvma(&cmd, gscid);
+    riscv_iommu_cmd_send(iommu, &cmd);
+}
+
+static int riscv_iommu_attach(struct domain *d,
+                              struct riscv_iommu_master *master)
+{
+    struct riscv_iommu_device *iommu = master->iommu;
+    const struct iommu_fwspec *fwspec = dev_iommu_fwspec_get(master->dev);
+    const struct p2m_domain *p2m = p2m_get_hostp2m(d);
+    struct riscv_iommu_command cmd;
+    uint64_t iohgatp;
+    unsigned int i;
+    int rc = 0;
+
+    if ( !p2m->root )
+    {
+        dev_print(XENLOG_ERR, master->dev, "%pd has no P2M root yet\n", d);
+        return -EINVAL;
+    }
+
+    if ( !(iommu->caps & riscv_iommu_gstage_cap(p2m->mode->mode)) )
+    {
+        dev_print(XENLOG_ERR, master->dev,
+                  "G-stage mode %sx4 of %pd isn't supported by the IOMMU\n",
+                  p2m->mode->name, d);
+        return -EOPNOTSUPP;
+    }
+
+    /* GSCID takes the place of the VMID in iohgatp. */
+    iohgatp = construct_hgatp(p2m, d->domain_id);
+
+    spin_lock(&iommu->ddt_lock);
+
+    for ( i = 0; i < fwspec->num_ids; i++ )
+    {
+        uint32_t devid = fwspec->ids[i];
+        struct riscv_iommu_dc *dc = riscv_iommu_get_dc(iommu, devid, true);
+        uint64_t tc = RISCV_IOMMU_DC_TC_V;
+
+        if ( !dc )
+        {
+            dev_print(XENLOG_ERR, master->dev,
+                      "unable to get a device context for devid %#x\n", devid);
+            rc = -ENOMEM;
+            break;
+        }
+
+        if ( dc->tc & RISCV_IOMMU_DC_TC_V )
+        {
+            dev_print(XENLOG_ERR, master->dev, "devid %#x is already in use\n",
+                      devid);
+            rc = -EBUSY;
+            break;
+        }
+
+        dc->iohgatp = iohgatp;
+        dc->ta = 0;         /* PSCID is unused: first stage is Bare */
+        dc->fsc = 0;        /* iosatp.MODE = Bare */
+        if ( iommu->extended_dc )
+        {
+            dc->msiptp = 0;
+            dc->msi_addr_mask = 0;
+            dc->msi_addr_pattern = 0;
+        }
+
+        /* The context must be complete before it is marked as valid. */
+        wmb();
+        write_atomic(&dc->tc, tc);
+
+        /*
+         * The DC was invalid, so it can't be cached, but the specification
+         * still requires IODIR.INVAL_DDT after changing a DC: it
+         * ensures that the IOMMU observes the new one from then on.
+         */
+        riscv_iommu_cmd_iodir_inval_ddt(&cmd, devid);
+        riscv_iommu_cmd_send(iommu, &cmd);
+
+        dev_print(XENLOG_INFO, master->dev, "devid %#x attached to %pd\n",
+                  devid, d);
+    }
+
+    spin_unlock(&iommu->ddt_lock);
+
+    if ( rc )
+    {
+        riscv_iommu_clear_dcs(master, i, d->domain_id);
+        return rc;
+    }
+
+    master->d = d;
+
+    return 0;
+}
+
+static void riscv_iommu_detach(struct riscv_iommu_master *master)
+{
+    riscv_iommu_clear_dcs(master, dev_iommu_fwspec_get(master->dev)->num_ids,
+                          master->d->domain_id);
+
+    master->d = NULL;
+}
+
+static int riscv_iommu_assign_device(struct domain *d, uint8_t devfn,
+                                     struct device *dev, uint32_t flag)
+{
+    struct riscv_iommu_domain *rd = dom_iommu(d)->arch.priv;
+    struct riscv_iommu_master *master = riscv_iommu_master_get(dev);
+    int rc;
+
+    if ( !master )
+        return -ENODEV;
+
+    if ( master->d )
+        return -EBUSY;
+
+    spin_lock(&rd->lock);
+
+    rc = riscv_iommu_attach(d, master);
+    if ( !rc )
+        list_add(&master->list, &rd->masters);
+
+    spin_unlock(&rd->lock);
+
+    return rc;
+}
+
+static int riscv_iommu_reassign_device(struct domain *s, struct domain *t,
+                                       uint8_t devfn, struct device *dev)
+{
+    struct riscv_iommu_master *master = riscv_iommu_master_get(dev);
+    struct riscv_iommu_domain *rd = dom_iommu(s)->arch.priv;
+
+    if ( !master || master->d != s )
+    {
+        dev_print(XENLOG_ERR, dev, "not assigned to %pd\n", s);
+        return -ESRCH;
+    }
+
+    /* Don't allow remapping on other domain than hwdom */
+    if ( t && !is_hardware_domain(t) )
+        return -EPERM;
+
+    if ( t == s )
+        return 0;
+
+    spin_lock(&rd->lock);
+    list_del(&master->list);
+    riscv_iommu_detach(master);
+    spin_unlock(&rd->lock);
+
+    return t ? riscv_iommu_assign_device(t, devfn, dev, 0) : 0;
+}
+
+static int riscv_iommu_dt_xlate(struct device *dev,
+                                const struct dt_phandle_args *args)
+{
+    struct iommu_fwspec *fwspec = dev_iommu_fwspec_get(dev);
+    struct riscv_iommu_device *iommu = riscv_iommu_find(fwspec->iommu_dev);
+    uint32_t devid = args->args[0];
+
+    if ( !iommu )
+        return -ENODEV;
+
+    if ( args->args_count != 1 )
+        return -EINVAL;
+
+    if ( !riscv_iommu_devid_valid(iommu, devid) )
+    {
+        dev_print(XENLOG_ERR, dev,
+                  "devid %#x too large for the %u-level DDT\n",
+                  devid, iommu->ddt_levels + 1);
+        return -ERANGE;
+    }
+
+    return iommu_fwspec_add_ids(dev, &devid, 1);
+}
+
+static int riscv_iommu_add_device(uint8_t devfn, struct device *dev)
+{
+    struct iommu_fwspec *fwspec = dev_iommu_fwspec_get(dev);
+    struct riscv_iommu_master *master;
+    struct riscv_iommu_device *iommu;
+
+    if ( !fwspec )
+        return -ENODEV;
+
+    iommu = riscv_iommu_find(fwspec->iommu_dev);
+    if ( !iommu )
+        return -ENODEV;
+
+    if ( dt_device_is_protected(dev_to_dt(dev)) )
+    {
+        dev_print(XENLOG_ERR, dev, "already added to the IOMMU\n");
+        return -EEXIST;
+    }
+
+    master = xzalloc(struct riscv_iommu_master);
+    if ( !master )
+        return -ENOMEM;
+
+    master->dev = dev;
+    master->iommu = iommu;
+    fwspec->iommu_priv = master;
+
+    /* Let Xen know that the master device is protected by an IOMMU. */
+    dt_device_set_protected(dev_to_dt(dev), true);
+
+    dev_print(XENLOG_INFO, dev, "added to %s with %u device ID(s)\n",
+              dt_node_full_name(dev_to_dt(iommu->dev)), fwspec->num_ids);
+
+    return 0;
+}
+
 static int riscv_iommu_domain_init(struct domain *d)
 {
+    struct riscv_iommu_domain *rd = xzalloc(struct riscv_iommu_domain);
+
+    if ( !rd )
+        return -ENOMEM;
+
+    spin_lock_init(&rd->lock);
+    INIT_LIST_HEAD(&rd->masters);
+
+    dom_iommu(d)->arch.priv = rd;
+
     /*
      * TODO: check that the IOMMU walks the in-memory data structures, the
      * page tables included, coherently with the harts: the RISC-V IOMMU
@@ -672,6 +1197,15 @@ static int riscv_iommu_domain_init(struct domain *d)
 
 static void riscv_iommu_domain_teardown(struct domain *d)
 {
+    struct riscv_iommu_domain *rd = dom_iommu(d)->arch.priv;
+
+    /* riscv_iommu_domain_init() failed or wasn't called. */
+    if ( !rd )
+        return;
+
+    ASSERT(list_empty(&rd->masters));
+
+    XFREE(dom_iommu(d)->arch.priv);
 }
 
 static const struct iommu_ops riscv_iommu_ops = {
@@ -679,6 +1213,10 @@ static const struct iommu_ops riscv_iommu_ops = {
     .init = riscv_iommu_domain_init,
     .hwdom_init = arch_iommu_hwdom_init,
     .teardown = riscv_iommu_domain_teardown,
+    .assign_device = riscv_iommu_assign_device,
+    .reassign_device = riscv_iommu_reassign_device,
+    .dt_xlate = riscv_iommu_dt_xlate,
+    .add_device = riscv_iommu_add_device,
 };
 
 /* Probe */
@@ -809,6 +1347,9 @@ static int __init riscv_iommu_probe(struct dt_device_node *np)
         return -ENOMEM;
 
     iommu->dev = dt_to_dev(np);
+    spin_lock_init(&iommu->cmdq.lock);
+    spin_lock_init(&iommu->ddt_lock);
+    INIT_LIST_HEAD(&iommu->list);
 
     rc = dt_device_get_paddr(np, 0, &addr, &size);
     if ( rc )
@@ -864,6 +1405,10 @@ static int __init riscv_iommu_probe(struct dt_device_node *np)
     rc = riscv_iommu_enable_ddt(iommu);
     if ( rc )
         goto fail;
+
+    spin_lock(&riscv_iommu_list_lock);
+    list_add(&iommu->list, &riscv_iommu_list);
+    spin_unlock(&riscv_iommu_list_lock);
 
     iommu_info(iommu, "initialized, %u wired interrupt(s)\n", iommu->nr_wsi);
 
