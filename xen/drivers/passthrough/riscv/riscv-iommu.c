@@ -7,7 +7,8 @@
  *  - single stage (G-stage only) translation, the G-stage page tables are
  *    shared with the P2M;
  *  - 1, 2 and 3 level device directory tables;
- *  - wired interrupts.
+ *  - wired interrupts;
+ *  - SiFive IOMMU-22 custom initialization and 2-cell bindings.
  *
  * Not supported (yet):
  *  - first stage translation and process directory tables;
@@ -88,6 +89,11 @@ struct riscv_iommu_master {
     /* Domain the master is assigned to, NULL if none */
     struct domain *d;
     struct list_head list;
+    /*
+     * Translation options of each device ID, from the second cell of the
+     * "iommus" specifiers (SiFive IOMMU-22 bindings, #iommu-cells == 2).
+     */
+    uint32_t opts[];
 };
 
 /* Device directory index geometry, see "Device-directory-table (DDT)" */
@@ -895,6 +901,27 @@ static void riscv_iommu_free_irqs(struct riscv_iommu_device *iommu)
         release_irq(iommu->irqs[i], iommu);
 }
 
+/*
+ * SiFive IOMMU-22
+ */
+
+static int riscv_iommu_sifive_init(struct riscv_iommu_device *iommu)
+{
+    uint32_t val = iommu_read32(iommu, RISCV_IOMMU_REG_CUSTOM_VID);
+
+    if ( val != RISCV_IOMMU_CUSTOM_VID_DEFAULT )
+    {
+        iommu_err(iommu, "unexpected SiFive version ID %#x\n", val);
+        return -EINVAL;
+    }
+
+    iommu_write32(iommu, RISCV_IOMMU_REG_CUSTOM,
+                  MASK_INSR(4, RISCV_IOMMU_CUSTOM_TIMEOUT) |
+                  RISCV_IOMMU_CUSTOM_CG_DIS);
+
+    return 0;
+}
+
 /* Device assignment */
 
 static uint64_t riscv_iommu_gstage_cap(unsigned int hgatp_mode)
@@ -1015,6 +1042,9 @@ static int riscv_iommu_attach(struct domain *d,
             rc = -EBUSY;
             break;
         }
+
+        if ( iommu->tc_opts && (master->opts[i] & RISCV_IOMMU_OPTS_TC_DTF) )
+            tc |= RISCV_IOMMU_DC_TC_DTF;
 
         dc->iohgatp = iohgatp;
         dc->ta = 0;         /* PSCID is unused: first stage is Bare */
@@ -1142,7 +1172,7 @@ static int riscv_iommu_dt_xlate(struct device *dev,
     if ( !iommu )
         return -ENODEV;
 
-    if ( args->args_count != 1 )
+    if ( args->args_count != (iommu->tc_opts ? 2 : 1) )
         return -EINVAL;
 
     if ( !riscv_iommu_devid_valid(iommu, devid) )
@@ -1161,6 +1191,7 @@ static int riscv_iommu_add_device(uint8_t devfn, struct device *dev)
     struct iommu_fwspec *fwspec = dev_iommu_fwspec_get(dev);
     struct riscv_iommu_master *master;
     struct riscv_iommu_device *iommu;
+    unsigned int i;
 
     if ( !fwspec )
         return -ENODEV;
@@ -1175,9 +1206,32 @@ static int riscv_iommu_add_device(uint8_t devfn, struct device *dev)
         return -EEXIST;
     }
 
-    master = xzalloc(struct riscv_iommu_master);
+    master = xzalloc_flex_struct(struct riscv_iommu_master, opts,
+                                 iommu->tc_opts ? fwspec->num_ids : 0);
     if ( !master )
         return -ENOMEM;
+
+    /*
+     * The translation options of the 2-cell bindings have no place in the
+     * fwspec: read them again from the "iommus" property. All its entries
+     * refer to this IOMMU, in the order of fwspec->ids[].
+     */
+    for ( i = 0; iommu->tc_opts && i < fwspec->num_ids; i++ )
+    {
+        struct dt_phandle_args spec;
+
+        if ( dt_parse_phandle_with_args(dev_to_dt(dev), "iommus",
+                                        "#iommu-cells", i, &spec) ||
+             spec.np != dev_to_dt(iommu->dev) || spec.args_count != 2 ||
+             spec.args[0] != fwspec->ids[i] )
+        {
+            dev_print(XENLOG_ERR, dev, "unexpected \"iommus\" entry %u\n", i);
+            xfree(master);
+            return -EINVAL;
+        }
+
+        master->opts[i] = spec.args[1];
+    }
 
     master->dev = dev;
     master->iommu = iommu;
@@ -1304,11 +1358,14 @@ static int riscv_iommu_hw_init(struct riscv_iommu_device *iommu)
     uint64_t ddtp;
     uint32_t cells;
 
-    if ( !dt_property_read_u32(np, "#iommu-cells", &cells) || cells != 1 )
+    /* Only the SiFive IOMMU-22 bindings have a second, options, cell. */
+    if ( !dt_property_read_u32(np, "#iommu-cells", &cells) ||
+         (cells != 1 && (cells != 2 || !iommu->sifive_iommu_22)) )
     {
         iommu_err(iommu, "missing or invalid #iommu-cells\n");
         return -EINVAL;
     }
+    iommu->tc_opts = cells == 2;
 
     iommu->caps = iommu_read64(iommu, RISCV_IOMMU_REG_CAP);
     version = MASK_EXTR(iommu->caps, RISCV_IOMMU_CAP_VERSION);
@@ -1441,9 +1498,18 @@ static int __init riscv_iommu_probe(struct dt_device_node *np)
         goto fail;
     }
 
+    iommu->sifive_iommu_22 = dt_device_is_compatible(np, "sifive,iommu-22");
+
     rc = riscv_iommu_hw_init(iommu);
     if ( rc )
         goto fail;
+
+    if ( iommu->sifive_iommu_22 )
+    {
+        rc = riscv_iommu_sifive_init(iommu);
+        if ( rc )
+            goto fail;
+    }
 
     /*
      * riscv_iommu_init_irqs() sets fctl.WSI, which mustn't be changed once
@@ -1496,6 +1562,7 @@ static int __init riscv_iommu_probe(struct dt_device_node *np)
 
 static const struct dt_device_match riscv_iommu_dt_match[] __initconst = {
     DT_MATCH_COMPATIBLE("riscv,iommu"),
+    DT_MATCH_COMPATIBLE("sifive,iommu-22"),
     { /* sentinel */ },
 };
 

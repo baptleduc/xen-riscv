@@ -4,7 +4,7 @@ config RISCV_IOMMU
 	default y
 	help
 	  Support for implementations of the RISC-V IOMMU architecture
-	  specification v1.0.
+	  specification v1.0, including the SiFive IOMMU-22.
 
 	  Say Y here if your SoC includes an IOMMU device implementing the
 	  RISC-V IOMMU architecture.
