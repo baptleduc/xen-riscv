@@ -11,7 +11,9 @@
 
 #include <xen/bitops.h>
 #include <xen/const.h>
+#include <xen/list.h>
 #include <xen/macros.h>
+#include <xen/spinlock.h>
 #include <xen/types.h>
 
 /* Supported version: v1.0 */
@@ -99,14 +101,28 @@
 #define RISCV_IOMMU_ICVEC_PMIV          GENMASK_ULL(11, 8)
 #define RISCV_IOMMU_ICVEC_PIV           GENMASK_ULL(15, 12)
 
+/* Device context: translation control */
+#define RISCV_IOMMU_DC_TC_V             BIT(0, ULL)
+
 /* Commands */
 #define RISCV_IOMMU_CMD_OPCODE          GENMASK_ULL(6, 0)
 #define RISCV_IOMMU_CMD_FUNC            GENMASK_ULL(9, 7)
+
+#define RISCV_IOMMU_CMD_IOTINVAL_OPCODE 1
+#define RISCV_IOMMU_CMD_IOTINVAL_FUNC_VMA 0
+#define RISCV_IOMMU_CMD_IOTINVAL_FUNC_GVMA 1
+#define RISCV_IOMMU_CMD_IOTINVAL_GV     BIT(33, ULL)
+#define RISCV_IOMMU_CMD_IOTINVAL_GSCID  GENMASK_ULL(59, 44)
 
 #define RISCV_IOMMU_CMD_IOFENCE_OPCODE  2
 #define RISCV_IOMMU_CMD_IOFENCE_FUNC_C  0
 #define RISCV_IOMMU_CMD_IOFENCE_PR      BIT(12, ULL)
 #define RISCV_IOMMU_CMD_IOFENCE_PW      BIT(13, ULL)
+
+#define RISCV_IOMMU_CMD_IODIR_OPCODE    3
+#define RISCV_IOMMU_CMD_IODIR_FUNC_INVAL_DDT 0
+#define RISCV_IOMMU_CMD_IODIR_DV        BIT(33, ULL)
+#define RISCV_IOMMU_CMD_IODIR_DID       GENMASK_ULL(63, 40)
 
 /* Fault queue record */
 #define RISCV_IOMMU_FQ_HDR_CAUSE        GENMASK_ULL(11, 0)
@@ -131,10 +147,63 @@
 #define RISCV_IOMMU_FQ_CAUSE_INTERNAL_DP_ERROR      272
 #define RISCV_IOMMU_FQ_CAUSE_PT_CORRUPTED           274
 
+/*
+ * Device context in the extended format (64 bytes). The base format
+ * (32 bytes) only has the fields up to fsc.
+ */
+struct riscv_iommu_dc {
+    uint64_t tc;
+    uint64_t iohgatp;
+    uint64_t ta;
+    uint64_t fsc;
+    uint64_t msiptp;
+    uint64_t msi_addr_mask;
+    uint64_t msi_addr_pattern;
+    uint64_t reserved;
+};
+
 struct riscv_iommu_command {
     uint64_t dword0;
     uint64_t dword1;
 };
+
+/*
+ * Invalidate the first-stage translations cached for all the host address
+ * spaces, i.e. for the device contexts with a Bare G-stage.
+ */
+static inline void riscv_iommu_cmd_iotinval_vma_all(
+    struct riscv_iommu_command *cmd)
+{
+    cmd->dword0 = MASK_INSR(RISCV_IOMMU_CMD_IOTINVAL_OPCODE,
+                            RISCV_IOMMU_CMD_OPCODE) |
+                  MASK_INSR(RISCV_IOMMU_CMD_IOTINVAL_FUNC_VMA,
+                            RISCV_IOMMU_CMD_FUNC);
+    cmd->dword1 = 0;
+}
+
+/* Invalidate the G-stage translations cached for all the GSCIDs. */
+static inline void riscv_iommu_cmd_iotinval_gvma_all(
+    struct riscv_iommu_command *cmd)
+{
+    cmd->dword0 = MASK_INSR(RISCV_IOMMU_CMD_IOTINVAL_OPCODE,
+                            RISCV_IOMMU_CMD_OPCODE) |
+                  MASK_INSR(RISCV_IOMMU_CMD_IOTINVAL_FUNC_GVMA,
+                            RISCV_IOMMU_CMD_FUNC);
+    cmd->dword1 = 0;
+}
+
+/* Invalidate the G-stage translations cached for gscid. */
+static inline void riscv_iommu_cmd_iotinval_gvma(
+    struct riscv_iommu_command *cmd, unsigned int gscid)
+{
+    cmd->dword0 = MASK_INSR(RISCV_IOMMU_CMD_IOTINVAL_OPCODE,
+                            RISCV_IOMMU_CMD_OPCODE) |
+                  MASK_INSR(RISCV_IOMMU_CMD_IOTINVAL_FUNC_GVMA,
+                            RISCV_IOMMU_CMD_FUNC) |
+                  RISCV_IOMMU_CMD_IOTINVAL_GV |
+                  MASK_INSR(gscid, RISCV_IOMMU_CMD_IOTINVAL_GSCID);
+    cmd->dword1 = 0;
+}
 
 /*
  * With PR and PW, the IOFENCE.C also completes only once the reads and writes
@@ -152,6 +221,30 @@ static inline void riscv_iommu_cmd_iofence(struct riscv_iommu_command *cmd)
     cmd->dword1 = 0;
 }
 
+/* Invalidate the device context cached for devid. */
+static inline void riscv_iommu_cmd_iodir_inval_ddt(
+    struct riscv_iommu_command *cmd, uint32_t devid)
+{
+    cmd->dword0 = MASK_INSR(RISCV_IOMMU_CMD_IODIR_OPCODE,
+                            RISCV_IOMMU_CMD_OPCODE) |
+                  MASK_INSR(RISCV_IOMMU_CMD_IODIR_FUNC_INVAL_DDT,
+                            RISCV_IOMMU_CMD_FUNC) |
+                  RISCV_IOMMU_CMD_IODIR_DV |
+                  MASK_INSR(devid, RISCV_IOMMU_CMD_IODIR_DID);
+    cmd->dword1 = 0;
+}
+
+/* Invalidate the device contexts cached for all the device IDs. */
+static inline void riscv_iommu_cmd_iodir_inval_ddt_all(
+    struct riscv_iommu_command *cmd)
+{
+    cmd->dword0 = MASK_INSR(RISCV_IOMMU_CMD_IODIR_OPCODE,
+                            RISCV_IOMMU_CMD_OPCODE) |
+                  MASK_INSR(RISCV_IOMMU_CMD_IODIR_FUNC_INVAL_DDT,
+                            RISCV_IOMMU_CMD_FUNC);
+    cmd->dword1 = 0;
+}
+
 struct riscv_iommu_fq_record {
     uint64_t hdr;
     uint64_t reserved;
@@ -164,11 +257,13 @@ struct riscv_iommu_queue {
     unsigned int order;     /* Allocation order, in pages */
     unsigned int mask;      /* Number of entries - 1 */
     unsigned int tail;      /* Shadow of the producer index (CQ only) */
+    spinlock_t lock;        /* Serializes the senders (CQ only) */
 };
 
 struct riscv_iommu_device {
     struct device *dev;
     void __iomem *regs;
+    struct list_head list;
 
     uint64_t caps;
     uint32_t fctl;
@@ -189,6 +284,7 @@ struct riscv_iommu_device {
     unsigned int ddt_levels;    /* Number of non-leaf levels */
     bool extended_dc;           /* 64-byte device contexts */
     void *ddt_root;
+    spinlock_t ddt_lock;
 };
 
 #endif /* RISCV_IOMMU_PRIVATE_H */
