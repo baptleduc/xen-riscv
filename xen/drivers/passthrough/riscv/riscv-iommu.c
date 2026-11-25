@@ -10,6 +10,7 @@
 #include <xen/irq.h>
 #include <xen/lib.h>
 #include <xen/mm.h>
+#include <xen/param.h>
 #include <xen/sched.h>
 #include <xen/sizes.h>
 #include <xen/time.h>
@@ -37,8 +38,16 @@
         iommu_print(XENLOG_DEBUG, iommu, fmt, ## __VA_ARGS__);          \
 } while ( false )
 
-/* Physical address to PPN[53:10] conversion */
+/* PPN[53:10] <-> physical address conversions */
 #define phys_to_ppn(pa)     MASK_INSR(paddr_to_pfn(pa), GENMASK_ULL(53, 10))
+#define ppn_to_phys(ppn)    pfn_to_paddr(MASK_EXTR(ppn, GENMASK_ULL(53, 10)))
+
+/*
+ * Number of device directory levels to use (1, 2 or 3). The IOMMU may
+ * support less, in that case the deepest supported mode is used.
+ */
+static unsigned int __initdata ddt_levels = 3;
+integer_param("riscv-iommu-ddt-levels", ddt_levels);
 
 static uint32_t iommu_read32(const struct riscv_iommu_device *iommu,
                              unsigned int off)
@@ -201,6 +210,35 @@ static int riscv_iommu_cmdq_check(struct riscv_iommu_device *iommu)
                   iommu_read32(iommu, RISCV_IOMMU_REG_CQCSR));
 
     return rc;
+}
+
+/*
+ * Send a command and wait for it to have taken effect.
+ *
+ * The IOMMU fetches commands in order but may execute them out of order, so
+ * cqh moving past a command doesn't mean that it has been executed: wait for
+ * an IOFENCE.C posted after it. cmdq.lock is held all along, so that the
+ * commands of other CPUs don't get in between.
+ *
+ * Like Linux, a command which doesn't complete within RISCV_IOMMU_TIMEOUT,
+ * e.g. on an error of the queue, is only reported.
+ */
+static void riscv_iommu_cmd_send(struct riscv_iommu_device *iommu,
+                                 const struct riscv_iommu_command *cmd)
+{
+    int rc;
+
+    spin_lock(&iommu->cmdq.lock);
+
+    rc = riscv_iommu_cmdq_post(iommu, cmd);
+    if ( !rc )
+        rc = riscv_iommu_cmdq_sync(iommu);
+
+    spin_unlock(&iommu->cmdq.lock);
+
+    if ( rc )
+        iommu_err(iommu, "command %#"PRIx64" %#"PRIx64" not completed\n",
+                  cmd->dword0, cmd->dword1);
 }
 
 /* Fault queue */
@@ -368,6 +406,108 @@ static void riscv_iommu_irq_handler(int irq, void *dev_id)
         iommu_write32(iommu, RISCV_IOMMU_REG_IPSR, unexpected);
         iommu_warn(iommu, "unexpected interrupt, ipsr %#x\n", ipsr);
     }
+}
+
+/* Device directory table */
+
+static void riscv_iommu_free_ddt(void *table, unsigned int level)
+{
+    unsigned int i;
+
+    if ( level )
+    {
+        const uint64_t *ddte = table;
+
+        for ( i = 0; i < PAGE_SIZE / sizeof(*ddte); i++ )
+            if ( ddte[i] & RISCV_IOMMU_DDTE_V )
+                riscv_iommu_free_ddt(maddr_to_virt(ppn_to_phys(ddte[i])),
+                                     level - 1);
+    }
+
+    free_xenheap_page(table);
+}
+
+static int riscv_iommu_enable_ddt(struct riscv_iommu_device *iommu)
+{
+    /* The mode of the requested number of levels. */
+    unsigned int mode = RISCV_IOMMU_DDTP_MODE_1LVL + ddt_levels - 1;
+    struct riscv_iommu_command cmd;
+    uint64_t ddtp;
+
+    if ( mode < RISCV_IOMMU_DDTP_MODE_1LVL ||
+         mode > RISCV_IOMMU_DDTP_MODE_3LVL )
+    {
+        iommu_warn(iommu, "invalid riscv-iommu-ddt-levels=%u, using 3\n",
+                   ddt_levels);
+        mode = RISCV_IOMMU_DDTP_MODE_3LVL;
+    }
+
+    /* The extended format of the device context comes with MSI_FLAT. */
+    iommu->extended_dc = iommu->caps & RISCV_IOMMU_CAP_MSI_FLAT;
+
+    iommu->ddt_root = alloc_xenheap_page();
+    if ( !iommu->ddt_root )
+        return -ENOMEM;
+
+    clear_page(iommu->ddt_root);
+
+    /*
+     * The IOMMU may still cache device contexts and translations of a
+     * directory set up before, e.g. by the firmware: switching it Off
+     * doesn't drop them. Invalidate them all while it is still Off, so that
+     * none is used once the new directory is enabled:
+     * - IODIR.INVAL_DDT: the device contexts;
+     * - IOTINVAL.GVMA: the G-stage translations of all the GSCIDs;
+     * - IOTINVAL.VMA: the first-stage translations of the host address
+     *   spaces (Bare G-stage), which is what the firmware would set up.
+     */
+    riscv_iommu_cmd_iodir_inval_ddt_all(&cmd);
+    riscv_iommu_cmd_send(iommu, &cmd);
+    riscv_iommu_cmd_iotinval_gvma_all(&cmd);
+    riscv_iommu_cmd_send(iommu, &cmd);
+    riscv_iommu_cmd_iotinval_vma_all(&cmd);
+    riscv_iommu_cmd_send(iommu, &cmd);
+
+    /*
+     * DDTP.MODE is WARL: start from the requested number of levels and fall
+     * back to less levels if the IOMMU doesn't support it.
+     */
+    for ( ; mode >= RISCV_IOMMU_DDTP_MODE_1LVL; mode-- )
+    {
+        ddtp = phys_to_ppn(virt_to_maddr(iommu->ddt_root)) |
+               MASK_INSR(mode, RISCV_IOMMU_DDTP_MODE);
+
+        if ( riscv_iommu_write_ddtp(iommu, ddtp) )
+            goto fail;
+
+        ddtp = iommu_read64(iommu, RISCV_IOMMU_REG_DDTP);
+        if ( MASK_EXTR(ddtp, RISCV_IOMMU_DDTP_MODE) == mode )
+            break;
+    }
+
+    if ( mode < RISCV_IOMMU_DDTP_MODE_1LVL )
+    {
+        iommu_err(iommu, "no supported device directory mode\n");
+        goto fail;
+    }
+
+    iommu->ddt_mode = mode;
+    iommu->ddt_levels = mode - RISCV_IOMMU_DDTP_MODE_1LVL;
+
+    iommu_info(iommu, "%u-level device directory, %s device context\n",
+               iommu->ddt_levels + 1,
+               iommu->extended_dc ? "extended" : "base");
+
+    return 0;
+
+ fail:
+    /* The IOMMU may walk the directory until it is off: rather leak it. */
+    if ( !riscv_iommu_write_ddtp(iommu, MASK_INSR(RISCV_IOMMU_DDTP_MODE_OFF,
+                                                  RISCV_IOMMU_DDTP_MODE)) )
+        free_xenheap_page(iommu->ddt_root);
+    iommu->ddt_root = NULL;
+
+    return -EIO;
 }
 
 /* Queues */
@@ -714,6 +854,13 @@ static void riscv_iommu_free(struct riscv_iommu_device *iommu)
 {
     riscv_iommu_free_irqs(iommu);
 
+    /* The IOMMU may walk the directory until it is off: rather leak it. */
+    if ( iommu->ddt_root &&
+         !riscv_iommu_write_ddtp(iommu,
+                                 MASK_INSR(RISCV_IOMMU_DDTP_MODE_OFF,
+                                           RISCV_IOMMU_DDTP_MODE)) )
+        riscv_iommu_free_ddt(iommu->ddt_root, iommu->ddt_levels);
+
     riscv_iommu_queue_disable(iommu, &iommu->fq, RISCV_IOMMU_REG_FQB,
                               RISCV_IOMMU_REG_FQCSR, "fault");
     riscv_iommu_queue_disable(iommu, &iommu->cmdq, RISCV_IOMMU_REG_CQB,
@@ -747,6 +894,7 @@ static int __init riscv_iommu_probe(struct dt_device_node *np)
         return -ENOMEM;
 
     iommu->dev = dt_to_dev(np);
+    spin_lock_init(&iommu->cmdq.lock);
 
     rc = dt_device_get_paddr(np, 0, &addr, &size);
     if ( rc )
@@ -810,6 +958,14 @@ static int __init riscv_iommu_probe(struct dt_device_node *np)
                                   sizeof(struct riscv_iommu_fq_record),
                                   RISCV_IOMMU_REG_FQB, RISCV_IOMMU_REG_FQH,
                                   RISCV_IOMMU_REG_FQCSR, "fault");
+    if ( rc )
+        goto fail;
+
+    /*
+     * Once the DDT is enabled all the DMA of the devices behind the IOMMU
+     * is blocked until they get a valid device context.
+     */
+    rc = riscv_iommu_enable_ddt(iommu);
     if ( rc )
         goto fail;
 
