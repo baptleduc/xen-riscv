@@ -24,16 +24,27 @@
 #define RISCV_IOMMU_REG_CQB             0x0018
 #define RISCV_IOMMU_REG_CQH             0x0020
 #define RISCV_IOMMU_REG_CQT             0x0024
+#define RISCV_IOMMU_REG_FQB             0x0028
+#define RISCV_IOMMU_REG_FQH             0x0030
+#define RISCV_IOMMU_REG_FQT             0x0034
 #define RISCV_IOMMU_REG_CQCSR           0x0048
 #define RISCV_IOMMU_REG_FQCSR           0x004C
 #define RISCV_IOMMU_REG_PQCSR           0x0050
+#define RISCV_IOMMU_REG_IPSR            0x0054
+#define RISCV_IOMMU_REG_ICVEC           0x02F8
 
 /* Capabilities */
 #define RISCV_IOMMU_CAP_VERSION         GENMASK_ULL(7, 0)
 #define RISCV_IOMMU_CAP_SV39X4          BIT(17, ULL)
 #define RISCV_IOMMU_CAP_SV48X4          BIT(18, ULL)
 #define RISCV_IOMMU_CAP_SV57X4          BIT(19, ULL)
+#define RISCV_IOMMU_CAP_IGS             GENMASK_ULL(29, 28)
 #define RISCV_IOMMU_CAP_PAS             GENMASK_ULL(37, 32)
+
+/* Interrupt generation support (cap.IGS) */
+#define RISCV_IOMMU_CAP_IGS_MSI         0
+#define RISCV_IOMMU_CAP_IGS_WSI         1
+#define RISCV_IOMMU_CAP_IGS_BOTH        2
 
 /* Features control */
 #define RISCV_IOMMU_FCTL_BE             BIT(0, U)
@@ -55,8 +66,34 @@
 
 /* Command/fault/page-request queue CSRs */
 #define RISCV_IOMMU_QUEUE_EN            BIT(0, U)
+#define RISCV_IOMMU_QUEUE_IE            BIT(1, U)
+#define RISCV_IOMMU_QUEUE_MEM_FAULT     BIT(8, U)
+#define RISCV_IOMMU_QUEUE_OVERFLOW      BIT(9, U)
 #define RISCV_IOMMU_QUEUE_ACTIVE        BIT(16, U)
 #define RISCV_IOMMU_QUEUE_BUSY          BIT(17, U)
+
+#define RISCV_IOMMU_CQCSR_CMD_TO        BIT(9, U)
+#define RISCV_IOMMU_CQCSR_CMD_ILL       BIT(10, U)
+#define RISCV_IOMMU_CQCSR_ERRORS        (RISCV_IOMMU_QUEUE_MEM_FAULT | \
+                                         RISCV_IOMMU_CQCSR_CMD_TO | \
+                                         RISCV_IOMMU_CQCSR_CMD_ILL)
+
+/* Interrupt pending status / cause to vector mapping */
+#define RISCV_IOMMU_INTR_CQ             0
+#define RISCV_IOMMU_INTR_FQ             1
+#define RISCV_IOMMU_INTR_PM             2
+#define RISCV_IOMMU_INTR_PQ             3
+#define RISCV_IOMMU_INTR_COUNT          4U
+
+#define RISCV_IOMMU_IPSR_CIP            BIT(RISCV_IOMMU_INTR_CQ, U)
+#define RISCV_IOMMU_IPSR_FIP            BIT(RISCV_IOMMU_INTR_FQ, U)
+#define RISCV_IOMMU_IPSR_PMIP           BIT(RISCV_IOMMU_INTR_PM, U)
+#define RISCV_IOMMU_IPSR_PIP            BIT(RISCV_IOMMU_INTR_PQ, U)
+
+#define RISCV_IOMMU_ICVEC_CIV           GENMASK_ULL(3, 0)
+#define RISCV_IOMMU_ICVEC_FIV           GENMASK_ULL(7, 4)
+#define RISCV_IOMMU_ICVEC_PMIV          GENMASK_ULL(11, 8)
+#define RISCV_IOMMU_ICVEC_PIV           GENMASK_ULL(15, 12)
 
 /* Commands */
 #define RISCV_IOMMU_CMD_OPCODE          GENMASK_ULL(6, 0)
@@ -66,6 +103,29 @@
 #define RISCV_IOMMU_CMD_IOFENCE_FUNC_C  0
 #define RISCV_IOMMU_CMD_IOFENCE_PR      BIT(12, ULL)
 #define RISCV_IOMMU_CMD_IOFENCE_PW      BIT(13, ULL)
+
+/* Fault queue record */
+#define RISCV_IOMMU_FQ_HDR_CAUSE        GENMASK_ULL(11, 0)
+#define RISCV_IOMMU_FQ_HDR_TTYPE        GENMASK_ULL(39, 34)
+#define RISCV_IOMMU_FQ_HDR_DID          GENMASK_ULL(63, 40)
+
+/* Fault record causes */
+#define RISCV_IOMMU_FQ_CAUSE_INST_FAULT             1
+#define RISCV_IOMMU_FQ_CAUSE_RD_ADDR_MISALIGNED     4
+#define RISCV_IOMMU_FQ_CAUSE_RD_FAULT               5
+#define RISCV_IOMMU_FQ_CAUSE_WR_ADDR_MISALIGNED     6
+#define RISCV_IOMMU_FQ_CAUSE_WR_FAULT               7
+#define RISCV_IOMMU_FQ_CAUSE_INST_FAULT_VS          20
+#define RISCV_IOMMU_FQ_CAUSE_RD_FAULT_VS            21
+#define RISCV_IOMMU_FQ_CAUSE_WR_FAULT_VS            23
+#define RISCV_IOMMU_FQ_CAUSE_DMA_DISABLED           256
+#define RISCV_IOMMU_FQ_CAUSE_DDT_LOAD_FAULT         257
+#define RISCV_IOMMU_FQ_CAUSE_DDT_INVALID            258
+#define RISCV_IOMMU_FQ_CAUSE_DDT_MISCONFIGURED      259
+#define RISCV_IOMMU_FQ_CAUSE_TTYPE_BLOCKED          260
+#define RISCV_IOMMU_FQ_CAUSE_DDT_CORRUPTED          268
+#define RISCV_IOMMU_FQ_CAUSE_INTERNAL_DP_ERROR      272
+#define RISCV_IOMMU_FQ_CAUSE_PT_CORRUPTED           274
 
 struct riscv_iommu_command {
     uint64_t dword0;
@@ -88,6 +148,13 @@ static inline void riscv_iommu_cmd_iofence(struct riscv_iommu_command *cmd)
     cmd->dword1 = 0;
 }
 
+struct riscv_iommu_fq_record {
+    uint64_t hdr;
+    uint64_t reserved;
+    uint64_t iotval;
+    uint64_t iotval2;
+};
+
 struct riscv_iommu_queue {
     void *base;             /* Xen virtual address of the queue */
     unsigned int order;     /* Allocation order, in pages */
@@ -102,7 +169,16 @@ struct riscv_iommu_device {
     uint64_t caps;
     uint32_t fctl;
 
+    /*
+     * Wired interrupts: irqs[v] is the v-th interrupt of the device tree,
+     * which signals the causes mapped to vector v by the icvec register.
+     */
+    unsigned int nr_wsi;        /* Number of wired interrupts requested */
+    unsigned int irqs[RISCV_IOMMU_INTR_COUNT];
+    uint64_t icvec;             /* Cause to vector mapping, as read back */
+
     struct riscv_iommu_queue cmdq;
+    struct riscv_iommu_queue fq;
 };
 
 #endif /* RISCV_IOMMU_PRIVATE_H */

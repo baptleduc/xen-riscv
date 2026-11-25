@@ -27,3 +27,22 @@ config RISCV_IOMMU_CQ_ORDER
 	    1 => 8KiB    (512 commands)
 	    0 => 4KiB    (256 commands)
 	  The queue is shorter if the IOMMU supports fewer commands.
+
+config RISCV_IOMMU_FQ_ORDER
+	int "RISC-V IOMMU fault queue size (log2 of 4KiB pages)" if EXPERT
+	depends on RISCV_IOMMU
+	range 0 8
+	default 2
+	help
+	  Size of the fault queue, as a power of 2 of 4KiB pages. A fault
+	  record is 32 bytes:
+	    8 => 1MiB    (32768 records)
+	    7 => 512KiB  (16384 records)
+	    6 => 256KiB  (8192 records)
+	    5 => 128KiB  (4096 records)
+	    4 => 64KiB   (2048 records)
+	    3 => 32KiB   (1024 records)
+	    2 => 16KiB   (512 records, default)
+	    1 => 8KiB    (256 records)
+	    0 => 4KiB    (128 records)
+	  The queue is shorter if the IOMMU supports fewer records.
