@@ -38,6 +38,7 @@
 #define RISCV_IOMMU_CAP_SV39X4          BIT(17, ULL)
 #define RISCV_IOMMU_CAP_SV48X4          BIT(18, ULL)
 #define RISCV_IOMMU_CAP_SV57X4          BIT(19, ULL)
+#define RISCV_IOMMU_CAP_MSI_FLAT        BIT(22, ULL)
 #define RISCV_IOMMU_CAP_IGS             GENMASK_ULL(29, 28)
 #define RISCV_IOMMU_CAP_PAS             GENMASK_ULL(37, 32)
 
@@ -60,6 +61,9 @@
 #define RISCV_IOMMU_DDTP_MODE_1LVL      2
 #define RISCV_IOMMU_DDTP_MODE_2LVL      3
 #define RISCV_IOMMU_DDTP_MODE_3LVL      4
+
+/* Non-leaf device directory entry */
+#define RISCV_IOMMU_DDTE_V              BIT(0, ULL)
 
 /* Queue base registers (CQB/FQB/PQB) */
 #define RISCV_IOMMU_QUEUE_LOG2SZ        GENMASK_ULL(4, 0)
@@ -179,6 +183,12 @@ struct riscv_iommu_device {
 
     struct riscv_iommu_queue cmdq;
     struct riscv_iommu_queue fq;
+
+    /* Device directory table */
+    unsigned int ddt_mode;
+    unsigned int ddt_levels;    /* Number of non-leaf levels */
+    bool extended_dc;           /* 64-byte device contexts */
+    void *ddt_root;
 };
 
 #endif /* RISCV_IOMMU_PRIVATE_H */
