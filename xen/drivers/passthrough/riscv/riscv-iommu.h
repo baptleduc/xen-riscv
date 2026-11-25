@@ -11,6 +11,7 @@
 
 #include <xen/bitops.h>
 #include <xen/const.h>
+#include <xen/list.h>
 #include <xen/macros.h>
 #include <xen/spinlock.h>
 #include <xen/types.h>
@@ -218,6 +219,7 @@ struct riscv_iommu_queue {
 struct riscv_iommu_device {
     struct device *dev;
     void __iomem *regs;
+    struct list_head list;
 
     uint64_t caps;
     uint32_t fctl;

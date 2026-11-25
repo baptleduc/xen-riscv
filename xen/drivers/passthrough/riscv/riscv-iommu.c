@@ -7,8 +7,10 @@
 
 #include <xen/device_tree.h>
 #include <xen/iommu.h>
+#include <xen/iommu-fwspec.h>
 #include <xen/irq.h>
 #include <xen/lib.h>
+#include <xen/list.h>
 #include <xen/mm.h>
 #include <xen/param.h>
 #include <xen/sched.h>
@@ -38,6 +40,10 @@
         iommu_print(XENLOG_DEBUG, iommu, fmt, ## __VA_ARGS__);          \
 } while ( false )
 
+#define dev_print(lvl, dev, fmt, ...)                                       \
+    printk(lvl "riscv-iommu: %s: " fmt, dt_node_full_name(dev_to_dt(dev)),  \
+           ## __VA_ARGS__)
+
 /* PPN[53:10] <-> physical address conversions */
 #define phys_to_ppn(pa)     MASK_INSR(paddr_to_pfn(pa), GENMASK_ULL(53, 10))
 #define ppn_to_phys(ppn)    pfn_to_paddr(MASK_EXTR(ppn, GENMASK_ULL(53, 10)))
@@ -48,6 +54,33 @@
  */
 static unsigned int __initdata ddt_levels = 3;
 integer_param("riscv-iommu-ddt-levels", ddt_levels);
+
+static DEFINE_SPINLOCK(riscv_iommu_list_lock);
+static LIST_HEAD(riscv_iommu_list);
+
+/* Per master data, kept in iommu_fwspec->iommu_priv */
+struct riscv_iommu_master {
+    struct device *dev;
+    struct riscv_iommu_device *iommu;
+};
+
+/* Device directory index geometry, see "Device-directory-table (DDT)" */
+struct riscv_iommu_ddi {
+    unsigned int shift;
+    unsigned int width;
+};
+
+static const struct riscv_iommu_ddi ddi_base[] = {
+    { .shift = 0,  .width = 7 },
+    { .shift = 7,  .width = 9 },
+    { .shift = 16, .width = 8 },
+};
+
+static const struct riscv_iommu_ddi ddi_ext[] = {
+    { .shift = 0,  .width = 6 },
+    { .shift = 6,  .width = 9 },
+    { .shift = 15, .width = 9 },
+};
 
 static uint32_t iommu_read32(const struct riscv_iommu_device *iommu,
                              unsigned int off)
@@ -116,6 +149,24 @@ static int riscv_iommu_write_ddtp(const struct riscv_iommu_device *iommu,
     iommu_write64(iommu, RISCV_IOMMU_REG_DDTP, ddtp);
 
     return riscv_iommu_wait_ddtp(iommu);
+}
+
+static struct riscv_iommu_device *riscv_iommu_find(const struct device *dev)
+{
+    struct riscv_iommu_device *iommu, *found = NULL;
+
+    spin_lock(&riscv_iommu_list_lock);
+    list_for_each_entry ( iommu, &riscv_iommu_list, list )
+    {
+        if ( iommu->dev == dev )
+        {
+            found = iommu;
+            break;
+        }
+    }
+    spin_unlock(&riscv_iommu_list_lock);
+
+    return found;
 }
 
 /*
@@ -409,6 +460,21 @@ static void riscv_iommu_irq_handler(int irq, void *dev_id)
 }
 
 /* Device directory table */
+
+static const struct riscv_iommu_ddi *
+riscv_iommu_ddi(const struct riscv_iommu_device *iommu)
+{
+    return iommu->extended_dc ? ddi_ext : ddi_base;
+}
+
+static bool riscv_iommu_devid_valid(const struct riscv_iommu_device *iommu,
+                                    uint32_t devid)
+{
+    const struct riscv_iommu_ddi *ddi = riscv_iommu_ddi(iommu);
+    unsigned int l = iommu->ddt_levels;
+
+    return devid < BIT(ddi[l].shift + ddi[l].width, ULL);
+}
 
 static void riscv_iommu_free_ddt(void *table, unsigned int level)
 {
@@ -734,6 +800,68 @@ static void riscv_iommu_free_irqs(struct riscv_iommu_device *iommu)
         release_irq(iommu->irqs[i], iommu);
 }
 
+/* Device assignment */
+
+static int riscv_iommu_dt_xlate(struct device *dev,
+                                const struct dt_phandle_args *args)
+{
+    struct iommu_fwspec *fwspec = dev_iommu_fwspec_get(dev);
+    struct riscv_iommu_device *iommu = riscv_iommu_find(fwspec->iommu_dev);
+    uint32_t devid = args->args[0];
+
+    if ( !iommu )
+        return -ENODEV;
+
+    if ( args->args_count != 1 )
+        return -EINVAL;
+
+    if ( !riscv_iommu_devid_valid(iommu, devid) )
+    {
+        dev_print(XENLOG_ERR, dev,
+                  "devid %#x too large for the %u-level DDT\n",
+                  devid, iommu->ddt_levels + 1);
+        return -ERANGE;
+    }
+
+    return iommu_fwspec_add_ids(dev, &devid, 1);
+}
+
+static int riscv_iommu_add_device(uint8_t devfn, struct device *dev)
+{
+    struct iommu_fwspec *fwspec = dev_iommu_fwspec_get(dev);
+    struct riscv_iommu_master *master;
+    struct riscv_iommu_device *iommu;
+
+    if ( !fwspec )
+        return -ENODEV;
+
+    iommu = riscv_iommu_find(fwspec->iommu_dev);
+    if ( !iommu )
+        return -ENODEV;
+
+    if ( dt_device_is_protected(dev_to_dt(dev)) )
+    {
+        dev_print(XENLOG_ERR, dev, "already added to the IOMMU\n");
+        return -EEXIST;
+    }
+
+    master = xvzalloc(struct riscv_iommu_master);
+    if ( !master )
+        return -ENOMEM;
+
+    master->dev = dev;
+    master->iommu = iommu;
+    fwspec->iommu_priv = master;
+
+    /* Let Xen know that the master device is protected by an IOMMU. */
+    dt_device_set_protected(dev_to_dt(dev), true);
+
+    dev_print(XENLOG_INFO, dev, "added to %s with %u device ID(s)\n",
+              dt_node_full_name(dev_to_dt(iommu->dev)), fwspec->num_ids);
+
+    return 0;
+}
+
 static int riscv_iommu_domain_init(struct domain *d)
 {
     /*
@@ -756,6 +884,8 @@ static const struct iommu_ops riscv_iommu_ops = {
     .init = riscv_iommu_domain_init,
     .hwdom_init = arch_iommu_hwdom_init,
     .teardown = riscv_iommu_domain_teardown,
+    .dt_xlate = riscv_iommu_dt_xlate,
+    .add_device = riscv_iommu_add_device,
 };
 
 /* Probe */
@@ -895,6 +1025,7 @@ static int __init riscv_iommu_probe(struct dt_device_node *np)
 
     iommu->dev = dt_to_dev(np);
     spin_lock_init(&iommu->cmdq.lock);
+    INIT_LIST_HEAD(&iommu->list);
 
     rc = dt_device_get_paddr(np, 0, &addr, &size);
     if ( rc )
