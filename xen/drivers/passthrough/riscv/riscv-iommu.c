@@ -28,6 +28,15 @@
     iommu_print(XENLOG_ERR, iommu, fmt, ## __VA_ARGS__)
 #define iommu_info(iommu, fmt, ...)                                     \
     iommu_print(XENLOG_INFO, iommu, fmt, ## __VA_ARGS__)
+#ifdef CONFIG_DEBUG
+#define iommu_dbg(iommu, fmt, ...)                                      \
+    iommu_print(XENLOG_INFO, iommu, fmt, ## __VA_ARGS__)
+#else
+#define iommu_dbg(iommu, fmt, ...)  ((void)(iommu))
+#endif
+
+/* Physical address to PPN[53:10] conversion */
+#define phys_to_ppn(pa)     MASK_INSR(paddr_to_pfn(pa), GENMASK_ULL(53, 10))
 
 static uint32_t iommu_read32(const struct riscv_iommu_device *iommu,
                              unsigned int off)
@@ -80,6 +89,201 @@ static int riscv_iommu_write_ddtp(const struct riscv_iommu_device *iommu,
         }
         cpu_relax();
     }
+
+    return 0;
+}
+
+/*
+ * Wait for the IOMMU not to be busy with a write to qcsr, as qcsr mustn't be
+ * written again before, and return its value then. A busy bit that never
+ * clears means a hung IOMMU: it isn't recovered.
+ */
+static int riscv_iommu_qcsr_wait_idle(const struct riscv_iommu_device *iommu,
+                                      unsigned int qcsr, uint32_t *csr)
+{
+    s_time_t deadline = NOW() + RISCV_IOMMU_TIMEOUT;
+
+    while ( (*csr = iommu_read32(iommu, qcsr)) & RISCV_IOMMU_QUEUE_BUSY )
+    {
+        if ( NOW() > deadline )
+            return -ETIMEDOUT;
+        cpu_relax();
+    }
+
+    return 0;
+}
+
+/* Command queue */
+
+/*
+ * Wait for cqh, the index of the next command the IOMMU will fetch, to reach
+ * idx. On an error the IOMMU stops processing the queue until the error is
+ * cleared: the wait then times out.
+ */
+static int riscv_iommu_cmdq_poll_head(const struct riscv_iommu_device *iommu,
+                                      unsigned int idx)
+{
+    s_time_t deadline = NOW() + RISCV_IOMMU_TIMEOUT;
+
+    while ( (iommu_read32(iommu, RISCV_IOMMU_REG_CQH) &
+             iommu->cmdq.mask) != idx )
+    {
+        if ( NOW() > deadline )
+            return -ETIMEDOUT;
+
+        cpu_relax();
+    }
+
+    return 0;
+}
+
+/* Write a command to the queue, which must have a free slot. */
+static void riscv_iommu_cmdq_write(struct riscv_iommu_device *iommu,
+                                   const struct riscv_iommu_command *cmd)
+{
+    struct riscv_iommu_queue *q = &iommu->cmdq;
+
+    ((struct riscv_iommu_command *)q->base)[q->tail] = *cmd;
+    q->tail = (q->tail + 1) & q->mask;
+
+    /* writel() orders the command write before the doorbell. */
+    iommu_write32(iommu, RISCV_IOMMU_REG_CQT, q->tail);
+}
+
+/*
+ * An IOFENCE.C on its own, in the empty queue, checks that the IOMMU fetches
+ * and executes commands: cqon doesn't mean that it can.
+ */
+static int riscv_iommu_cmdq_check(struct riscv_iommu_device *iommu)
+{
+    struct riscv_iommu_command fence;
+    int rc;
+
+    riscv_iommu_cmd_iofence(&fence);
+    riscv_iommu_cmdq_write(iommu, &fence);
+
+    rc = riscv_iommu_cmdq_poll_head(iommu, iommu->cmdq.tail);
+    if ( rc )
+        iommu_err(iommu, "command queue not processed (cqcsr %#x)\n",
+                  iommu_read32(iommu, RISCV_IOMMU_REG_CQCSR));
+
+    return rc;
+}
+
+/* Queues */
+
+/*
+ * Write qcsr once the IOMMU isn't busy with a previous write, wait for it to
+ * have processed this one, then check that the queue is on if enabled, off
+ * otherwise.
+ */
+static int riscv_iommu_write_qcsr(const struct riscv_iommu_device *iommu,
+                                  unsigned int qcsr, uint32_t val)
+{
+    uint32_t csr;
+    bool active;
+    int rc;
+
+    rc = riscv_iommu_qcsr_wait_idle(iommu, qcsr, &csr);
+    if ( rc )
+        return rc;
+
+    iommu_write32(iommu, qcsr, val);
+
+    rc = riscv_iommu_qcsr_wait_idle(iommu, qcsr, &csr);
+    if ( rc )
+        return rc;
+
+    active = !!(csr & RISCV_IOMMU_QUEUE_ACTIVE);
+
+    return (active == !!(val & RISCV_IOMMU_QUEUE_EN)) ? 0 : -EIO;
+}
+
+static void riscv_iommu_queue_disable(struct riscv_iommu_device *iommu,
+                                      struct riscv_iommu_queue *q,
+                                      unsigned int qb, unsigned int qcsr,
+                                      const char *name)
+{
+    if ( !q->base )
+        return;
+
+    /* The IOMMU may access the queue until it is off: rather leak it. */
+    if ( riscv_iommu_write_qcsr(iommu, qcsr, 0) )
+        iommu_err(iommu, "%s queue doesn't turn off, leaking it\n", name);
+    else
+    {
+        iommu_write64(iommu, qb, 0);
+        free_xenheap_pages(q->base, q->order);
+    }
+
+    q->base = NULL;
+}
+
+/*
+ * Allocate and enable a queue of 2^order pages (order being
+ * CONFIG_RISCV_IOMMU_{CQ,FQ}_ORDER), of which the IOMMU may use only a part
+ * if it doesn't support as many entries. qidx is the index register owned by
+ * software: the tail of the command queue, the head of the fault queue.
+ */
+static int riscv_iommu_queue_enable(struct riscv_iommu_device *iommu,
+                                    struct riscv_iommu_queue *q,
+                                    unsigned int order, size_t entry_size,
+                                    unsigned int qb, unsigned int qidx,
+                                    unsigned int qcsr, const char *name)
+{
+    /*
+     * Number of entries N of the queue, entry_size being a power of 2
+     * (16 bytes for a command, 32 for a fault record):
+     *   N = queue size / entry size
+     *     = 2^(PAGE_SHIFT + order) / 2^log2(entry_size)
+     *     = 2^(PAGE_SHIFT + order - log2(entry_size))
+     * log2sz is log2(N); the LOG2SZ-1 field of the queue base register holds
+     * log2(N) - 1.
+     */
+    unsigned int log2sz = PAGE_SHIFT + order - ilog2(entry_size);
+    unsigned int max_log2sz;
+    uint64_t base;
+
+    /* LOG2SZ-1 is WARL: discover the maximum supported queue size. */
+    iommu_write64(iommu, qb, RISCV_IOMMU_QUEUE_LOG2SZ);
+    max_log2sz = MASK_EXTR(iommu_read64(iommu, qb),
+                           RISCV_IOMMU_QUEUE_LOG2SZ) + 1;
+    if ( log2sz > max_log2sz )
+        log2sz = max_log2sz;
+
+    /* The queue must be aligned to its size: xenheap allocations are. */
+    q->base = alloc_xenheap_pages(order, 0);
+    if ( !q->base )
+        return -ENOMEM;
+
+    memset(q->base, 0, PAGE_SIZE << order);
+    q->order = order;
+    q->mask = BIT(log2sz, U) - 1;
+    q->tail = 0;
+
+    /* Read back the base register to check that the IOMMU accepted it. */
+    base = phys_to_ppn(virt_to_maddr(q->base)) |
+           MASK_INSR(log2sz - 1, RISCV_IOMMU_QUEUE_LOG2SZ);
+    iommu_write64(iommu, qb, base);
+    if ( iommu_read64(iommu, qb) != base )
+    {
+        iommu_err(iommu, "%s queue base not accepted\n", name);
+        free_xenheap_pages(q->base, order);
+        q->base = NULL;
+        return -ENODEV;
+    }
+
+    /* The index owned by software may have been left non-zero. */
+    iommu_write32(iommu, qidx, 0);
+
+    if ( riscv_iommu_write_qcsr(iommu, qcsr, RISCV_IOMMU_QUEUE_EN) )
+    {
+        iommu_err(iommu, "%s queue doesn't become active\n", name);
+        riscv_iommu_queue_disable(iommu, q, qb, qcsr, name);
+        return -EIO;
+    }
+
+    iommu_dbg(iommu, "%s queue: %u entries\n", name, q->mask + 1);
 
     return 0;
 }
@@ -205,6 +409,9 @@ static int riscv_iommu_hw_init(struct riscv_iommu_device *iommu)
 
 static void riscv_iommu_free(struct riscv_iommu_device *iommu)
 {
+    riscv_iommu_queue_disable(iommu, &iommu->cmdq, RISCV_IOMMU_REG_CQB,
+                              RISCV_IOMMU_REG_CQCSR, "command");
+
     if ( iommu->regs )
         iounmap(iommu->regs);
 
@@ -239,6 +446,18 @@ static int __init riscv_iommu_probe(struct dt_device_node *np)
     }
 
     rc = riscv_iommu_hw_init(iommu);
+    if ( rc )
+        goto fail;
+
+    rc = riscv_iommu_queue_enable(iommu, &iommu->cmdq,
+                                  CONFIG_RISCV_IOMMU_CQ_ORDER,
+                                  sizeof(struct riscv_iommu_command),
+                                  RISCV_IOMMU_REG_CQB, RISCV_IOMMU_REG_CQT,
+                                  RISCV_IOMMU_REG_CQCSR, "command");
+    if ( rc )
+        goto fail;
+
+    rc = riscv_iommu_cmdq_check(iommu);
     if ( rc )
         goto fail;
 
