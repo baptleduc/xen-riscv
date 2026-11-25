@@ -8,3 +8,22 @@ config RISCV_IOMMU
 
 	  Say Y here if your SoC includes an IOMMU device implementing the
 	  RISC-V IOMMU architecture.
+
+config RISCV_IOMMU_CQ_ORDER
+	int "RISC-V IOMMU command queue size (log2 of 4KiB pages)" if EXPERT
+	depends on RISCV_IOMMU
+	range 0 8
+	default 2
+	help
+	  Size of the command queue, as a power of 2 of 4KiB pages. A command
+	  is 16 bytes:
+	    8 => 1MiB    (65536 commands)
+	    7 => 512KiB  (32768 commands)
+	    6 => 256KiB  (16384 commands)
+	    5 => 128KiB  (8192 commands)
+	    4 => 64KiB   (4096 commands)
+	    3 => 32KiB   (2048 commands)
+	    2 => 16KiB   (1024 commands, default)
+	    1 => 8KiB    (512 commands)
+	    0 => 4KiB    (256 commands)
+	  The queue is shorter if the IOMMU supports fewer commands.
