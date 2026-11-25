@@ -101,8 +101,19 @@
 #define RISCV_IOMMU_ICVEC_PMIV          GENMASK_ULL(11, 8)
 #define RISCV_IOMMU_ICVEC_PIV           GENMASK_ULL(15, 12)
 
+/* SiFive IOMMU-22 custom registers */
+#define RISCV_IOMMU_REG_CUSTOM          0x000C
+#define RISCV_IOMMU_CUSTOM_TIMEOUT      GENMASK(7, 0)
+#define RISCV_IOMMU_CUSTOM_CG_DIS       BIT(14, U)
+#define RISCV_IOMMU_REG_CUSTOM_VID      0x02B0
+#define RISCV_IOMMU_CUSTOM_VID_DEFAULT  0x00000100
+
 /* Device context: translation control */
 #define RISCV_IOMMU_DC_TC_V             BIT(0, ULL)
+#define RISCV_IOMMU_DC_TC_DTF           BIT(4, ULL)
+
+/* Options of the second #iommu-cells cell (SiFive IOMMU-22 bindings) */
+#define RISCV_IOMMU_OPTS_TC_DTF         BIT(0, U)
 
 /* Commands */
 #define RISCV_IOMMU_CMD_OPCODE          GENMASK_ULL(6, 0)
@@ -267,6 +278,12 @@ struct riscv_iommu_device {
 
     uint64_t caps;
     uint32_t fctl;
+
+    /* SiFive IOMMU-22 with its custom registers and 2-cell bindings */
+    bool sifive_iommu_22;
+
+    /* #iommu-cells == 2: the second cell holds translation options */
+    bool tc_opts;
 
     /*
      * Wired interrupts: irqs[v] is the v-th interrupt of the device tree,
