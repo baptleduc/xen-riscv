@@ -37,6 +37,8 @@ config IPMMU_VMSA
 
 endif
 
+source "drivers/passthrough/riscv/Kconfig"
+
 config AMD_IOMMU
 	bool "AMD IOMMU" if EXPERT
 	depends on X86
