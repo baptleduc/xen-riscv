@@ -957,6 +957,8 @@ static void riscv_iommu_clear_dcs(struct riscv_iommu_master *master,
      * requires invalidating it once a DC using the GSCID is changed.
      * First-stage translation isn't supported for now, so IOTINVAL.GVMA
      * is enough.
+     * Also, riscv_iommu_iotlb_flush() won't flush this IOMMU once it has no
+     * master of the domain left.
      */
     riscv_iommu_cmd_iotinval_gvma(&cmd, gscid);
     riscv_iommu_cmd_send(iommu, &cmd);
@@ -1078,7 +1080,25 @@ static int riscv_iommu_assign_device(struct domain *d, uint8_t devfn,
 
     rc = riscv_iommu_attach(d, master);
     if ( !rc )
-        list_add(&master->list, &rd->masters);
+    {
+        struct list_head *pos = &rd->masters;
+        struct riscv_iommu_master *m;
+
+        /*
+         * Keep the masters grouped by IOMMU, for riscv_iommu_iotlb_flush()
+         * to flush each IOMMU only once.
+         */
+        list_for_each_entry ( m, &rd->masters, list )
+        {
+            if ( m->iommu == master->iommu )
+            {
+                pos = &m->list;
+                break;
+            }
+        }
+
+        list_add(&master->list, pos);
+    }
 
     spin_unlock(&rd->lock);
 
@@ -1208,13 +1228,68 @@ static void riscv_iommu_domain_teardown(struct domain *d)
     XFREE(dom_iommu(d)->arch.priv);
 }
 
+static int __must_check riscv_iommu_iotlb_flush(struct domain *d, dfn_t dfn,
+                                                unsigned long page_count,
+                                                unsigned int flush_flags)
+{
+    struct riscv_iommu_domain *rd = dom_iommu(d)->arch.priv;
+    struct riscv_iommu_master *master;
+    struct riscv_iommu_device *prev = NULL;
+    struct riscv_iommu_command cmd;
+
+    /* Nothing cached for mappings which have only been added. */
+    if ( !(flush_flags & IOMMU_FLUSHF_modified) )
+        return 0;
+
+    riscv_iommu_cmd_iotinval_gvma(&cmd, d->domain_id);
+
+    spin_lock(&rd->lock);
+
+    /*
+     * Invalidate the whole GSCID: per-address invalidation isn't worth it
+     * for the update rate of a shared P2M.
+     * The masters are grouped by IOMMU (see riscv_iommu_assign_device()),
+     * so each IOMMU is flushed only once.
+     */
+    list_for_each_entry ( master, &rd->masters, list )
+    {
+        if ( master->iommu == prev )
+            continue;
+
+        riscv_iommu_cmd_send(master->iommu, &cmd);
+        prev = master->iommu;
+    }
+
+    spin_unlock(&rd->lock);
+
+    return 0;
+}
+
+static int __must_check riscv_iommu_map_page(struct domain *d, dfn_t dfn,
+                                             mfn_t mfn, unsigned int flags,
+                                             unsigned int *flush_flags)
+{
+    /* The P2M is shared with the IOMMU: there is nothing to map. */
+    return -EOPNOTSUPP;
+}
+
+static int __must_check riscv_iommu_unmap_page(struct domain *d, dfn_t dfn,
+                                               unsigned int order,
+                                               unsigned int *flush_flags)
+{
+    return -EOPNOTSUPP;
+}
+
 static const struct iommu_ops riscv_iommu_ops = {
     .page_sizes = PAGE_SIZE_4K,
     .init = riscv_iommu_domain_init,
     .hwdom_init = arch_iommu_hwdom_init,
     .teardown = riscv_iommu_domain_teardown,
+    .iotlb_flush = riscv_iommu_iotlb_flush,
     .assign_device = riscv_iommu_assign_device,
     .reassign_device = riscv_iommu_reassign_device,
+    .map_page = riscv_iommu_map_page,
+    .unmap_page = riscv_iommu_unmap_page,
     .dt_xlate = riscv_iommu_dt_xlate,
     .add_device = riscv_iommu_add_device,
 };
