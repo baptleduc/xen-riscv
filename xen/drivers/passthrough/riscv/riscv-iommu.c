@@ -7,6 +7,7 @@
 
 #include <xen/device_tree.h>
 #include <xen/iommu.h>
+#include <xen/irq.h>
 #include <xen/lib.h>
 #include <xen/mm.h>
 #include <xen/sched.h>
@@ -26,6 +27,8 @@
            dt_node_full_name(dev_to_dt((iommu)->dev)), ## __VA_ARGS__)
 #define iommu_err(iommu, fmt, ...)                                      \
     iommu_print(XENLOG_ERR, iommu, fmt, ## __VA_ARGS__)
+#define iommu_warn(iommu, fmt, ...)                                     \
+    iommu_print(XENLOG_WARNING, iommu, fmt, ## __VA_ARGS__)
 #define iommu_info(iommu, fmt, ...)                                     \
     iommu_print(XENLOG_INFO, iommu, fmt, ## __VA_ARGS__)
 #ifdef CONFIG_DEBUG
@@ -170,6 +173,173 @@ static int riscv_iommu_cmdq_check(struct riscv_iommu_device *iommu)
     return rc;
 }
 
+/* Fault queue */
+
+static const char *riscv_iommu_fault_cause(unsigned int cause)
+{
+    switch ( cause )
+    {
+    case RISCV_IOMMU_FQ_CAUSE_INST_FAULT:
+        return "instruction access fault";
+    case RISCV_IOMMU_FQ_CAUSE_RD_ADDR_MISALIGNED:
+        return "read address misaligned";
+    case RISCV_IOMMU_FQ_CAUSE_RD_FAULT:
+        return "read access fault";
+    case RISCV_IOMMU_FQ_CAUSE_WR_ADDR_MISALIGNED:
+        return "write/AMO address misaligned";
+    case RISCV_IOMMU_FQ_CAUSE_WR_FAULT:
+        return "write/AMO access fault";
+    case RISCV_IOMMU_FQ_CAUSE_INST_FAULT_VS:
+        return "instruction guest page fault";
+    case RISCV_IOMMU_FQ_CAUSE_RD_FAULT_VS:
+        return "read guest page fault";
+    case RISCV_IOMMU_FQ_CAUSE_WR_FAULT_VS:
+        return "write/AMO guest page fault";
+    case RISCV_IOMMU_FQ_CAUSE_DMA_DISABLED:
+        return "all inbound transactions disallowed";
+    case RISCV_IOMMU_FQ_CAUSE_DDT_LOAD_FAULT:
+        return "DDT entry load access fault";
+    case RISCV_IOMMU_FQ_CAUSE_DDT_INVALID:
+        return "DDT entry not valid";
+    case RISCV_IOMMU_FQ_CAUSE_DDT_MISCONFIGURED:
+        return "DDT entry misconfigured";
+    case RISCV_IOMMU_FQ_CAUSE_TTYPE_BLOCKED:
+        return "transaction type disallowed";
+    case RISCV_IOMMU_FQ_CAUSE_DDT_CORRUPTED:
+        return "DDT data corruption";
+    case RISCV_IOMMU_FQ_CAUSE_INTERNAL_DP_ERROR:
+        return "internal data path error";
+    case RISCV_IOMMU_FQ_CAUSE_PT_CORRUPTED:
+        return "page table data corruption";
+    default:
+        return "unknown";
+    }
+}
+
+static void riscv_iommu_fq_process(const struct riscv_iommu_device *iommu)
+{
+    const struct riscv_iommu_queue *q = &iommu->fq;
+    const struct riscv_iommu_fq_record *rec = q->base;
+    unsigned int head, tail;
+    uint32_t fqcsr;
+
+    if ( riscv_iommu_qcsr_wait_idle(iommu, RISCV_IOMMU_REG_FQCSR, &fqcsr) )
+    {
+        if ( printk_ratelimit() )
+            iommu_err(iommu, "fqcsr stays busy\n");
+    }
+    else if ( fqcsr &
+              (RISCV_IOMMU_QUEUE_MEM_FAULT | RISCV_IOMMU_QUEUE_OVERFLOW) )
+    {
+        if ( printk_ratelimit() )
+            iommu_err(iommu, "fault queue:%s%s\n",
+                      (fqcsr & RISCV_IOMMU_QUEUE_MEM_FAULT) ? " memory fault"
+                                                            : "",
+                      (fqcsr & RISCV_IOMMU_QUEUE_OVERFLOW) ? " overflow" : "");
+        /* RW1C */
+        iommu_write32(iommu, RISCV_IOMMU_REG_FQCSR, fqcsr);
+    }
+
+    /*
+     * As the specification suggests, clear fip (RW1C) once the errors, which
+     * would set it again, are cleared, but before reading the records, so that
+     * a record written meanwhile raises a new interrupt.
+     */
+    iommu_write32(iommu, RISCV_IOMMU_REG_IPSR, RISCV_IOMMU_IPSR_FIP);
+
+    head = iommu_read32(iommu, RISCV_IOMMU_REG_FQH) & q->mask;
+    tail = iommu_read32(iommu, RISCV_IOMMU_REG_FQT) & q->mask;
+
+    while ( head != tail )
+    {
+        uint64_t hdr = rec[head].hdr;
+        unsigned int cause = MASK_EXTR(hdr, RISCV_IOMMU_FQ_HDR_CAUSE);
+        unsigned int ttype = MASK_EXTR(hdr, RISCV_IOMMU_FQ_HDR_TTYPE);
+        unsigned int devid = MASK_EXTR(hdr, RISCV_IOMMU_FQ_HDR_DID);
+
+        if ( printk_ratelimit() )
+            iommu_warn(iommu,
+                       "fault: cause %u (%s) ttype %u devid %#x iotval %#"PRIx64" iotval2 %#"PRIx64"\n",
+                       cause, riscv_iommu_fault_cause(cause), ttype, devid,
+                       rec[head].iotval, rec[head].iotval2);
+
+        head = (head + 1) & q->mask;
+    }
+
+    iommu_write32(iommu, RISCV_IOMMU_REG_FQH, head);
+}
+
+/* Report and clear the command queue errors: recovery isn't implemented. */
+static void
+riscv_iommu_cmdq_handle_errors(const struct riscv_iommu_device *iommu)
+{
+    uint32_t cqcsr;
+
+    if ( riscv_iommu_qcsr_wait_idle(iommu, RISCV_IOMMU_REG_CQCSR, &cqcsr) )
+    {
+        if ( printk_ratelimit() )
+            iommu_err(iommu, "cqcsr stays busy\n");
+        return;
+    }
+
+    /* Writing cqcsr back clears the bits set (RW1C): resume the queue. */
+    iommu_write32(iommu, RISCV_IOMMU_REG_CQCSR, cqcsr);
+
+    /*
+     * As the specification suggests, clear cip (RW1C) once the errors, which
+     * would set it again, are cleared.
+     */
+    iommu_write32(iommu, RISCV_IOMMU_REG_IPSR, RISCV_IOMMU_IPSR_CIP);
+
+    if ( (cqcsr & RISCV_IOMMU_CQCSR_ERRORS) && printk_ratelimit() )
+        iommu_warn(iommu, "command queue error:%s%s%s\n",
+                   (cqcsr & RISCV_IOMMU_QUEUE_MEM_FAULT) ? " memory fault"
+                                                         : "",
+                   (cqcsr & RISCV_IOMMU_CQCSR_CMD_TO) ? " timeout" : "",
+                   (cqcsr & RISCV_IOMMU_CQCSR_CMD_ILL) ? " illegal command"
+                                                       : "");
+}
+
+static void riscv_iommu_irq_handler(int irq, void *dev_id)
+{
+    const struct riscv_iommu_device *iommu = dev_id;
+    uint32_t ipsr = iommu_read32(iommu, RISCV_IOMMU_REG_IPSR);
+    uint32_t unexpected = 0;
+    unsigned int vec;
+
+    for ( vec = 0; vec < iommu->nr_wsi; vec++ )
+        if ( iommu->irqs[vec] == irq )
+            break;
+
+    /*
+     * Only handle the causes icvec maps to this interrupt: a cause is then
+     * always handled by the same interrupt, which doesn't run concurrently
+     * with itself, so the queues need no lock. The handlers of the queues
+     * clear their pending bit.
+     */
+    if ( (ipsr & RISCV_IOMMU_IPSR_CIP) &&
+         MASK_EXTR(iommu->icvec, RISCV_IOMMU_ICVEC_CIV) == vec )
+        riscv_iommu_cmdq_handle_errors(iommu);
+
+    if ( (ipsr & RISCV_IOMMU_IPSR_FIP) &&
+         MASK_EXTR(iommu->icvec, RISCV_IOMMU_ICVEC_FIV) == vec )
+        riscv_iommu_fq_process(iommu);
+
+    if ( (ipsr & RISCV_IOMMU_IPSR_PMIP) &&
+         MASK_EXTR(iommu->icvec, RISCV_IOMMU_ICVEC_PMIV) == vec )
+        unexpected |= RISCV_IOMMU_IPSR_PMIP;
+
+    if ( (ipsr & RISCV_IOMMU_IPSR_PIP) &&
+         MASK_EXTR(iommu->icvec, RISCV_IOMMU_ICVEC_PIV) == vec )
+        unexpected |= RISCV_IOMMU_IPSR_PIP;
+
+    if ( unexpected )
+    {
+        iommu_write32(iommu, RISCV_IOMMU_REG_IPSR, unexpected);
+        iommu_warn(iommu, "unexpected interrupt, ipsr %#x\n", ipsr);
+    }
+}
+
 /* Queues */
 
 /*
@@ -276,7 +446,8 @@ static int riscv_iommu_queue_enable(struct riscv_iommu_device *iommu,
     /* The index owned by software may have been left non-zero. */
     iommu_write32(iommu, qidx, 0);
 
-    if ( riscv_iommu_write_qcsr(iommu, qcsr, RISCV_IOMMU_QUEUE_EN) )
+    if ( riscv_iommu_write_qcsr(iommu, qcsr,
+                                RISCV_IOMMU_QUEUE_EN | RISCV_IOMMU_QUEUE_IE) )
     {
         iommu_err(iommu, "%s queue doesn't become active\n", name);
         riscv_iommu_queue_disable(iommu, q, qb, qcsr, name);
@@ -286,6 +457,111 @@ static int riscv_iommu_queue_enable(struct riscv_iommu_device *iommu,
     iommu_dbg(iommu, "%s queue: %u entries\n", name, q->mask + 1);
 
     return 0;
+}
+
+/* Interrupts */
+
+static int riscv_iommu_init_irqs(struct riscv_iommu_device *iommu)
+{
+    const struct dt_device_node *np = dev_to_dt(iommu->dev);
+    unsigned int igs = MASK_EXTR(iommu->caps, RISCV_IOMMU_CAP_IGS);
+    unsigned int nr = MIN(dt_number_of_irq(np), RISCV_IOMMU_INTR_COUNT);
+    uint64_t icvec;
+    unsigned int i;
+    int rc;
+
+    if ( igs != RISCV_IOMMU_CAP_IGS_WSI && igs != RISCV_IOMMU_CAP_IGS_BOTH )
+    {
+        iommu_err(iommu, "MSI only, which isn't supported\n");
+        return -EOPNOTSUPP;
+    }
+
+    if ( !nr )
+    {
+        iommu_err(iommu, "no interrupts described\n");
+        return -EINVAL;
+    }
+
+    for ( i = 0; i < nr; i++ )
+    {
+        rc = platform_get_irq(np, i);
+        if ( rc < 0 )
+        {
+            iommu_err(iommu, "unable to get IRQ %u (%d)\n", i, rc);
+            return rc;
+        }
+
+        iommu->irqs[i] = rc;
+    }
+
+    /*
+     * icvec maps each interrupt cause (CQ, FQ, PM, PQ) to a vector, i.e. a
+     * wired interrupt of the device tree. The handler finds the causes in
+     * ipsr, so any mapping works as long as it only uses described vectors:
+     * use N mod the number of wired interrupts for cause N.
+     */
+    icvec = MASK_INSR(RISCV_IOMMU_INTR_CQ % nr,
+                      RISCV_IOMMU_ICVEC_CIV) |
+            MASK_INSR(RISCV_IOMMU_INTR_FQ % nr,
+                      RISCV_IOMMU_ICVEC_FIV) |
+            MASK_INSR(RISCV_IOMMU_INTR_PM % nr,
+                      RISCV_IOMMU_ICVEC_PMIV) |
+            MASK_INSR(RISCV_IOMMU_INTR_PQ % nr,
+                      RISCV_IOMMU_ICVEC_PIV);
+    iommu_write64(iommu, RISCV_IOMMU_REG_ICVEC, icvec);
+
+    /* icvec is WARL: check that no cause uses an undescribed vector. */
+    icvec = iommu_read64(iommu, RISCV_IOMMU_REG_ICVEC);
+    if ( MASK_EXTR(icvec, RISCV_IOMMU_ICVEC_CIV) >= nr ||
+         MASK_EXTR(icvec, RISCV_IOMMU_ICVEC_FIV) >= nr ||
+         MASK_EXTR(icvec, RISCV_IOMMU_ICVEC_PMIV) >= nr ||
+         MASK_EXTR(icvec, RISCV_IOMMU_ICVEC_PIV) >= nr )
+    {
+        iommu_err(iommu, "icvec %#"PRIx64" uses undescribed interrupts\n",
+                  icvec);
+        return -EINVAL;
+    }
+
+    iommu->icvec = icvec;
+
+    /*
+     * The queues aren't set up yet: drop the interrupts a previous owner may
+     * have left pending. ipsr is RW1C: writing 1 to a bit clears it.
+     */
+    iommu_write32(iommu, RISCV_IOMMU_REG_IPSR,
+                  RISCV_IOMMU_IPSR_CIP | RISCV_IOMMU_IPSR_FIP |
+                  RISCV_IOMMU_IPSR_PMIP | RISCV_IOMMU_IPSR_PIP);
+
+    for ( i = 0; i < nr; i++ )
+    {
+        rc = request_irq(iommu->irqs[i], 0, riscv_iommu_irq_handler,
+                         "riscv-iommu", iommu);
+        if ( rc )
+        {
+            iommu_err(iommu, "unable to request IRQ %u (%d)\n",
+                      iommu->irqs[i], rc);
+            while ( i-- )
+                release_irq(iommu->irqs[i], iommu);
+            return rc;
+        }
+    }
+
+    /* Set once all are requested: riscv_iommu_free_irqs() relies on it. */
+    iommu->nr_wsi = nr;
+
+    /* Switch to wired interrupts last: failing above leaves fctl.WSI clear. */
+    iommu->fctl |= RISCV_IOMMU_FCTL_WSI;
+    iommu_write32(iommu, RISCV_IOMMU_REG_FCTL, iommu->fctl);
+
+    return 0;
+}
+
+static void riscv_iommu_free_irqs(struct riscv_iommu_device *iommu)
+{
+    unsigned int i;
+
+    for ( i = 0; i < iommu->nr_wsi; i++ )
+        release_irq(iommu->irqs[i], iommu);
 }
 
 static int riscv_iommu_domain_init(struct domain *d)
@@ -409,6 +685,10 @@ static int riscv_iommu_hw_init(struct riscv_iommu_device *iommu)
 
 static void riscv_iommu_free(struct riscv_iommu_device *iommu)
 {
+    riscv_iommu_free_irqs(iommu);
+
+    riscv_iommu_queue_disable(iommu, &iommu->fq, RISCV_IOMMU_REG_FQB,
+                              RISCV_IOMMU_REG_FQCSR, "fault");
     riscv_iommu_queue_disable(iommu, &iommu->cmdq, RISCV_IOMMU_REG_CQB,
                               RISCV_IOMMU_REG_CQCSR, "command");
 
@@ -449,6 +729,14 @@ static int __init riscv_iommu_probe(struct dt_device_node *np)
     if ( rc )
         goto fail;
 
+    /*
+     * riscv_iommu_init_irqs() sets fctl.WSI, which mustn't be changed once
+     * the queues are enabled: call it before enabling them.
+     */
+    rc = riscv_iommu_init_irqs(iommu);
+    if ( rc )
+        goto fail;
+
     rc = riscv_iommu_queue_enable(iommu, &iommu->cmdq,
                                   CONFIG_RISCV_IOMMU_CQ_ORDER,
                                   sizeof(struct riscv_iommu_command),
@@ -461,7 +749,15 @@ static int __init riscv_iommu_probe(struct dt_device_node *np)
     if ( rc )
         goto fail;
 
-    iommu_info(iommu, "initialized\n");
+    rc = riscv_iommu_queue_enable(iommu, &iommu->fq,
+                                  CONFIG_RISCV_IOMMU_FQ_ORDER,
+                                  sizeof(struct riscv_iommu_fq_record),
+                                  RISCV_IOMMU_REG_FQB, RISCV_IOMMU_REG_FQH,
+                                  RISCV_IOMMU_REG_FQCSR, "fault");
+    if ( rc )
+        goto fail;
+
+    iommu_info(iommu, "initialized, %u wired interrupt(s)\n", iommu->nr_wsi);
 
     return 0;
 
