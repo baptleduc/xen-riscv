@@ -1,0 +1,10 @@
+config RISCV_IOMMU
+	bool "RISC-V IOMMU driver"
+	depends on RISCV
+	default y
+	help
+	  Support for implementations of the RISC-V IOMMU architecture
+	  specification v1.0.
+
+	  Say Y here if your SoC includes an IOMMU device implementing the
+	  RISC-V IOMMU architecture.
