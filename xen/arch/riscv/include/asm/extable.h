@@ -3,21 +3,6 @@
 #ifndef RISCV_EXTABLE_H
 #define RISCV_EXTABLE_H
 
-#ifdef __ASSEMBLER__
-
-#define ASM_EXTABLE(insn, fixup) \
-    .pushsection .ex_table, "a"; \
-    .balign     4;               \
-    .word       (insn) - .;      \
-    .word       (fixup) - .;     \
-    .popsection
-
-.macro asm_extable, insn, fixup
-    ASM_EXTABLE(\insn, \fixup)
-.endm
-
-#else /* __ASSEMBLER__ */
-
 #include <xen/stringify.h>
 #include <xen/types.h>
 
@@ -52,7 +37,5 @@ extern struct exception_table_entry __stop___ex_table[];
 
 void sort_exception_tables(void);
 bool fixup_exception(struct cpu_user_regs *regs);
-
-#endif /* __ASSEMBLY__ */
 
 #endif /* RISCV_EXTABLE_H */
