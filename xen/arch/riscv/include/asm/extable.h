@@ -3,30 +3,13 @@
 #ifndef RISCV_EXTABLE_H
 #define RISCV_EXTABLE_H
 
+#include <xen/stringify.h>
+#include <xen/types.h>
+
 #include <asm/gpr-num.h>
 
 #define EX_TYPE_FIXUP       0
 #define EX_TYPE_TRAP_INFO   1
-
-#ifdef __ASSEMBLER__
-
-#define ASM_EXTABLE_RAW(insn, fixup, type, data)    \
-    .pushsection .ex_table, "a";                    \
-    .balign     4;                                  \
-    .word       (insn) - .;                         \
-    .word       (fixup) - .;                        \
-    .half       (type);                             \
-    .half       (data);                             \
-    .popsection
-
-.macro asm_extable, insn, fixup
-    ASM_EXTABLE_RAW(\insn, \fixup, EX_TYPE_FIXUP, 0)
-.endm
-
-#else /* __ASSEMBLER__ */
-
-#include <xen/stringify.h>
-#include <xen/types.h>
 
 struct cpu_user_regs;
 
@@ -75,7 +58,5 @@ extern struct exception_table_entry __stop___ex_table[];
 
 void sort_exception_tables(void);
 bool fixup_exception(struct cpu_user_regs *regs, unsigned long cause);
-
-#endif /* __ASSEMBLER__ */
 
 #endif /* RISCV_EXTABLE_H */

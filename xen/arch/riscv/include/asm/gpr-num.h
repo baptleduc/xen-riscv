@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Based on Linux 6.16 arch/riscv/include/asm/gpr-num.h, with the
- * register list turned into GPR_LIST() instead of being open-coded
- * with .irp, so that it can also be used outside of assembly.
+ * register list turned into GPR_LIST() instead of being open-coded,
+ * so that C code can use it too, and without the assembler flavour,
+ * which nothing needs.
  */
 #ifndef RISCV_GPR_NUM_H
 #define RISCV_GPR_NUM_H
@@ -28,26 +29,16 @@
 /* Number of GPRs described by GPR_LIST(). */
 #define NR_GPRS 32
 
-#ifdef __ASSEMBLER__
-
 /*
- * Generate the .L_gpr_num_<name> assembler symbols, used to turn a register
- * name emitted by the compiler into a register number.
+ * Generate, for use in inline asm, the .L_gpr_num_<name> assembler symbols,
+ * used to turn a register name emitted by the compiler into a register
+ * number.
  *
  * The separator is emitted ahead of each entry rather than after it, so that
  * the expansion doesn't end with one: whatever follows a use of the list has
  * to supply its own separator, instead of silently relying on a trailing one.
  */
-#define GPR_NUM_EQU(num, name)  ; .equ .L_gpr_num_##name, num
-GPR_LIST(GPR_NUM_EQU)
-#undef GPR_NUM_EQU
-
-#else /* __ASSEMBLER__ */
-
-/* See the comment above the assembler GPR_NUM_EQU() about the separator. */
 #define GPR_NUM_EQU(num, name)  "\n.equ .L_gpr_num_" #name ", " #num
 #define DEFINE_ASM_GPR_NUMS     GPR_LIST(GPR_NUM_EQU)
-
-#endif /* __ASSEMBLER__ */
 
 #endif /* RISCV_GPR_NUM_H */
