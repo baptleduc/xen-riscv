@@ -957,7 +957,7 @@ void imsic_vsfile_attach(struct vcpu *v)
     if ( !aia_usable() )
         return;
 
-    ASSERT(v->arch.vimsic_state->vsfile_cpu == CPU_NONE);
+    ASSERT(!imsic_is_hw_vsfile(v->arch.vimsic_state->vsfile_cpu));
 
     /* Zero-out, map and start to use the IMSIC VS-file */
     hgei = imsic_vsfile_acquire(v);
