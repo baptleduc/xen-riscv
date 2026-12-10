@@ -127,9 +127,10 @@ static unsigned long aplic_hart_index(unsigned int cpu)
 }
 
 /*
- * v->processor can't be used here: during a migration it names the new pCPU
- * before the interrupt file is moved there. The caller has to hold
- * vsfile_lock until the result is written to the h/w.
+ * The target has to name the hart whose IMSIC holds the vCPU's guest
+ * interrupt file, which is the pCPU recorded in vsfile_cpu. The caller has
+ * to hold vsfile_lock until the result is written to the h/w, so that the
+ * guest file id and that pCPU are read as a consistent pair.
  */
 uint32_t aplic_msi_target_gen(const struct vcpu *v, uint32_t base_val)
 {
@@ -138,7 +139,7 @@ uint32_t aplic_msi_target_gen(const struct vcpu *v, uint32_t base_val)
     unsigned long hart_index;
 
     ASSERT(rw_is_locked(&vimsic_state->vsfile_lock));
-    ASSERT(vimsic_state->vsfile_cpu < NR_CPUS);
+    ASSERT(imsic_is_hw_vsfile(vimsic_state->vsfile_cpu));
 
     hart_index = aplic_hart_index(vimsic_state->vsfile_cpu);
 
