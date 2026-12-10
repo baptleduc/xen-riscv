@@ -30,9 +30,8 @@ unsigned int __ro_after_init guest_aplic_num_sources;
 #define FDT_VAPLIC_INT_CELLS 2
 
 /*
- * Only a h/w source of a domain, one a h/w IRQ is routed to (see
- * vintc.hw_irqs), may be accessed in the h/w. A virtual source has nothing
- * there: all its registers are emulated.
+ * Only sources with a h/w IRQ routed to the domain (see vintc.hw_irqs) are
+ * backed by the h/w. All the registers of virtual sources are emulated.
  *
  * A write passed through to the h/w can thus affect only the h/w sources of
  * the domain: a write to setip[], in_clrip[], setie[] or clrie[] is masked
