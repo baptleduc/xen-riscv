@@ -845,7 +845,7 @@ void vcpu_imsic_aplic_barrier(const struct vcpu *v)
     read_unlock_irqrestore(&imsic->vsfile_lock, flags);
 
     /* With no interrupt file, there is nothing an MSI can be on its way to. */
-    if ( cpu == CPU_NONE )
+    if ( !imsic_is_hw_vsfile(cpu) )
         return;
 
     imsic_call_on_cpu(cpu, imsic_aplic_sync, &idata);
