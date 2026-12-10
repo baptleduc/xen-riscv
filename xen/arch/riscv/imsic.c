@@ -1106,7 +1106,7 @@ static bool imsic_vsfile_needs_move(const struct vcpu *v)
 
     ASSERT(v == current);
 
-    return cpu != CPU_NONE && cpu != smp_processor_id();
+    return imsic_is_hw_vsfile(cpu) && cpu != smp_processor_id();
 }
 
 /*
