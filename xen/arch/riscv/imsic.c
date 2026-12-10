@@ -750,7 +750,7 @@ int vcpu_imsic_inject(const struct vcpu *v, unsigned int iid)
 
     read_lock_irqsave(&imsic->vsfile_lock, flags);
 
-    if ( imsic->vsfile_cpu != CPU_NONE )
+    if ( imsic_is_hw_vsfile(imsic->vsfile_cpu) )
     {
         writel(iid, imsic->vsfile_va + IMSIC_MMIO_SETIPNUM_LE);
 
