@@ -30,10 +30,9 @@ unsigned int __ro_after_init guest_aplic_num_sources;
 #define FDT_VAPLIC_INT_CELLS 2
 
 /*
- * Only a h/w source of a domain, one a h/w IRQ is routed to (see
- * vintc.hw_irqs), may be accessed in the h/w. A virtual source has nothing
- * there: until its state is emulated, it reads as zero and ignores writes,
- * like a source not assigned to the domain.
+ * Only sources with a h/w IRQ routed to the domain (see vintc.hw_irqs) are
+ * backed by the h/w. Virtual sources aren't emulated yet: they read as zero
+ * and ignore writes, like sources not assigned to the domain.
  */
 static bool vaplic_is_hw_source(const struct domain *d, unsigned int irqn)
 {
@@ -45,13 +44,12 @@ static bool vaplic_is_hw_source(const struct domain *d, unsigned int irqn)
 }
 
 /*
- * Convert a byte offset (within a SETIP/CLRIP/SETIE/CLRIE register group) to
- * a 32-bit word index into the hw_irqs bitmap. Each word covers 32
- * interrupt sources. For SOURCECFG and TARGET groups the same division also
- * yields the interrupt number directly, because those arrays store one 32-bit
- * register per source.
+ * Convert a byte offset within a register group to a 32-bit index, either:
+ * - the index of a register in a SETIP/CLRIP/SETIE/CLRIE group, each one
+ *   covering 32 interrupt sources;
+ * - the source number for SOURCECFG/TARGET.
  */
-#define regoffset_to_word_idx(reg_val) ((reg_val) / sizeof(uint32_t))
+#define regoffset_to_word_idx(offset) ((offset) / sizeof(uint32_t))
 
 /*
  * vAPLIC keeps no shadow copy of sourcecfg[], and a guest's writes to it go
@@ -60,8 +58,12 @@ static bool vaplic_is_hw_source(const struct domain *d, unsigned int irqn)
  */
 static bool vaplic_source_is_active(unsigned int irqn)
 {
-    uint32_t sourcecfg = aplic_hw_read_reg(APLIC_SOURCECFG_BASE +
-                                           (irqn - 1) * sizeof(uint32_t));
+    uint32_t sourcecfg;
+
+    ASSERT(irqn);
+
+    sourcecfg = aplic_hw_read_reg(APLIC_SOURCECFG_BASE +
+                                  (irqn - 1) * sizeof(uint32_t));
 
     /*
      * A source is inactive if it is delegated to a child domain (D = 1), in
@@ -73,6 +75,10 @@ static bool vaplic_source_is_active(unsigned int irqn)
             APLIC_SOURCECFG_SM_INACTIVE);
 }
 
+/*
+ * Emulate a read of the shadowed target[@irqn], as the h/w register holds
+ * Xen's translated value and the guest shouldn't read it.
+ */
 static uint32_t vaplic_target_read(const struct domain *d, unsigned int irqn)
 {
     struct vaplic *vaplic = to_vaplic(d);
@@ -80,8 +86,8 @@ static uint32_t vaplic_target_read(const struct domain *d, unsigned int irqn)
     unsigned long flags;
     uint32_t val = 0;
 
-    /* target[0] doesn't exist so irqn == 0 should be impossible */
-    if ( !irqn || irqn >= vaplic->vintc.nr_virqs )
+    /* Only a h/w source is emulated so far; any other reads as zero. */
+    if ( !vaplic_is_hw_source(d, irqn) )
         return 0;
 
     irqn = array_index_nospec(irqn, vaplic->vintc.nr_virqs);
@@ -102,7 +108,10 @@ static uint32_t vaplic_target_read(const struct domain *d, unsigned int irqn)
     return val;
 }
 
-/* Emulate a write of @value to target[@irqn]. */
+/*
+ * Emulate a write of @value to the shadowed target[@irqn] and, for a h/w
+ * source, of its translated value to the h/w register.
+ */
 static void vaplic_target_write(const struct domain *d, unsigned int irqn,
                                 uint32_t value)
 {
@@ -112,6 +121,7 @@ static void vaplic_target_write(const struct domain *d, unsigned int irqn,
     struct vaplic_source *src;
     unsigned long flags;
 
+    /* Only a h/w source is emulated so far; otherwise, ignore the write. */
     if ( !vaplic_is_hw_source(d, irqn) )
         return;
 
@@ -160,7 +170,7 @@ static void vaplic_target_write(const struct domain *d, unsigned int irqn,
      * it too, pointing at an interrupt file Xen receives them in on the
      * vCPU's behalf.
      */
-    if ( vimsic_state->vsfile_cpu != CPU_NONE )
+    if ( imsic_is_hw_vsfile(vimsic_state->vsfile_cpu) )
         aplic_hw_write_reg(offsetof(struct aplic_regs, target[irqn - 1]),
                            aplic_msi_target_gen(target_vcpu, value));
 
@@ -270,7 +280,7 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
          */
         i = regoffset_to_word_idx(offset - APLIC_GENMSI);
 
-        *out = vaplic_is_hw_source(currd, i) ? vaplic_target_read(currd, i) : 0;
+        *out = vaplic_target_read(currd, i);
 
         return true;
 
