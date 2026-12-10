@@ -131,6 +131,12 @@ static unsigned long aplic_hart_index(unsigned int cpu)
  * interrupt file, which is the pCPU recorded in vsfile_cpu. The caller has
  * to hold vsfile_lock until the result is written to the h/w, so that the
  * guest file id and that pCPU are read as a consistent pair.
+ *
+ * v->processor can't be used instead: during a migration it names the new
+ * pCPU before the interrupt file is moved there. A value may still be built
+ * from the old file just before a migration publishes the new one, so
+ * whoever publishes a new file has to call vaplic_reconfigure_target()
+ * afterwards, to rewrite every source targeting the vCPU.
  */
 uint32_t aplic_msi_target_gen(const struct vcpu *v, uint32_t base_val)
 {
