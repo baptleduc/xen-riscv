@@ -62,6 +62,17 @@ static bool vaplic_is_hw_source(const struct domain *d, unsigned int irqn)
 #define IRQS_PER_WORD 32U
 
 /*
+ * Index of the register an offset within any SET* or CLR* group names. Each
+ * group is 32 registers (128 bytes) starting at a base aligned to at least
+ * 128 bytes, so masking with APLIC_SETCLR_OFFSET_MASK drops the base of the
+ * group.
+ */
+static inline unsigned int setclr_word_idx(unsigned int offset)
+{
+    return regoffset_to_word_idx(offset & APLIC_SETCLR_OFFSET_MASK);
+}
+
+/*
  * vAPLIC keeps no shadow copy of sourcecfg[], and a guest's writes to it go
  * straight to the h/w register, so it is the h/w register which tells whether
  * a source is active.
@@ -289,7 +300,7 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
     case APLIC_SETIP_BASE ... APLIC_SETIP_LAST:
     case APLIC_CLRIP_BASE ... APLIC_CLRIP_LAST:
     case APLIC_SETIE_BASE ... APLIC_SETIE_LAST:
-        i = regoffset_to_word_idx(offset & APLIC_SETCLR_OFFSET_MASK);
+        i = setclr_word_idx(offset);
         auth_mask = generate_auth_mask(currd, i);
 
         break;
@@ -425,8 +436,7 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
     case APLIC_SETIE_BASE ... APLIC_SETIE_LAST:
     case APLIC_CLRIE_BASE ... APLIC_CLRIE_LAST:
     {
-        unsigned int word_idx =
-            regoffset_to_word_idx(offset & APLIC_SETCLR_OFFSET_MASK);
+        unsigned int word_idx = setclr_word_idx(offset);
 
         value &= generate_auth_mask(currd, word_idx);
 
