@@ -125,6 +125,8 @@ static void vaplic_hw_target_write(const struct domain *d, unsigned int irqn,
     unsigned int offset = offsetof(struct aplic_regs, target[irqn - 1]);
     struct vimsic_state *vimsic_state;
 
+    ASSERT(spin_is_locked(&to_vaplic(d)->regs.sources[irqn].lock));
+
     if ( !v )
     {
         aplic_hw_write_reg(offset, aplic_msi_target_none());
@@ -134,7 +136,8 @@ static void vaplic_hw_target_write(const struct domain *d, unsigned int irqn,
 
     vimsic_state = v->arch.vimsic_state;
 
-    /* IRQs are already off under the lock of the source. */
+    /* IRQs are already off under the caller's lock of the source. */
+    ASSERT(!local_irq_is_enabled());
     read_lock(&vimsic_state->vsfile_lock);
 
     /*
