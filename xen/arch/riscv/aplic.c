@@ -464,9 +464,18 @@ static unsigned int cf_check aplic_guest_irq_startup(struct irq_desc *desc)
 }
 
 /*
- * Shared by ->shutdown(), ->enable(), ->disable() and ->end(), which have
- * no state.
+ * Put the h/w source back into its reset state, Inactive, so that nothing of
+ * the guest's configuration of it is left for whoever gets the IRQ next: an
+ * active source could still send MSIs to the guest interrupt file target[]
+ * names, which may by then belong to a vCPU of another domain. An inactive
+ * source has its enable and pending bits read-only zero.
  */
+static void cf_check aplic_guest_irq_shutdown(struct irq_desc *desc)
+{
+    aplic_set_irq_type(desc, IRQ_TYPE_NONE);
+}
+
+/* Shared by ->enable(), ->disable() and ->end(), which have no state. */
 static void cf_check aplic_guest_irq_stub(struct irq_desc *desc)
 {
     BUG_ON("unimplemented");
@@ -481,7 +490,7 @@ static void cf_check aplic_guest_set_irq_affinity(struct irq_desc *desc,
 static const hw_irq_controller aplic_guest_irq_type = {
     .typename     = "aplic-guest",
     .startup      = aplic_guest_irq_startup,
-    .shutdown     = aplic_guest_irq_stub,
+    .shutdown     = aplic_guest_irq_shutdown,
     .enable       = aplic_guest_irq_stub,
     .disable      = aplic_guest_irq_stub,
     .end          = aplic_guest_irq_stub,
