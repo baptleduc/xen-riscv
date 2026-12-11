@@ -273,8 +273,6 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
     uint32_t auth_mask;
     unsigned int i;
 
-    ASSERT(curr == current);
-
     switch ( offset )
     {
     case APLIC_DOMAINCFG:
@@ -372,8 +370,6 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
     struct vaplic *vaplic = to_vaplic(currd);
     unsigned int offset = addr - vaplic->regs_start;
     unsigned int i;
-
-    ASSERT(curr == current);
 
     switch ( offset )
     {
