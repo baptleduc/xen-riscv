@@ -412,8 +412,8 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
          */
 
         i = regoffset_to_word_idx(offset - APLIC_DOMAINCFG);
+        /* Only a h/w source is emulated so far; otherwise, ignore the write. */
         if ( !vaplic_is_hw_source(currd, i) )
-            /* Interrupt not enabled, ignore it */
             return true;
 
         vaplic_hw_sourcecfg_write(currd, i, value);
