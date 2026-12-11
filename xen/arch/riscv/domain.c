@@ -383,9 +383,9 @@ static void csrs_ctxt_switch_to(struct vcpu *n)
 static void ctxt_switch_from(struct vcpu *p)
 {
     /*
-     * When the idle VCPU is running, Xen will always stay in hypervisor
+     * When the idle vCPU is running, Xen will always stay in hypervisor
      * mode.
-     * Therefore we don't need to save the context of an idle VCPU.
+     * Therefore we don't need to save the context of an idle vCPU.
      */
     if ( is_idle_vcpu(p) )
         return;
@@ -400,9 +400,9 @@ static void ctxt_switch_from(struct vcpu *p)
 static void ctxt_switch_to(struct vcpu *n)
 {
     /*
-     * When the idle VCPU is running, Xen will always stay in hypervisor
+     * When the idle vCPU is running, Xen will always stay in hypervisor
      * mode.
-     * Therefore we don't need to restore the context of an idle VCPU.
+     * Therefore we don't need to restore the context of an idle vCPU.
      */
     if ( is_idle_vcpu(n) )
         return;
