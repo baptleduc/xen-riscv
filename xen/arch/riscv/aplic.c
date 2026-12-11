@@ -150,6 +150,15 @@ uint32_t aplic_msi_target_gen(const struct vcpu *v, uint32_t base_val)
     return base_val;
 }
 
+/* Dummy target: valid write to Xen's S-file, but IMSIC drops EIID 0. */
+uint32_t aplic_msi_target_none(void)
+{
+    ASSERT(aplic_msi_mode());
+
+    return MASK_INSR(aplic_hart_index(smp_processor_id()),
+                     APLIC_TARGET_HART_IDX);
+}
+
 uint32_t aplic_hw_read_reg(unsigned int offset)
 {
     unsigned long flags;
