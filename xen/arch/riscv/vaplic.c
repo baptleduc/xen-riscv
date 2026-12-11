@@ -229,10 +229,10 @@ static void vaplic_hw_sourcecfg_write(const struct domain *d,
     spin_unlock_irqrestore(&src->lock, flags);
 }
 
-static uint32_t generate_auth_mask(const struct domain *currd,
+static uint32_t generate_auth_mask(const struct domain *d,
                                    unsigned int word_idx)
 {
-    unsigned int nr_words = DIV_ROUND_UP(currd->arch.vintc->nr_virqs,
+    unsigned int nr_words = DIV_ROUND_UP(d->arch.vintc->nr_virqs,
                                          sizeof(uint32_t) * BITS_PER_BYTE);
     unsigned int first_bit;
 
@@ -246,7 +246,7 @@ static uint32_t generate_auth_mask(const struct domain *currd,
     first_bit = array_index_nospec(word_idx, nr_words) *
                 sizeof(uint32_t) * BITS_PER_BYTE;
 
-    return currd->arch.vintc->hw_irqs[first_bit / BITS_PER_LONG] >>
+    return d->arch.vintc->hw_irqs[first_bit / BITS_PER_LONG] >>
            (first_bit % BITS_PER_LONG);
 }
 
