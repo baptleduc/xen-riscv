@@ -47,7 +47,14 @@ static bool vaplic_is_hw_source(const struct domain *d, unsigned int irqn)
  * Convert a byte offset within a register group to a 32-bit index, either:
  * - the index of a register in a SETIP/CLRIP/SETIE/CLRIE group, each one
  *   covering 32 interrupt sources;
- * - the source number for SOURCECFG/TARGET.
+ * - the source number for SOURCECFG/TARGET. As there is no source 0, these
+ *   are numbered from 1, the slot of source 0 being taken by domaincfg and
+ *   genmsi respectively, so the offset is taken from APLIC_DOMAINCFG or
+ *   APLIC_GENMSI rather than from APLIC_{SOURCECFG,TARGET}_BASE:
+ *     0x0000 domaincfg        0x3000 genmsi
+ *     0x0004 sourcecfg[1]     0x3004 target[1]
+ *      ...                     ...
+ *     0x0FFC sourcecfg[1023]  0x3FFC target[1023]
  */
 #define regoffset_to_word_idx(offset) ((offset) / sizeof(uint32_t))
 
@@ -276,10 +283,6 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
         return true;
 
     case APLIC_SOURCECFG_BASE ... APLIC_SOURCECFG_LAST:
-        /*
-         * Look at vaplic_emulate_store() for explanation why APLIC_DOMAINCFG
-         * is subtracted.
-         */
         i = regoffset_to_word_idx(offset - APLIC_DOMAINCFG);
         *out = vaplic_is_hw_source(currd, i) ? aplic_hw_read_reg(offset) : 0;
 
@@ -325,16 +328,6 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
         return true;
 
     case APLIC_TARGET_BASE ... APLIC_TARGET_LAST:
-        /*
-         * As target registers start from 1:
-         *  0x3000 genmsi
-         *  0x3004 target[1]
-         *  0x3008 target[2]
-         *   ...
-         *  0x3FFC target[1023]
-         * It is necessary to calculate an interrupt number by subtracting
-         * APLIC_GENMSI instead of APLIC_TARGET_BASE.
-         */
         i = regoffset_to_word_idx(offset - APLIC_GENMSI);
 
         *out = vaplic_target_read(currd, i);
@@ -419,16 +412,6 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
          *       value = APLIC_SOURCECFG_SM_INACTIVE;
          */
 
-        /*
-         * As sourcecfg register starts from 1:
-         *   0x0000 domaincfg
-         *   0x0004 sourcecfg[1]
-         *   0x0008 sourcecfg[2]
-         *    ...
-         *   0x0FFC sourcecfg[1023]
-         * It is necessary to calculate an interrupt number by subtracting
-         * APLIC_DOMAINCFG instead of APLIC_SOURCECFG_BASE.
-         */
         i = regoffset_to_word_idx(offset - APLIC_DOMAINCFG);
         if ( !vaplic_is_hw_source(currd, i) )
             /* Interrupt not enabled, ignore it */
@@ -473,10 +456,6 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
         return true;
 
     case APLIC_TARGET_BASE ... APLIC_TARGET_LAST:
-        /*
-         * Look at vaplic_emulate_load() for explanation why APLIC_GENMSI is
-         * subtracted.
-         */
         vaplic_target_write(currd,
                             regoffset_to_word_idx(offset - APLIC_GENMSI),
                             value);
