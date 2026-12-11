@@ -434,6 +434,14 @@ static void vaplic_sourcecfg_write(const struct domain *d, unsigned int irqn,
     {
         aplic_hw_write_reg(offset, value);
         value = aplic_hw_read_reg(offset);
+
+        /*
+         * Activating a source leaves target[i] stale/UNSPECIFIED: it may still
+         * name an interrupt file the guest doesn't own, so rewrite it.
+         */
+        if ( MASK_EXTR(value, APLIC_SOURCECFG_SM) !=
+             APLIC_SOURCECFG_SM_INACTIVE )
+            vaplic_hw_target_write(d, irqn, src->target);
     }
     else if ( value == 0x2 || value == 0x3 )
         value = APLIC_SOURCECFG_SM_INACTIVE;
