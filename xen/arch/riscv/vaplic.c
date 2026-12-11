@@ -343,11 +343,21 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
      * crashed.
      */
     case APLIC_GENMSI:
-    default:
         gdprintk(XENLOG_WARNING, "Unhandled APLIC read at offset %#x\n",
                  offset);
 
         return false;
+
+    /*
+     * The rest of the region is reserved, and reserved bytes are read-only
+     * zero.
+     */
+    default:
+        gdprintk(XENLOG_DEBUG, "Read of reserved APLIC offset %#x\n",
+                 offset);
+        *out = 0;
+
+        return true;
     }
 
     *out = auth_mask ? aplic_hw_read_reg(offset) & auth_mask : 0;
@@ -464,12 +474,19 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
 
     /* TODO: emulate genmsi, see vaplic_emulate_load(). */
     case APLIC_GENMSI:
-    default:
         gdprintk(XENLOG_WARNING,
                  "Unhandled APLIC write at offset %#x (value %#x)\n",
                  offset, value);
 
         return false;
+
+    /* Reserved: writes are ignored. */
+    default:
+        gdprintk(XENLOG_DEBUG,
+                 "Write to reserved APLIC offset %#x ignored (value %#x)\n",
+                 offset, value);
+
+        return true;
     }
 
     /*
