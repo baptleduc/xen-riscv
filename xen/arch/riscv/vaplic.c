@@ -51,6 +51,9 @@ static bool vaplic_is_hw_source(const struct domain *d, unsigned int irqn)
  */
 #define regoffset_to_word_idx(offset) ((offset) / sizeof(uint32_t))
 
+/* Number of interrupt sources covered by a SETIP/CLRIP/SETIE/CLRIE word. */
+#define IRQS_PER_WORD 32U
+
 /*
  * vAPLIC keeps no shadow copy of sourcecfg[], and a guest's writes to it go
  * straight to the h/w register, so it is the h/w register which tells whether
@@ -229,11 +232,16 @@ static void vaplic_hw_sourcecfg_write(const struct domain *d,
     spin_unlock_irqrestore(&src->lock, flags);
 }
 
+/* Number of setie[] words covering the sources of @d. */
+static unsigned int vaplic_nr_words(const struct domain *d)
+{
+    return DIV_ROUND_UP(d->arch.vintc->nr_virqs, IRQS_PER_WORD);
+}
+
 static uint32_t generate_auth_mask(const struct domain *d,
                                    unsigned int word_idx)
 {
-    unsigned int nr_words = DIV_ROUND_UP(d->arch.vintc->nr_virqs,
-                                         sizeof(uint32_t) * BITS_PER_BYTE);
+    unsigned int nr_words = vaplic_nr_words(d);
     unsigned int first_bit;
 
     if ( word_idx >= nr_words )
@@ -243,8 +251,7 @@ static uint32_t generate_auth_mask(const struct domain *d,
         return 0;
     }
 
-    first_bit = array_index_nospec(word_idx, nr_words) *
-                sizeof(uint32_t) * BITS_PER_BYTE;
+    first_bit = array_index_nospec(word_idx, nr_words) * IRQS_PER_WORD;
 
     return d->arch.vintc->hw_irqs[first_bit / BITS_PER_LONG] >>
            (first_bit % BITS_PER_LONG);
