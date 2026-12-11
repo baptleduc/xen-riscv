@@ -340,6 +340,13 @@ static void csrs_ctxt_switch_from(struct vcpu *p)
 
     p->arch.hvip = csr_read(CSR_HVIP);
 
+    /*
+     * scounteren and senvcfg have no VS copy: a guest accesses these
+     * S-level CSRs themselves, so they hold its values while it runs.
+     */
+    p->arch.scounteren = csr_read(CSR_SCOUNTEREN);
+    p->arch.senvcfg = csr_read(CSR_SENVCFG);
+
     p->arch.vsstatus = csr_read(CSR_VSSTATUS);
     p->arch.vsie = csr_read64(VSIE);
     p->arch.vstvec = csr_read(CSR_VSTVEC);
@@ -360,6 +367,9 @@ static void csrs_ctxt_switch_to(struct vcpu *n)
 
     if ( riscv_isa_extension_available(NULL, RISCV_ISA_EXT_smstateen) )
         csr_write(CSR_HSTATEEN0, n->arch.hstateen0);
+
+    csr_write(CSR_SCOUNTEREN, n->arch.scounteren);
+    csr_write(CSR_SENVCFG, n->arch.senvcfg);
 
     csr_write(CSR_VSSTATUS, n->arch.vsstatus);
     csr_write64(VSIE, n->arch.vsie);
