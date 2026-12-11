@@ -1518,20 +1518,20 @@ void p2m_ctxt_switch_from(struct vcpu *p)
 /*
  * Domain whose p2m this hart's HGATP points at. ctxt_switch_to() bails out
  * early for the idle vCPU, so HGATP survives a pass through idle and keeps
- * pointing at the domain which ran here last. That domain, rather than the
- * one the scheduler switched away from, is what owns this hart's G-stage
- * translations. The hart also keeps its place in the owner's dirty_cpumask:
- * p2m_tlb_flush() goes on reaching it, and a domain which idles between two
- * runs on the same hart keeps its VMIDs.
+ * pointing at the last non-idle domain which ran here. That domain, rather
+ * than the one the scheduler switched away from, is the one this hart's
+ * G-stage translations belong to. The hart also keeps its place in that
+ * domain's dirty_cpumask: p2m_tlb_flush() goes on reaching it, and a domain
+ * which idles between two runs on the same hart keeps its VMIDs.
  *
- * TODO: nothing resets hgatp_owner when its domain is destroyed, so a hart
+ * TODO: nothing resets hgatp_domain when its domain is destroyed, so a hart
  *       which stays idle from the domain's last run until it is freed is
  *       left with a dangling pointer. Once domain_relinquish_resources()
- *       tears down the p2m, it has to reset hgatp_owner of every hart still
+ *       tears down the p2m, it has to reset hgatp_domain of every hart still
  *       pointing at the domain (cmpxchg() against d), i.e. before the RCU
  *       grace period of domain_destroy() and so before the domain is freed.
  */
-static DEFINE_PER_CPU(struct domain *, hgatp_owner);
+static DEFINE_PER_CPU(struct domain *, hgatp_domain);
 
 /*
  * Update this hart's place in the dirty_cpumask of the domains involved,
@@ -1542,15 +1542,15 @@ static DEFINE_PER_CPU(struct domain *, hgatp_owner);
 static void p2m_vmid_switch_to(struct vcpu *n)
 {
     unsigned int cpu = smp_processor_id();
-    struct domain *owner = this_cpu(hgatp_owner);
+    struct domain *hgatp_d = this_cpu(hgatp_domain);
     bool need_flush;
 
     ASSERT(!is_idle_vcpu(n));
 
-    if ( owner != n->domain )
+    if ( hgatp_d != n->domain )
     {
         /*
-         * Once this hart drops out of the owner's dirty_cpumask it stops
+         * Once this hart drops out of that domain's dirty_cpumask it stops
          * being a target of p2m_tlb_flush(), while its TLB may still hold
          * G-stage translations of that domain: none of the vCPUs of that
          * domain which ran here has had its VMID invalidated. Move the hart
@@ -1560,11 +1560,11 @@ static void p2m_vmid_switch_to(struct vcpu *n)
          * This has to precede the VMID claim below, so that n gets a VMID of
          * the new generation.
          */
-        if ( owner )
+        if ( hgatp_d )
         {
             vmid_flush_hart();
 
-            cpumask_clear_cpu(cpu, owner->dirty_cpumask);
+            cpumask_clear_cpu(cpu, hgatp_d->dirty_cpumask);
         }
 
         /*
@@ -1582,7 +1582,7 @@ static void p2m_vmid_switch_to(struct vcpu *n)
          */
         smp_mb();
 
-        this_cpu(hgatp_owner) = n->domain;
+        this_cpu(hgatp_domain) = n->domain;
     }
 
     /*
