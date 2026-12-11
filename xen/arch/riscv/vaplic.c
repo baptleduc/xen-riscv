@@ -334,18 +334,11 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
 
     /*
      * TODO: emulate genmsi. A write to it has to send an extempore MSI to
-     * the target vCPU, and a guest typically waits for that MSI to become
-     * pending in its interrupt file. Just recording the written value would
-     * leave such a guest waiting forever, so until genmsi is emulated, an
-     * access to it is treated as an unhandled one, which gets the domain
-     * crashed.
+     * the target vCPU, which a guest typically waits for. Until then, genmsi
+     * is handled like the reserved rest of the region, which leaves such a
+     * guest, and only it, waiting forever.
      */
     case APLIC_GENMSI:
-        gdprintk(XENLOG_WARNING, "Unhandled APLIC read at offset %#x\n",
-                 offset);
-
-        return false;
-
     /*
      * The rest of the region is reserved, and reserved bytes are read-only
      * zero.
@@ -470,12 +463,6 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
 
     /* TODO: emulate genmsi, see vaplic_emulate_load(). */
     case APLIC_GENMSI:
-        gdprintk(XENLOG_WARNING,
-                 "Unhandled APLIC write at offset %#x (value %#x)\n",
-                 offset, value);
-
-        return false;
-
     /* Reserved: writes are ignored. */
     default:
         gdprintk(XENLOG_DEBUG,
