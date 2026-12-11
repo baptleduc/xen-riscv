@@ -69,6 +69,9 @@ struct arch_vcpu {
     uint64_t   htimedelta;
     register_t hvip;
 
+    register_t scounteren;
+    register_t senvcfg;
+
     register_t vsatp;
     register_t vscause;
     register_t vsepc;
