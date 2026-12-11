@@ -136,7 +136,8 @@ static uint32_t vaplic_target_read(const struct domain *d, unsigned int irqn)
  * With no vCPU named by @target, or no h/w guest interrupt file of it to point
  * the register at, the register gets the dummy target rather than keeping
  * whatever it held, which could name an interrupt file of Xen or of another
- * domain.
+ * domain. Once the vCPU is given a file, imsic_vsfile_attach() rewrites it,
+ * through vaplic_reconfigure_target().
  */
 static void vaplic_hw_target_write(const struct domain *d, unsigned int irqn,
                                    uint32_t target)
