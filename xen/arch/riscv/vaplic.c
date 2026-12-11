@@ -109,6 +109,47 @@ static uint32_t vaplic_target_read(const struct domain *d, unsigned int irqn)
 }
 
 /*
+ * Write the h/w target[@irqn] of h/w source @irqn of @d from @target, the
+ * guest's view of it. The caller holds the lock of the source.
+ *
+ * With no vCPU named by @target, or no h/w guest interrupt file of it to point
+ * the register at, the register gets the dummy target rather than keeping
+ * whatever it held, which could name an interrupt file of Xen or of another
+ * domain.
+ */
+static void vaplic_hw_target_write(const struct domain *d, unsigned int irqn,
+                                   uint32_t target)
+{
+    const struct vcpu *v = domain_vcpu(d, MASK_EXTR(target,
+                                                    APLIC_TARGET_HART_IDX));
+    unsigned int offset = offsetof(struct aplic_regs, target[irqn - 1]);
+    struct vimsic_state *vimsic_state;
+
+    if ( !v )
+    {
+        aplic_hw_write_reg(offset, aplic_msi_target_none());
+
+        return;
+    }
+
+    vimsic_state = v->arch.vimsic_state;
+
+    /* IRQs are already off under the lock of the source. */
+    read_lock(&vimsic_state->vsfile_lock);
+
+    /*
+     * TODO: a vCPU using a s/w guest interrupt file still needs its MSIs, so
+     * the register will have to point at a file Xen receives them in.
+     */
+    aplic_hw_write_reg(offset,
+                       imsic_is_hw_vsfile(vimsic_state->vsfile_cpu)
+                       ? aplic_msi_target_gen(v, target)
+                       : aplic_msi_target_none());
+
+    read_unlock(&vimsic_state->vsfile_lock);
+}
+
+/*
  * Emulate a write of @value to the shadowed target[@irqn] and, for a h/w
  * source, of its translated value to the h/w register.
  */
@@ -116,7 +157,6 @@ static void vaplic_target_write(const struct domain *d, unsigned int irqn,
                                 uint32_t value)
 {
     struct vaplic *vaplic = to_vaplic(d);
-    struct vimsic_state *vimsic_state;
     const struct vcpu *target_vcpu;
     struct vaplic_source *src;
     unsigned long flags;
@@ -150,31 +190,38 @@ static void vaplic_target_write(const struct domain *d, unsigned int irqn,
     value &= APLIC_TARGET_HART_IDX | APLIC_TARGET_EIID;
 
     src = &vaplic->regs.sources[irqn];
-    vimsic_state = target_vcpu->arch.vimsic_state;
 
     spin_lock_irqsave(&src->lock, flags);
 
     write_atomic(&src->target, value);
+    vaplic_hw_target_write(d, irqn, value);
 
-    /* IRQs are already off under src->lock. */
-    read_lock(&vimsic_state->vsfile_lock);
+    spin_unlock_irqrestore(&src->lock, flags);
+}
+
+/* Write @value to the h/w sourcecfg[@irqn] of h/w source @irqn of @d. */
+static void vaplic_hw_sourcecfg_write(const struct domain *d,
+                                      unsigned int irqn, uint32_t value)
+{
+    struct vaplic *vaplic = to_vaplic(d);
+    struct vaplic_source *src;
+    unsigned long flags;
+
+    irqn = array_index_nospec(irqn, d->arch.vintc->nr_virqs);
+    src = &vaplic->regs.sources[irqn];
+
+    /* Keeps a write to target[] from racing with the rewrite below. */
+    spin_lock_irqsave(&src->lock, flags);
+
+    aplic_hw_write_reg(offsetof(struct aplic_regs, sourcecfg[irqn - 1]),
+                       value);
 
     /*
-     * The h/w register names the hart and the guest interrupt file MSIs are
-     * sent to, and there is none of either until the target vCPU is given a
-     * h/w guest interrupt file, so until then only the stored copy is
-     * updated.
-     *
-     * TODO: once s/w guest interrupt files are supported, a vCPU using one
-     * still needs its MSIs, so the h/w register will have to be written for
-     * it too, pointing at an interrupt file Xen receives them in on the
-     * vCPU's behalf.
+     * Activating a source leaves target[i] stale/UNSPECIFIED: it may still
+     * name an interrupt file the guest doesn't own, so rewrite it.
      */
-    if ( imsic_is_hw_vsfile(vimsic_state->vsfile_cpu) )
-        aplic_hw_write_reg(offsetof(struct aplic_regs, target[irqn - 1]),
-                           aplic_msi_target_gen(target_vcpu, value));
-
-    read_unlock(&vimsic_state->vsfile_lock);
+    if ( vaplic_source_is_active(irqn) )
+        vaplic_hw_target_write(d, irqn, src->target);
 
     spin_unlock_irqrestore(&src->lock, flags);
 }
@@ -311,6 +358,7 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
     const struct domain *currd = curr->domain;
     struct vaplic *vaplic = to_vaplic(currd);
     unsigned int offset = addr - vaplic->regs_start;
+    unsigned int i;
 
     ASSERT(curr == current);
 
@@ -371,13 +419,14 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
          * It is necessary to calculate an interrupt number by subtracting
          * APLIC_DOMAINCFG instead of APLIC_SOURCECFG_BASE.
          */
-        if ( !vaplic_is_hw_source(currd,
-                                  regoffset_to_word_idx(offset -
-                                                        APLIC_DOMAINCFG)) )
+        i = regoffset_to_word_idx(offset - APLIC_DOMAINCFG);
+        if ( !vaplic_is_hw_source(currd, i) )
             /* Interrupt not enabled, ignore it */
             return true;
 
-        break;
+        vaplic_hw_sourcecfg_write(currd, i, value);
+
+        return true;
 
     case APLIC_SETIP_BASE ... APLIC_SETIP_LAST:
     case APLIC_CLRIP_BASE ... APLIC_CLRIP_LAST:
