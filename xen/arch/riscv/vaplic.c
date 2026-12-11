@@ -357,7 +357,7 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
         return false;
     }
 
-    *out = aplic_hw_read_reg(offset) & auth_mask;
+    *out = auth_mask ? aplic_hw_read_reg(offset) & auth_mask : 0;
 
     return true;
 }
@@ -447,6 +447,9 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
             regoffset_to_word_idx(offset & APLIC_SETCLR_OFFSET_MASK);
 
         value &= generate_auth_mask(currd, word_idx);
+
+        if ( !value )
+            return true;
 
         break;
     }
