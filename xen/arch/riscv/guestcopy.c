@@ -162,6 +162,8 @@ unsigned long read_guest(unsigned long guest_addr, bool read_insn,
          */
         if ( trap->scause == CAUSE_LOAD_PAGE_FAULT )
             trap->scause = CAUSE_FETCH_PAGE_FAULT;
+        else if ( trap->scause == CAUSE_LOAD_ACCESS )
+            trap->scause = CAUSE_FETCH_ACCESS;
     }
     else
     {
