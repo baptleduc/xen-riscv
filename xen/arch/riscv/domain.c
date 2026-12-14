@@ -67,9 +67,9 @@ unsigned int domain_vsxl(const struct domain *d)
         return XLEN_FIELD_64;
 
     /*
-     * No default case: -Wswitch then fails the build should a new
-     * domain_type (a 128-bit one, in particular) be added without
-     * updating this mapping.
+     * No default case, so that -Wswitch fails the build if a new
+     * domain_type (e.g. a 128-bit one) is added without updating
+     * this mapping.
      */
     }
 
@@ -86,7 +86,7 @@ unsigned int domain_vsxl(const struct domain *d)
  * VSXLEN is then always 32, so there is nothing to probe and no width other
  * than 32 to accept.
  */
-void __init init_hstatus_vsxl_settable_mask(void)
+static void __init init_hstatus_vsxl_settable_mask(void)
 {
 }
 
@@ -121,7 +121,7 @@ static unsigned int __ro_after_init hstatus_vsxl_settable_mask;
  *
  * Like the CSR masks below this assumes all harts behave the same way.
  */
-void __init init_hstatus_vsxl_settable_mask(void)
+static void __init init_hstatus_vsxl_settable_mask(void)
 {
     register_t hstatus = csr_read(CSR_HSTATUS);
 
@@ -150,8 +150,8 @@ bool hstatus_vsxl_settable(unsigned int vsxl)
 }
 
 /*
- * Set the guest's XLEN explicitly rather than leaving it to the WARL
- * behaviour of hstatus.VSXL.
+ * Set the guest's XLEN in the saved hstatus.VSXL. The value was checked
+ * to be supported, so the WARL field keeps it once hstatus is loaded.
  */
 static void vcpu_set_vsxl(struct vcpu *v)
 {
@@ -200,6 +200,8 @@ void __init init_csr_masks(void)
 
 #undef INIT_CSR_MASK
 #undef INIT_RO_ONE_MASK
+
+    init_hstatus_vsxl_settable_mask();
 }
 
 static void vcpu_csr_init(struct vcpu *v)
