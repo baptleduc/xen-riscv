@@ -155,6 +155,7 @@ static int __init cf_check aplic_init(void)
     uint64_t size, paddr;
     const struct dt_device_node *imsic_node;
     const struct dt_device_node *node = aplic_info.node;
+    unsigned int cpu;
     int rc;
 
     /* Check for associated imsic node */
@@ -172,6 +173,27 @@ static int __init cf_check aplic_init(void)
 
     if ( rc )
         panic("%s: Failed to initialize IMSIC\n", node->full_name);
+
+    /*
+     * The Hart Index field of target[i] is 14 bits wide, and the AIA spec
+     * limits hart index numbers to 0..2^14-1 accordingly. Depending on the
+     * group and HART index bits of the IMSIC node, the index of a CPU may
+     * not fit. Inserting it into target[i] would then drop its upper bits,
+     * and interrupts meant for that CPU would be sent to another hart.
+     */
+    for ( cpu = 0; cpu < nr_cpu_ids; cpu++ )
+    {
+        unsigned long hart_index;
+
+        /* No interrupt file was found for this CPU. */
+        if ( !aplic.imsic_cfg->msi[cpu].base_addr )
+            continue;
+
+        hart_index = aplic_hart_index(cpu);
+        if ( hart_index > MASK_EXTR(~0U, APLIC_TARGET_HART_IDX) )
+            panic("%s: hart index %#lx of CPU%u doesn't fit in target[]\n",
+                  node->full_name, hart_index, cpu);
+    }
 
     /* Find out number of interrupt sources */
     if ( !dt_property_read_u32(node, "riscv,num-sources",
