@@ -39,14 +39,13 @@ struct guest_fault {
 };
 
 /*
- * Is @htinst one of the special pseudoinstruction values, reported for a guest
- * page fault taken on an implicit memory access done for VS-stage address
- * translation?
+ * Check whether @htinst holds a pseudoinstruction, which is reported when the
+ * guest page fault was taken on an implicit access for VS-stage address
+ * translation.
  *
- * It is enough to check only bits[1:0] as according to the spec:
- *
- * The value is one of the special pseudoinstructions defined later, all of
- * which have bits 1:0 equal to 00.
+ * Checking bits 1:0 is enough: per the spec, a transformed instruction or a
+ * custom value has bit 0 set, while every pseudoinstruction has bits 1:0 equal
+ * to 00. Zero means no information and is not a pseudoinstruction.
  */
 static bool htinst_is_pseudo(unsigned long htinst)
 {
