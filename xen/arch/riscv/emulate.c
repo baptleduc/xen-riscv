@@ -554,6 +554,13 @@ void handle_guest_page_fault(struct cpu_user_regs *regs, unsigned long cause)
         break;
     }
 
+    /* The device rejected the access: inject an access fault, as h/w does. */
+    if ( rc == -EIO )
+    {
+        inject_access_fault(&gf);
+        return;
+    }
+
  out:
     if ( rc )
         domain_crash(current->domain,
