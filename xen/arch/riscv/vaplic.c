@@ -264,13 +264,13 @@ static struct vcpu *vaplic_target_decode_vcpu(const struct domain *d,
      * hasn't programmed yet, which would otherwise decode as targeting vCPU0
      * (hart index 0) and have its h/w TARGET register needlessly rewritten
      * on every vCPU0 migration.
-     * The hart index range check is only a guard: the write path refuses to
-     * record values with an out-of-range hart index.
+     * The range check of domain_vcpu() is only a guard: the write path refuses
+     * to record values with an out-of-range hart index.
      */
-    if ( !(target & APLIC_TARGET_EIID) || hart_idx >= d->max_vcpus )
+    if ( !(target & APLIC_TARGET_EIID) )
         return NULL;
 
-    return d->vcpu[hart_idx];
+    return domain_vcpu(d, hart_idx);
 }
 
 void vaplic_reconfigure_target(const struct vcpu *v)
