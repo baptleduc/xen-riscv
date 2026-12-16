@@ -440,7 +440,10 @@ static int emulate_load(const struct guest_fault *gf)
     if ( rc )
         return rc;
 
-    /* A load into x0 discards its result. */
+    /*
+     * Per the ISA, x0 always holds zero: a load into it still takes place,
+     * but its result is discarded, and regs->zero has to stay 0.
+     */
     if ( di.reg )
         *guest_gpr(regs, &di) = di.is_unsigned
                                 ? (info.data << shift) >> shift
