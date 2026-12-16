@@ -528,7 +528,7 @@ static void imsic_vsfile_local_clear(const struct imsic_vsfile_data *idata)
     struct imsic_vsfile_ctx ctx;
     unsigned long flags;
 
-    /* We can only zero-out if we have a IMSIC VS-file */
+    /* We can only zero-out if we have an IMSIC VS-file */
     if ( !idata->hgei )
         return;
 
