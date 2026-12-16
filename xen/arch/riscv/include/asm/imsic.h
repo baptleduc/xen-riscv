@@ -31,6 +31,12 @@
 
 #define IMSIC_EIE0              0xC0
 
+/*
+ * Number of interrupt identities an EIx group covers: a single eipX/eieX
+ * register on RV64, an even/odd pair of them on RV32.
+ */
+#define IMSIC_EIX_GROUP_BITS    64
+
 struct imsic_msi {
     paddr_t base_addr;
     unsigned long offset;
@@ -56,9 +62,9 @@ struct imsic_config {
     unsigned int nr_ids;
 
     /*
-     * Number of 64-bit EIx groups needed to cover all the interrupt
-     * identities, which are 0 (never valid, but it still occupies a bit) up
-     * to and including nr_ids.
+     * Number of EIx groups needed to cover all the interrupt identities,
+     * which are 0 (never valid, but it still occupies a bit) up to and
+     * including nr_ids.
      */
     unsigned int nr_eix;
 

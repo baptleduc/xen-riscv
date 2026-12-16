@@ -86,7 +86,7 @@ do {                                \
 } while (0)
 
 /*
- * On RV64 a 64-bit EIx group is the even-numbered register alone, whereas on
+ * On RV64 an EIx group is the even-numbered register alone, whereas on
  * RV32 it is split into the even-numbered (low half) and the following
  * odd-numbered (high half) register. ireg names the first, even-numbered
  * register of such a group, among eip0..eip63 or eie0..eie63.
@@ -98,7 +98,7 @@ static void imsic_eix_check(unsigned int ireg)
            (ireg >= IMSIC_EIE0 && ireg < IMSIC_EIE0 + 64));
 }
 
-/* Write a whole 64-bit EIx group (see imsic_eix_check()). */
+/* Write a whole EIx group (see imsic_eix_check()). */
 static void imsic_eix_write64(unsigned int ireg, uint64_t val)
 {
     imsic_eix_check(ireg);
@@ -360,7 +360,8 @@ static int __init imsic_parse_node(const struct dt_device_node *node,
         return -ENOENT;
     }
 
-    imsic_cfg.nr_eix = DIV_ROUND_UP(imsic_cfg.nr_ids + 1, 64);
+    imsic_cfg.nr_eix = DIV_ROUND_UP(imsic_cfg.nr_ids + 1,
+                                    IMSIC_EIX_GROUP_BITS);
 
     /* Compute base address */
     *nr_mmios = 0;
@@ -486,7 +487,7 @@ int cf_check vcpu_imsic_init(struct vcpu *v)
 struct imsic_vsfile_data {
     /* Guest interrupt file to work on, i.e. the hstatus.VGEIN selecting it. */
     unsigned int hgei;
-    /* Number of 64-bit EIx groups to cover, see imsic_cfg.nr_eix. */
+    /* Number of EIx groups to cover, see imsic_cfg.nr_eix. */
     unsigned int nr_eix;
 };
 
