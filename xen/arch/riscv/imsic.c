@@ -63,11 +63,11 @@ static unsigned int __ro_after_init guest_num_msis;
  * never valid, but still occupies a bit) up to IMSIC_MAX_ID inclusive, so
  * IMSIC_MAX_ID + 1 bits have to be covered.
  *
- * Each EIx group covers 64 identities, matching the memory-resident interrupt
- * file (MRIF) layout from the AIA spec, where pending and enable bits are
- * stored as pairs of 64-bit doublewords.
+ * Each EIx group covers IMSIC_EIX_GROUP_BITS identities, matching the
+ * memory-resident interrupt file (MRIF) layout from the AIA spec, where
+ * pending and enable bits are stored as pairs of 64-bit doublewords.
  */
-#define IMSIC_MAX_EIX DIV_ROUND_UP(IMSIC_MAX_ID + 1, 64)
+#define IMSIC_MAX_EIX DIV_ROUND_UP(IMSIC_MAX_ID + 1, IMSIC_EIX_GROUP_BITS)
 
 struct imsic_mrif_eix {
     uint64_t eip;
@@ -143,7 +143,7 @@ static void imsic_eix_write64(unsigned int ireg, uint64_t val)
         imsic_vs_csr_write(ireg + 1, val >> 32);
 }
 
-/* Swap a whole 64-bit EIx group (see imsic_eix_check()). */
+/* Swap a whole EIx group (see imsic_eix_check()). */
 static uint64_t imsic_eix_swap64(unsigned int ireg, uint64_t val)
 {
     uint64_t old;
