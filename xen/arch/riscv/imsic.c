@@ -235,8 +235,7 @@ void imsic_irq_disable(unsigned int irq)
 
 static bool imsic_local_is_pending(unsigned int id)
 {
-    unsigned int isel =
-        (id / BITS_PER_LONG) * (BITS_PER_LONG / IMSIC_EIPx_BITS) + IMSIC_EIP0;
+    unsigned long isel = imsic_eix_isel(IMSIC_EIP0, id);
     unsigned long bit = BIT(id % BITS_PER_LONG, UL);
 
     return imsic_csr_read(isel) & bit;
