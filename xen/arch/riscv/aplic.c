@@ -290,8 +290,8 @@ static int __init cf_check aplic_init(void)
      * Xen drives the APLIC in MSI delivery mode only, mapping each source 1:1
      * to an interrupt identity of its own IMSIC interrupt file: source i is
      * given EIID i (see aplic_set_irq_affinity()). Hence only the sources
-     * numbered up to imsic_nr_free_ids() can be used: the identities above
-     * are either reserved or not implemented.
+     * 1..imsic_nr_free_ids() can be used: the identities above are either
+     * reserved or not implemented.
      */
     imsic = imsic_get_config();
     if ( aplic_info.num_irqs > imsic_nr_free_ids(imsic) )
