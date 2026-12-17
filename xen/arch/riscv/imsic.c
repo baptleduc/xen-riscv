@@ -1158,7 +1158,10 @@ static void imsic_vsfile_move(struct vcpu *v)
     /* Zero-out, map and start to use the new IMSIC VS-file */
     vsfile_data.hgei = imsic_vsfile_acquire(v);
     if ( !vsfile_data.hgei )
+    {
+        imsic_vsfile_set_vgein(v, 0);
         return;
+    }
 
     /*
      * If any interrupts at an APLIC are forwarded by MSIs to the old interrupt
