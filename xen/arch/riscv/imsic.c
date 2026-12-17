@@ -391,27 +391,14 @@ static int __init imsic_parse_node(const struct dt_device_node *node,
 
 void cf_check imsic_ctxt_switch_from(struct vcpu *p)
 {
-    struct vimsic_state *imsic_state = p->arch.vimsic_state;
-    unsigned long flags;
+    unsigned int guest_file_id = vcpu_guest_file_id(p);
 
     /*
      * A vCPU using the s/w IMSIC VS-file (guest_file_id == 0) has no h/w
      * VS-file bound to a physical CPU, so there is nothing to observe.
      */
-    if ( !vcpu_guest_file_id(p) )
+    if ( !guest_file_id )
         return;
-
-    read_lock_irqsave(&imsic_state->vsfile_lock, flags);
-
-    /*
-     * The file may still belong to another pCPU. Its bit in this pCPU's
-     * HGEIE would name a file of this pCPU, so leave HGEIE alone.
-     */
-    if ( imsic_state->vsfile_cpu != smp_processor_id() )
-    {
-        read_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
-        return;
-    }
 
     /*
      * Start to observe the VS-file from HS-mode. HGEIP reports a
@@ -427,31 +414,22 @@ void cf_check imsic_ctxt_switch_from(struct vcpu *p)
      * before this point raises an SGEI as soon as the bit is set in HGEIE;
      * nothing is lost in between.
      */
-    csr_set(CSR_HGEIE, BIT(imsic_state->guest_file_id, UL));
-
-    read_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
+    csr_set(CSR_HGEIE, BIT(guest_file_id, UL));
 }
 
 void cf_check imsic_ctxt_switch_to(struct vcpu *n)
 {
-    struct vimsic_state *imsic_state = n->arch.vimsic_state;
-    unsigned long flags;
+    unsigned int guest_file_id = vcpu_guest_file_id(n);
 
     /* A s/w VS-file is never observed through HGEIP. */
-    if ( !vcpu_guest_file_id(n) )
+    if ( !guest_file_id )
         return;
 
     /*
      * The vCPU is about to run, so hstatus.VGEIN delivers the VS-file's
      * interrupts to it directly and there is nothing left for Xen to observe.
-     *
-     * The file may still belong to another pCPU. Its bit in this pCPU's
-     * HGEIE would name a file of this pCPU, so leave HGEIE alone.
      */
-    read_lock_irqsave(&imsic_state->vsfile_lock, flags);
-    if ( imsic_state->vsfile_cpu == smp_processor_id() )
-        csr_clear(CSR_HGEIE, BIT(imsic_state->guest_file_id, UL));
-    read_unlock_irqrestore(&imsic_state->vsfile_lock, flags);
+    csr_clear(CSR_HGEIE, BIT(guest_file_id, UL));
 }
 
 /*

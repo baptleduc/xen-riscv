@@ -509,7 +509,7 @@ static void csrs_ctxt_switch_from(struct vcpu *p)
      * hedeleg, hideleg, hie, henvcfg, hcounteren, htimedelta and hstateen0
      * aren't saved: neither the guest nor Xen changes them other than by
      * csrs_ctxt_switch_to() writing them from v->arch.*, which is left
-     * unchanged after vcpu_csr_init(). The exception are the VS-level bits
+     * unchanged after vcpu_csr_init(). The exceptions are the VS-level bits
      * of hie, which alias bits of vsie: the guest changes them through vsie,
      * and they are saved and restored as part of it.
      */
@@ -553,8 +553,9 @@ static void csrs_ctxt_switch_to(struct vcpu *n)
 
     csr_write(CSR_VSSTATUS, n->arch.vsstatus);
     /*
-     * Has to come after hideleg and hie: the bits of vsie delegated by
-     * hideleg alias the VS-level bits of hie, which n->arch.hie has clear.
+     * Has to come after hideleg and hie: vsie reaches only the bits hideleg
+     * delegates, and those alias the VS-level bits of hie, so the later of
+     * the two writes is the one which sets them.
      */
     csr_write64(VSIE, n->arch.vsie);
     csr_write(CSR_VSTVEC, n->arch.vstvec);

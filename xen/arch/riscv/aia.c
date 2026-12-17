@@ -189,6 +189,7 @@ void hgei_interrupt(void)
     hgei_mask = csr_read(CSR_HGEIP);
     hgei_mask &= csr_read(CSR_HGEIE);
 
+    /* Stop observing the files which raised the SGEI. */
     csr_clear(CSR_HGEIE, hgei_mask);
 
     spin_lock_irqsave(&vgein->lock, flags);
