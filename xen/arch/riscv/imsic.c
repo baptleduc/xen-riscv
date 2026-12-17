@@ -139,6 +139,15 @@ void __init imsic_ids_local_delivery(bool enable)
     }
 }
 
+/*
+ * The *iselect value of the eipX (@base == IMSIC_EIP0) or eieX
+ * (@base == IMSIC_EIE0) register holding the bit of interrupt identity @id.
+ */
+static unsigned long imsic_eix_isel(unsigned long base, unsigned long id)
+{
+    return base + (id / BITS_PER_LONG) * (BITS_PER_LONG / IMSIC_EIPx_BITS);
+}
+
 static void imsic_local_eix_update(unsigned long base_id, unsigned long num_id,
                                    bool pend, bool val)
 {
@@ -151,9 +160,7 @@ static void imsic_local_eix_update(unsigned long base_id, unsigned long num_id,
         unsigned long chunk = __riscv_xlen - start_id;
         unsigned long count = min(last_id - id, chunk);
 
-        isel = id / __riscv_xlen;
-        isel *= __riscv_xlen / IMSIC_EIPx_BITS;
-        isel += pend ? IMSIC_EIP0 : IMSIC_EIE0;
+        isel = imsic_eix_isel(pend ? IMSIC_EIP0 : IMSIC_EIE0, id);
 
         ireg = GENMASK(start_id + count - 1, start_id);
 
