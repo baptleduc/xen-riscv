@@ -607,10 +607,11 @@ static void __maybe_unused imsic_aplic_sync(void *unused)
     imsic_local_eix_update(imsic_sync_id(&imsic_cfg), 1, true, false);
 
     /*
-     * For FENCE, a CSR write counts as device output, which neither
-     * spin_lock() nor writel() in aplic_genmsi_barrier() orders before the
-     * write to genmsi: should the IMSIC see the clear after the extempore
-     * MSI, the loop below would never end.
+     * The clear above must reach the IMSIC before the extempore MSI sets the
+     * bit again, otherwise the bit stays clear and the loop below never ends.
+     * FENCE treats a CSR write as device output (O), which neither
+     * spin_lock() nor the "fence w,o" of writel() in aplic_genmsi_barrier()
+     * orders before the write to genmsi.
      */
     RISCV_FENCE(o, o);
 
