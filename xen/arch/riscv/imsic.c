@@ -766,9 +766,10 @@ static void imsic_vsfile_local_sync(unsigned int hgei)
     imsic_vs_csr_clear(isel, bit);
 
     /*
-     * For FENCE, a CSR write counts as device output, which writel() doesn't
-     * order before its own write: should the IMSIC see the two the other way
-     * round, the clear would undo the write and the loop would never end.
+     * The clear above must reach the IMSIC before the write to SETIPNUM_LE
+     * sets the bit again, otherwise the bit stays clear and the loop below
+     * never ends. FENCE treats a CSR write as device output (O), which the
+     * "fence w,o" of writel() doesn't order before its own write.
      */
     RISCV_FENCE(o, o);
     writel(id, va + IMSIC_MMIO_SETIPNUM_LE);
