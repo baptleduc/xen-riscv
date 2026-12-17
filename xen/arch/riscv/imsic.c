@@ -755,8 +755,7 @@ static void imsic_call_on_cpu(unsigned int cpu, void (*func)(void *),
 static void imsic_vsfile_local_sync(unsigned int hgei)
 {
     unsigned int id = imsic_cfg.guest_sync_id;
-    unsigned int isel =
-        (id / BITS_PER_LONG) * (BITS_PER_LONG / IMSIC_EIPx_BITS) + IMSIC_EIP0;
+    unsigned long isel = imsic_eix_isel(IMSIC_EIP0, id);
     unsigned long bit = BIT(id % BITS_PER_LONG, UL);
     void __iomem *va = imsic_cfg.msi[smp_processor_id()].files_va +
                        hgei * IMSIC_MMIO_PAGE_SZ;
