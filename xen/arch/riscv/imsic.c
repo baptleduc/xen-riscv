@@ -596,10 +596,11 @@ static void imsic_vsfile_deselect(const struct imsic_vsfile_ctx *ctx)
  *
  * The barrier is the one described by the AIA specification in
  * "Synchronizing interactions between a hart and the APLIC": ask the APLIC to
- * send an MSI to the hart itself and wait until it shows up as pending in the
- * hart's own interrupt file. As it says nothing about MSIs on their way to
- * any other hart, it has to be executed by the pCPU owning the interrupt file
- * the MSIs were being sent to.
+ * send an MSI to the hart's supervisor-level interrupt file and wait until it
+ * shows up as pending there; earlier MSIs to the hart's guest interrupt files
+ * have then arrived too. As it says nothing about MSIs on their way to any
+ * other hart, it has to be executed by the pCPU owning the interrupt file the
+ * MSIs were being sent to.
  */
 static void __maybe_unused imsic_aplic_sync(void *unused)
 {
