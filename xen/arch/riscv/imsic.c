@@ -162,7 +162,7 @@ static uint64_t imsic_eix_swap64(unsigned int ireg, uint64_t val)
     return old;
 }
 
-/* Set bits of a whole EIx group (see imsic_eix_check()). */
+/* Set bits of a whole EIx group. */
 static void imsic_eix_set64(unsigned int ireg, uint64_t val)
 {
     imsic_eix_check(ireg);
