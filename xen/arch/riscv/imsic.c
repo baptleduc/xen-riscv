@@ -731,8 +731,8 @@ static void imsic_local_hgeie_clear(unsigned int hgei)
     csr_clear(CSR_HGEIE, BIT(hgei, UL));
 }
 
-static void
-imsic_vsfile_local_read_clear(const struct imsic_vsfile_data *idata)
+static void imsic_vsfile_local_read_clear(
+    const struct imsic_vsfile_data *idata)
 {
     unsigned int i;
     struct imsic_mrif *mrif = idata->mrif;
