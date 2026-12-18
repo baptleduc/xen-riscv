@@ -143,7 +143,7 @@ static void imsic_eix_write64(unsigned int ireg, uint64_t val)
         imsic_vs_csr_write(ireg + 1, val >> 32);
 }
 
-/* Swap a whole EIx group (see imsic_eix_check()). */
+/* Swap a whole EIx group. */
 static uint64_t imsic_eix_swap64(unsigned int ireg, uint64_t val)
 {
     uint64_t old;
