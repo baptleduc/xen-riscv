@@ -71,9 +71,6 @@ struct vintc_ops {
     /* Restore vINTC state of the vCPU being switched in */
     void (*ctxt_switch_to)(struct vcpu *n);
 
-    /* Move interrupts of vCPU to a different pCPU */
-    void (*move_irqs)(struct vcpu *v);
-
     /*
      * Update vINTC state of the current vCPU, which is about to enter the
      * guest.
