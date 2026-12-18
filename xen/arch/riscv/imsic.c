@@ -1189,10 +1189,11 @@ static void imsic_vsfile_move(struct vcpu *v)
 /*
  * Make the h/w guest interrupt file of @v belong to the pCPU @v runs on.
  *
- * Has to be called by @v itself (see the ASSERT() below), right before it
- * enters the guest. The scheduler moves a vCPU to another pCPU only while
- * the vCPU is descheduled. Once @v is current, it can neither run elsewhere
- * nor be moved, which makes it the right moment to move its file.
+ * Has to be called by @v itself, right before it enters the guest, hence
+ * with IRQs disabled (see the ASSERT()s below). The scheduler moves a vCPU
+ * to another pCPU only while the vCPU is descheduled. Once @v is current,
+ * it can neither run elsewhere nor be moved, which makes it the right
+ * moment to move its file.
  */
 void imsic_migrate_vcpu(struct vcpu *v)
 {
