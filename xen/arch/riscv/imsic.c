@@ -747,7 +747,6 @@ static void imsic_vsfile_local_read_clear(
      * as imsic_vsfile_move() always passes it a pointer to a temporary MRIF
      * on the stack.
      */
-
     mrif->eidelivery = imsic_vs_csr_swap(IMSIC_EIDELIVERY, 0);
     mrif->eithreshold = imsic_vs_csr_swap(IMSIC_EITHRESHOLD, 0);
     for ( i = 0; i < idata->nr_eix; i++ )
