@@ -98,7 +98,7 @@ static void imsic_eix_check(unsigned int ireg)
            (ireg >= IMSIC_EIE0 && ireg < IMSIC_EIE0 + 64));
 }
 
-/* Write a whole EIx group (see imsic_eix_check()). */
+/* Write a whole EIx group. */
 static void imsic_eix_write64(unsigned int ireg, uint64_t val)
 {
     imsic_eix_check(ireg);
