@@ -175,3 +175,56 @@ unsigned long read_guest_insn(unsigned long guest_addr, unsigned int xlen,
 
     return val;
 }
+
+unsigned long read_guest_ulong(unsigned long guest_addr, unsigned int xlen,
+                               struct trap_info *trap)
+{
+    /*
+     * Poison the result: if the access faults, the fixup skips over the load
+     * without writing it. Callers must check trap->scause.
+     */
+    unsigned long val = ~0UL;
+
+    ASSERT(xlen == 32 || xlen == BITS_PER_LONG);
+
+    /*
+     * The guest's addresses are taken modulo 2^XLEN, XLEN being its own: as
+     * for hlvx (see read_guest_insn()), the spec doesn't say whether hlv does
+     * so where that is narrower than Xen's.
+     */
+    guest_addr &= GENMASK(xlen - 1, 0);
+
+    /*
+     * hlv uses hstatus.SPVP for the privilege of the access, and the live
+     * vsatp/hgatp for the translation, all of which still belong to the vCPU
+     * which trapped (see read_guest_insn()).
+     */
+#ifdef CONFIG_RISCV_64
+    if ( xlen == 32 )
+    {
+        asm volatile ( "\n"
+            "1: hlv.wu %[val], (%[addr])\n"
+            "2:\n"
+            ASM_EXTABLE_TRAP_INFO(1b, 2b, %[ti])
+            : [val] "+&r" (val), "+m" (*trap)
+            : [addr] "r" (guest_addr), [ti] "r" (trap) );
+
+        return val;
+    }
+#endif
+
+    asm volatile ( "\n"
+#if defined(CONFIG_RISCV_64)
+        "1: hlv.d %[val], (%[addr])\n"
+#elif defined(CONFIG_RISCV_32)
+        "1: hlv.w %[val], (%[addr])\n"
+#else
+# error "unsupported RISC-V variant: no hlv for a machine word"
+#endif
+        "2:\n"
+        ASM_EXTABLE_TRAP_INFO(1b, 2b, %[ti])
+        : [val] "+&r" (val), "+m" (*trap)
+        : [addr] "r" (guest_addr), [ti] "r" (trap) );
+
+    return val;
+}

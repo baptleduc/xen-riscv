@@ -96,7 +96,7 @@ static void advance_pc(struct cpu_user_regs *regs, unsigned int step)
  * IS_ENABLED() can't be used here as HSTATUS_VSXL is defined for
  * __riscv_xlen == 64 only, the field not existing on RV32 in the first place.
  */
-static unsigned int guest_xlen(const struct cpu_user_regs *regs)
+unsigned int guest_xlen(const struct cpu_user_regs *regs)
 {
 #ifdef CONFIG_RISCV_32
     return 32;

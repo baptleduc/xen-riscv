@@ -54,6 +54,25 @@ unsigned long copy_to_guest_phys(struct domain *d, paddr_t gpa, void *buf,
 unsigned long read_guest_insn(unsigned long guest_addr, unsigned int xlen,
                               struct trap_info *trap);
 
+/*
+ * Read an unsigned long of the guest, i.e. an XLEN-bit word, from guest memory
+ *
+ * @guest_addr: Guest address to read
+ * @xlen: Effective XLEN of the guest, 32 or 64. It is the width of the word
+ *        read, which is zero-extended where it is narrower than Xen's, and
+ *        the address read is taken modulo 2^XLEN, as by the guest's own load.
+ * @trap: Output pointer to trap details if something went wrong during read.
+ *        It must be zero-initialised by the caller: it is written only when
+ *        the access faults, so trap->scause == 0 on return is what tells the
+ *        caller that the read succeeded.
+ *
+ * As for read_guest_insn(), the read goes through the live vsatp/hgatp CSRs,
+ * so it must only be done while handling a trap taken from the currently
+ * running vCPU, never from a nested trap taken in HS-mode.
+ */
+unsigned long read_guest_ulong(unsigned long guest_addr, unsigned int xlen,
+                               struct trap_info *trap);
+
 #endif /* RISCV_GUEST_ACCESS_H */
 /*
  * Local variables:

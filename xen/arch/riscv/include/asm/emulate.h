@@ -6,6 +6,8 @@
 struct cpu_user_regs;
 struct vcpu;
 
+unsigned int guest_xlen(const struct cpu_user_regs *regs);
+
 void handle_guest_page_fault(struct cpu_user_regs *regs, unsigned long cause);
 
 int handle_virt_instruction_fault(struct vcpu *v);
