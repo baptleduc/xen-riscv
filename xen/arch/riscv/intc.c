@@ -82,7 +82,7 @@ void intc_route_irq_to_xen(struct irq_desc *desc, unsigned int priority)
     intc_set_irq_priority(desc, priority);
 }
 
-int intc_route_irq_to_guest(const struct domain *d, unsigned int virq,
+int intc_route_irq_to_guest(struct domain *d, unsigned int virq,
                             struct irq_desc *desc, unsigned int priority)
 {
     ASSERT(spin_is_locked(&desc->lock));
@@ -174,13 +174,11 @@ void domain_vintc_deinit(struct domain *d)
 }
 
 /*
- * Mark @virq as used by @d so that domain_vintc_deinit() knows that it has to
- * be released.
+ * Mark @virq as used by @d.
  *
- * Returns 0 on success, -EEXIST if @virq has already been reserved, which
- * legitimately happens when an IRQ is shared between devices, and -ERANGE if
- * @virq is outside the range of the interrupt sources the vINTC provides.
- * A virtual source can't be shared, so for one -EEXIST is a failure.
+ * Returns 0 on success, -EEXIST if @virq has already been reserved for a
+ * virtual source, and -ERANGE if @virq is outside the range of the interrupt
+ * sources the vINTC provides.
  */
 int __overlay_init vintc_reserve_virq(const struct domain *d,
                                       unsigned int virq)
@@ -188,5 +186,16 @@ int __overlay_init vintc_reserve_virq(const struct domain *d,
     if ( virq >= d->arch.vintc->nr_virqs )
         return -ERANGE;
 
-    return test_and_set_bit(virq, d->arch.vintc->used_irqs) ? -EEXIST : 0;
+    /*
+     * Each device sharing an IRQ gets here, so for all but the first of them
+     * @virq is found reserved, with the IRQ already routed to it. A virtual
+     * source, though, is emulated by the vINTC on behalf of a device emulator
+     * in Xen: routing an IRQ to it would hand it over to the h/w interrupt
+     * controller, which never sees the line the emulator drives.
+     */
+    if ( test_and_set_bit(virq, d->arch.vintc->used_irqs) &&
+         !test_bit(virq, d->arch.vintc->hw_irqs) )
+        return -EEXIST;
+
+    return 0;
 }
