@@ -1537,13 +1537,12 @@ static DEFINE_PER_CPU(struct domain *, hgatp_domain);
  * Update this hart's place in the dirty_cpumask of the domains involved,
  * claim a VMID for n and record this hart as the last one n ran on. Must be
  * called before HGATP is pointed at n's p2m, as it is written with the VMID
- * claimed here.
+ * claimed here. Returns whether the G-stage TLB has to be flushed once it is.
  */
-static void p2m_vmid_switch_to(struct vcpu *n)
+static bool p2m_vmid_switch_to(struct vcpu *n)
 {
     unsigned int cpu = smp_processor_id();
     struct domain *hgatp_d = this_cpu(hgatp_domain);
-    bool need_flush;
 
     ASSERT(!is_idle_vcpu(n));
 
@@ -1604,14 +1603,7 @@ static void p2m_vmid_switch_to(struct vcpu *n)
      * already have been re-issued to a vCPU of another domain, which would
      * then hit these entries.
      */
-    need_flush = vmid_handle_vmenter(&n->arch.vmid);
-
-    /*
-     * A VMID isn't re-used until the generation it was issued in wraps, so a
-     * G-stage flush is needed only when vmid_handle_vmenter() says so.
-     */
-    if ( unlikely(need_flush) )
-        local_hfence_gvma_all();
+    return vmid_handle_vmenter(&n->arch.vmid);
 }
 
 /*
@@ -1624,13 +1616,24 @@ static void p2m_vmid_switch_to(struct vcpu *n)
 void p2m_ctxt_switch_to(struct vcpu *n)
 {
     struct p2m_domain *p2m = p2m_get_hostp2m(n->domain);
+    bool need_flush;
 
     if ( is_idle_vcpu(n) )
         return;
 
-    p2m_vmid_switch_to(n);
+    need_flush = p2m_vmid_switch_to(n);
 
     csr_write(CSR_HGATP, construct_hgatp(p2m, n->arch.vmid.vmid));
+
+    /*
+     * A VMID isn't re-used until the generation it was issued in wraps, so a
+     * G-stage flush is needed only when p2m_vmid_switch_to() says so. It has
+     * to follow the HGATP write: up to that write, speculation may still fill
+     * the TLB with entries tagged with the VMID HGATP held, which may be
+     * issued again from now on.
+     */
+    if ( unlikely(need_flush) )
+        local_hfence_gvma_all();
 
     csr_write(CSR_VSATP, n->arch.vsatp);
 
