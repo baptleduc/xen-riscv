@@ -164,7 +164,7 @@ uint32_t aplic_hw_read_reg(unsigned int offset)
     unsigned long flags;
     uint32_t val;
 
-    ASSERT((offset < aplic.size) && IS_ALIGNED(offset, sizeof(uint32_t)));
+    ASSERT(offset < aplic.size && IS_ALIGNED(offset, sizeof(uint32_t)));
 
     spin_lock_irqsave(&aplic.lock, flags);
     val = readl((const volatile void __iomem *)aplic.regs + offset);
@@ -177,7 +177,7 @@ void aplic_hw_write_reg(unsigned int offset, uint32_t value)
 {
     unsigned long flags;
 
-    ASSERT((offset < aplic.size) && IS_ALIGNED(offset, sizeof(uint32_t)));
+    ASSERT(offset < aplic.size && IS_ALIGNED(offset, sizeof(uint32_t)));
 
     spin_lock_irqsave(&aplic.lock, flags);
     writel(value, (volatile void __iomem *)aplic.regs + offset);

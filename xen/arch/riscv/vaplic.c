@@ -138,7 +138,7 @@ static uint32_t vaplic_target_read(const struct domain *d, unsigned int irqn)
  * whatever it held, which could name an interrupt file of Xen or of another
  * domain.
  */
-static void vaplic_hw_target_write(const struct domain *d, unsigned int irqn,
+static void vaplic_hw_target_write(struct domain *d, unsigned int irqn,
                                    uint32_t target)
 {
     const struct vcpu *v = domain_vcpu(d, MASK_EXTR(target,
@@ -157,7 +157,7 @@ static void vaplic_hw_target_write(const struct domain *d, unsigned int irqn,
 
     vimsic_state = v->arch.vimsic_state;
 
-    /* IRQs are already off under the caller's lock of the source. */
+    /* IRQs are already off: callers use spin_lock_irqsave() on the source. */
     ASSERT(!local_irq_is_enabled());
     read_lock(&vimsic_state->vsfile_lock);
 
@@ -177,7 +177,7 @@ static void vaplic_hw_target_write(const struct domain *d, unsigned int irqn,
  * Emulate a write of @value to the shadowed target[@irqn] and, for a h/w
  * source, of its translated value to the h/w register.
  */
-static void vaplic_target_write(const struct domain *d, unsigned int irqn,
+static void vaplic_target_write(struct domain *d, unsigned int irqn,
                                 uint32_t value)
 {
     struct vaplic *vaplic = to_vaplic(d);
@@ -224,7 +224,7 @@ static void vaplic_target_write(const struct domain *d, unsigned int irqn,
 }
 
 /* Write @value to the h/w sourcecfg[@irqn] of h/w source @irqn of @d. */
-static void vaplic_hw_sourcecfg_write(const struct domain *d,
+static void vaplic_hw_sourcecfg_write(struct domain *d,
                                       unsigned int irqn, uint32_t value)
 {
     struct vaplic *vaplic = to_vaplic(d);
@@ -250,7 +250,7 @@ static void vaplic_hw_sourcecfg_write(const struct domain *d,
     spin_unlock_irqrestore(&src->lock, flags);
 }
 
-/* Number of setie[] words covering the sources of @d. */
+/* Number of {set,clr}i{p,e}[] words covering the sources of @d. */
 static unsigned int vaplic_nr_words(const struct domain *d)
 {
     return DIV_ROUND_UP(d->arch.vintc->nr_virqs, IRQS_PER_WORD);
@@ -275,8 +275,7 @@ static uint32_t generate_auth_mask(const struct domain *d,
            (first_bit % BITS_PER_LONG);
 }
 
-static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
-                                uint32_t *out)
+static uint32_t vaplic_emulate_load(const struct vcpu *curr, paddr_t addr)
 {
     const struct domain *currd = curr->domain;
     const struct vaplic *vaplic = to_vaplic(currd);
@@ -287,15 +286,12 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
     switch ( offset )
     {
     case APLIC_DOMAINCFG:
-        *out = vaplic->regs.domaincfg;
-
-        return true;
+        return vaplic->regs.domaincfg;
 
     case APLIC_SOURCECFG_BASE ... APLIC_SOURCECFG_LAST:
         i = regoffset_to_word_idx(offset - APLIC_DOMAINCFG);
-        *out = vaplic_is_hw_source(currd, i) ? aplic_hw_read_reg(offset) : 0;
 
-        return true;
+        return vaplic_is_hw_source(currd, i) ? aplic_hw_read_reg(offset) : 0;
 
     case APLIC_SETIP_BASE ... APLIC_SETIP_LAST:
     case APLIC_CLRIP_BASE ... APLIC_CLRIP_LAST:
@@ -315,9 +311,7 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
          * Based on the RISC-V AIA spec a read of these registers
          * always returns zero
          */
-        *out = 0;
-
-        return true;
+        return 0;
 
     /*
      * vAPLIC is a supervisor-level domain with BE hardwired to 0, and such
@@ -332,16 +326,12 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
     case APLIC_SMSICFGADDR:
     case APLIC_SMSICFGADDRH:
     case APLIC_SETIPNUM_BE:
-        *out = 0;
-
-        return true;
+        return 0;
 
     case APLIC_TARGET_BASE ... APLIC_TARGET_LAST:
         i = regoffset_to_word_idx(offset - APLIC_GENMSI);
 
-        *out = vaplic_target_read(currd, i);
-
-        return true;
+        return vaplic_target_read(currd, i);
 
     /*
      * TODO: emulate genmsi. A write to it has to send an extempore MSI to
@@ -357,20 +347,17 @@ static bool vaplic_emulate_load(const struct vcpu *curr, paddr_t addr,
     default:
         gdprintk(XENLOG_DEBUG, "Read of reserved APLIC offset %#x\n",
                  offset);
-        *out = 0;
 
-        return true;
+        return 0;
     }
 
-    *out = auth_mask ? aplic_hw_read_reg(offset) & auth_mask : 0;
-
-    return true;
+    return auth_mask ? aplic_hw_read_reg(offset) & auth_mask : 0;
 }
 
-static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
+static void vaplic_emulate_store(struct vcpu *curr, paddr_t addr,
                                  uint32_t value)
 {
-    const struct domain *currd = curr->domain;
+    struct domain *currd = curr->domain;
     struct vaplic *vaplic = to_vaplic(currd);
     unsigned int offset = addr - vaplic->regs_start;
     unsigned int i;
@@ -386,7 +373,7 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
          */
         vaplic->regs.domaincfg |= value & APLIC_DOMAINCFG_WMASK;
 
-        return true;
+        return;
 
     case APLIC_SOURCECFG_BASE ... APLIC_SOURCECFG_LAST:
         /*
@@ -425,11 +412,11 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
         i = regoffset_to_word_idx(offset - APLIC_DOMAINCFG);
         /* Only a h/w source is emulated so far; otherwise, ignore the write. */
         if ( !vaplic_is_hw_source(currd, i) )
-            return true;
+            return;
 
         vaplic_hw_sourcecfg_write(currd, i, value);
 
-        return true;
+        return;
 
     case APLIC_SETIP_BASE ... APLIC_SETIP_LAST:
     case APLIC_CLRIP_BASE ... APLIC_CLRIP_LAST:
@@ -441,7 +428,7 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
         value &= generate_auth_mask(currd, word_idx);
 
         if ( !value )
-            return true;
+            return;
 
         break;
     }
@@ -452,7 +439,7 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
     case APLIC_CLRIENUM:
     case APLIC_SETIPNUM_LE:
         if ( !value || !vaplic_is_hw_source(currd, value) )
-            return true;
+            return;
 
         break;
 
@@ -462,14 +449,14 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
     case APLIC_SMSICFGADDR:
     case APLIC_SMSICFGADDRH:
     case APLIC_SETIPNUM_BE:
-        return true;
+        return;
 
     case APLIC_TARGET_BASE ... APLIC_TARGET_LAST:
         vaplic_target_write(currd,
                             regoffset_to_word_idx(offset - APLIC_GENMSI),
                             value);
 
-        return true;
+        return;
 
     /* TODO: emulate genmsi, see vaplic_emulate_load(). */
     case APLIC_GENMSI:
@@ -479,7 +466,7 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
                  "Write to reserved APLIC offset %#x ignored (value %#x)\n",
                  offset, value);
 
-        return true;
+        return;
     }
 
     /*
@@ -488,15 +475,13 @@ static bool vaplic_emulate_store(const struct vcpu *curr, paddr_t addr,
      *  - setip, clrip, setie and clrie are write-1-to-set/clear, and the
      *    value was masked with currd's h/w sources above, so the bits of
      *    the other sources are written as 0, which leaves them untouched;
-     *  - {set,clr}i{p,e}num, setipnum_le and sourcecfg[] name one source,
-     *    which was checked above to be a h/w source of currd.
+     *  - {set,clr}i{p,e}num and setipnum_le name one source, which was
+     *    checked above to be a h/w source of currd.
      * route_irq_to_guest() never assigns a source to more than one domain,
      * or to both a domain and Xen, and as virq == pirq, no translation is
      * needed either.
      */
     aplic_hw_write_reg(offset, value);
-
-    return true;
 }
 
 static int __init cf_check vaplic_make_domu_dt_node(struct kernel_info *kinfo)
@@ -566,8 +551,6 @@ static const struct vintc_init_ops __initconstrel init_ops = {
 static enum io_state cf_check vaplic_mmio_read(struct vcpu *curr,
                                                mmio_info_t *info)
 {
-    uint32_t val;
-
     ASSERT(curr == current);
 
     if ( info->len != sizeof(uint32_t) ||
@@ -580,10 +563,7 @@ static enum io_state cf_check vaplic_mmio_read(struct vcpu *curr,
         return IO_ABORT;
     }
 
-    if ( !vaplic_emulate_load(curr, info->gpa, &val) )
-        return IO_ABORT;
-
-    info->data = val;
+    info->data = vaplic_emulate_load(curr, info->gpa);
 
     return IO_HANDLED;
 }
@@ -603,8 +583,7 @@ static enum io_state cf_check vaplic_mmio_write(struct vcpu *curr,
         return IO_ABORT;
     }
 
-    if ( !vaplic_emulate_store(curr, info->gpa, info->data) )
-        return IO_ABORT;
+    vaplic_emulate_store(curr, info->gpa, info->data);
 
     return IO_HANDLED;
 }
