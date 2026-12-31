@@ -120,8 +120,8 @@ unsigned long copy_to_guest_phys(struct domain *d, paddr_t gpa, void *buf,
  * Read the 16-bit instruction parcel at @addr with hlvx.hu. On a fault,
  * @trap is filled in and ~0 is returned.
  */
-static unsigned long read_guest_insn_parcel(unsigned long addr,
-                                            struct trap_info *trap)
+static unsigned int read_guest_insn_parcel(unsigned long addr,
+                                           struct trap_info *trap)
 {
     unsigned long val = ~0UL;
 
@@ -135,12 +135,14 @@ static unsigned long read_guest_insn_parcel(unsigned long addr,
     return val;
 }
 
-unsigned long read_guest_insn(unsigned long guest_addr, unsigned int xlen,
-                              struct trap_info *trap)
+unsigned int read_guest_insn(unsigned long guest_addr, unsigned int xlen,
+                             struct trap_info *trap)
 {
-    unsigned long mask, val;
+    unsigned long mask;
+    unsigned int val;
 
     ASSERT(xlen && xlen <= BITS_PER_LONG);
+    ASSERT(!trap->scause);
 
     /*
      * The guest's addresses are taken modulo 2^XLEN, XLEN being its own. The

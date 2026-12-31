@@ -33,8 +33,8 @@ unsigned long copy_to_guest_phys(struct domain *d, paddr_t gpa, void *buf,
  * @xlen: Effective XLEN of the guest, 32 or 64. The addresses read are taken
  *        modulo 2^XLEN, as by the guest's own fetch.
  * @trap: Output pointer to trap details if something went wrong during read.
- *        It must be zero-initialised by the caller: it is written only when
- *        an access faults, so trap->scause == 0 on return is what tells the
+ *        trap->scause must be 0 on entry: @trap is written only when an
+ *        access faults, so trap->scause == 0 on return is what tells the
  *        caller that the read succeeded.
  *
  * The hlvx instructions translate guest_addr through the live
@@ -51,8 +51,8 @@ unsigned long copy_to_guest_phys(struct domain *d, paddr_t gpa, void *buf,
  * instruction rather than its opcode. It is up to the caller to reject
  * anything that is neither a 16- nor a 32-bit encoding.
  */
-unsigned long read_guest_insn(unsigned long guest_addr, unsigned int xlen,
-                              struct trap_info *trap);
+unsigned int read_guest_insn(unsigned long guest_addr, unsigned int xlen,
+                             struct trap_info *trap);
 
 #endif /* RISCV_GUEST_ACCESS_H */
 /*
