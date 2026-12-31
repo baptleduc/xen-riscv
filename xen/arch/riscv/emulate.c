@@ -113,12 +113,15 @@ void handle_guest_page_fault(struct cpu_user_regs *regs, unsigned long cause)
     gf.stval = csr_read(CSR_STVAL);
 
     /*
-     * htinst reports one of the special pseudoinstruction values when both:
+     * htinst must hold one of the special pseudoinstruction values when both:
      *   (a) the fault is caused by an implicit memory access for VS-stage
      *       address translation
      *   (b) htval holds a nonzero value: the guest physical address of that
      *       VS-stage PTE, not of the guest's original access, which is
      *       unknown as VS-stage translation didn't complete.
+     *
+     * A pseudoinstruction means (a) whatever htval holds, so htinst alone is
+     * checked.
      *
      * No access to emulate then: to match bare hardware behavior, inject an
      * access fault of the ORIGINAL access type (Instruction, Load, or
@@ -155,8 +158,9 @@ void handle_guest_page_fault(struct cpu_user_regs *regs, unsigned long cause)
 
     case CAUSE_FETCH_GUEST_PAGE_FAULT:
         /*
-         * Guest is trying to reach unmapped/unpopulated, or G-stage PTE
-         * doesn't allow execution (X=0). Generate fetch fault in this case.
+         * The guest is trying to fetch an instruction from a GPA which is
+         * either not mapped in G-stage, or mapped without execute
+         * permission (X=0). Inject an instruction access fault.
          */
         inject_access_fault(&gf);
         return;
