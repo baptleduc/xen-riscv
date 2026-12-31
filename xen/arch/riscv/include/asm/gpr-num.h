@@ -26,7 +26,7 @@
     x(24, s8)   sep x(25, s9)  sep x(26, s10) sep x(27, s11) sep    \
     x(28, t3)   sep x(29, t4)  sep x(30, t5)  sep x(31, t6)
 
-/* Number of GPRs described by GPR_LIST(). */
+/* Number of architectural GPRs (x0 .. x31). */
 #define NR_GPRS 32
 
 #ifdef __ASSEMBLER__
@@ -43,7 +43,7 @@ GPR_LIST(GPR_NUM_EQU, ;)
 
 /* The same symbols, defined from within an asm() statement. */
 #define GPR_NUM_EQU(num, name)  ".equ .L_gpr_num_" #name ", " #num
-#define DEFINE_ASM_GPR_NUMS     "\n" GPR_LIST(GPR_NUM_EQU, "\n")
+#define DEFINE_ASM_GPR_NUMS     GPR_LIST(GPR_NUM_EQU, "\n")
 
 #endif /* __ASSEMBLER__ */
 

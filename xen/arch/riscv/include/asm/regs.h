@@ -22,11 +22,18 @@ static inline bool guest_mode(const struct cpu_user_regs *r)
 /*
  * Resolve an architectural register number to where its value is saved in
  * @regs. Relies on x0..x31 being laid out as an array anchored at ->zero; see
- * the comment above struct cpu_user_regs.
+ * the comment in struct cpu_user_regs.
  */
 static inline unsigned long *regs_gpr_ptr(struct cpu_user_regs *regs,
-                                          unsigned int num)
+                                          unsigned int reg)
 {
+#define GPR_BIT(num, name) BIT(num, ULL)
+
+    /* GPR_LIST() has to cover all architectural GPRs. */
+    BUILD_BUG_ON((GPR_LIST(GPR_BIT, |)) != BIT(NR_GPRS, ULL) - 1);
+
+#undef GPR_BIT
+
 #define CHECK_GPR_INDEX(num, name)                          \
     BUILD_BUG_ON(offsetof(struct cpu_user_regs, name) !=    \
                  offsetof(struct cpu_user_regs, zero) +     \
@@ -37,13 +44,13 @@ static inline unsigned long *regs_gpr_ptr(struct cpu_user_regs *regs,
 
 #undef CHECK_GPR_INDEX
 
-    ASSERT(num < NR_GPRS);
+    ASSERT(reg < NR_GPRS);
 
     /*
      * Not a speculation concern, but a convenient way to keep the access in
      * bounds in release builds, where the assertion above is compiled out.
      */
-    return &(&regs->zero)[array_index_nospec(num, NR_GPRS)];
+    return &regs->zero + array_index_nospec(reg, NR_GPRS);
 }
 
 #endif /* __ASSEMBLER__ */
