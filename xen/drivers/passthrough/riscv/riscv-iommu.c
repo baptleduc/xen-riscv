@@ -631,11 +631,11 @@ static int riscv_iommu_enable_ddt(struct riscv_iommu_device *iommu)
      * - IOTINVAL.VMA: the first-stage translations of the host address
      *   spaces (Bare G-stage), which is what the firmware would set up.
      */
-    riscv_iommu_cmd_iodir_inval_ddt_all(&cmd);
+    riscv_iommu_build_cmd_iodir_inval_ddt_all(&cmd);
     riscv_iommu_cmd_send(iommu, &cmd);
-    riscv_iommu_cmd_iotinval_gvma_all(&cmd);
+    riscv_iommu_build_cmd_iotinval_gvma_all(&cmd);
     riscv_iommu_cmd_send(iommu, &cmd);
-    riscv_iommu_cmd_iotinval_vma_all(&cmd);
+    riscv_iommu_build_cmd_iotinval_vma_all(&cmd);
     riscv_iommu_cmd_send(iommu, &cmd);
 
     /*

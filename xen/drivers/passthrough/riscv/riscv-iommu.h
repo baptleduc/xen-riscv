@@ -183,7 +183,7 @@ struct riscv_iommu_command {
  * Invalidate the first-stage translations cached for all the host address
  * spaces, i.e. for the device contexts with a Bare G-stage.
  */
-static inline void riscv_iommu_cmd_iotinval_vma_all(
+static inline void riscv_iommu_build_cmd_iotinval_vma_all(
     struct riscv_iommu_command *cmd)
 {
     cmd->dword0 = MASK_INSR(RISCV_IOMMU_CMD_IOTINVAL_OPCODE,
@@ -194,7 +194,7 @@ static inline void riscv_iommu_cmd_iotinval_vma_all(
 }
 
 /* Invalidate the G-stage translations cached for all the GSCIDs. */
-static inline void riscv_iommu_cmd_iotinval_gvma_all(
+static inline void riscv_iommu_build_cmd_iotinval_gvma_all(
     struct riscv_iommu_command *cmd)
 {
     cmd->dword0 = MASK_INSR(RISCV_IOMMU_CMD_IOTINVAL_OPCODE,
@@ -248,7 +248,7 @@ static inline void riscv_iommu_cmd_iodir_inval_ddt(
 }
 
 /* Invalidate the device contexts cached for all the device IDs. */
-static inline void riscv_iommu_cmd_iodir_inval_ddt_all(
+static inline void riscv_iommu_build_cmd_iodir_inval_ddt_all(
     struct riscv_iommu_command *cmd)
 {
     cmd->dword0 = MASK_INSR(RISCV_IOMMU_CMD_IODIR_OPCODE,
