@@ -205,7 +205,7 @@ static inline void riscv_iommu_build_cmd_iotinval_gvma_all(
 }
 
 /* Invalidate the G-stage translations cached for gscid. */
-static inline void riscv_iommu_cmd_iotinval_gvma(
+static inline void riscv_iommu_build_cmd_iotinval_gvma(
     struct riscv_iommu_command *cmd, unsigned int gscid)
 {
     cmd->dword0 = MASK_INSR(RISCV_IOMMU_CMD_IOTINVAL_OPCODE,
@@ -235,7 +235,7 @@ static inline void riscv_iommu_build_cmd_iofence(
 }
 
 /* Invalidate the device context cached for devid. */
-static inline void riscv_iommu_cmd_iodir_inval_ddt(
+static inline void riscv_iommu_build_cmd_iodir_inval_ddt(
     struct riscv_iommu_command *cmd, uint32_t devid)
 {
     cmd->dword0 = MASK_INSR(RISCV_IOMMU_CMD_IODIR_OPCODE,

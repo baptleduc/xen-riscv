@@ -992,7 +992,7 @@ static void riscv_iommu_clear_dcs(struct riscv_iommu_master *master,
         dc->ta = 0;
         dc->fsc = 0;
 
-        riscv_iommu_cmd_iodir_inval_ddt(&cmd, fwspec->ids[i]);
+        riscv_iommu_build_cmd_iodir_inval_ddt(&cmd, fwspec->ids[i]);
         riscv_iommu_cmd_send(iommu, &cmd);
     }
 
@@ -1006,7 +1006,7 @@ static void riscv_iommu_clear_dcs(struct riscv_iommu_master *master,
      * Also, riscv_iommu_iotlb_flush() won't flush this IOMMU once it has no
      * master of the domain left.
      */
-    riscv_iommu_cmd_iotinval_gvma(&cmd, gscid);
+    riscv_iommu_build_cmd_iotinval_gvma(&cmd, gscid);
     riscv_iommu_cmd_send(iommu, &cmd);
 }
 
@@ -1084,7 +1084,7 @@ static int riscv_iommu_attach(struct domain *d,
          * still requires IODIR.INVAL_DDT after changing a DC: it
          * ensures that the IOMMU observes the new one from then on.
          */
-        riscv_iommu_cmd_iodir_inval_ddt(&cmd, devid);
+        riscv_iommu_build_cmd_iodir_inval_ddt(&cmd, devid);
         riscv_iommu_cmd_send(iommu, &cmd);
 
         dev_print(XENLOG_INFO, master->dev, "devid %#x attached to %pd\n",
@@ -1314,7 +1314,7 @@ static int __must_check riscv_iommu_iotlb_flush(struct domain *d, dfn_t dfn,
     if ( !(flush_flags & IOMMU_FLUSHF_modified) )
         return 0;
 
-    riscv_iommu_cmd_iotinval_gvma(&cmd, d->domain_id);
+    riscv_iommu_build_cmd_iotinval_gvma(&cmd, d->domain_id);
 
     spin_lock(&rd->lock);
 
