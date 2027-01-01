@@ -597,7 +597,7 @@ static void riscv_iommu_free_ddt(void *table, unsigned int level)
     free_xenheap_page(table);
 }
 
-static int riscv_iommu_enable_ddt(struct riscv_iommu_device *iommu)
+static int __init riscv_iommu_enable_ddt(struct riscv_iommu_device *iommu)
 {
     /* The mode of the requested number of levels. */
     unsigned int mode = RISCV_IOMMU_DDTP_MODE_1LVL + ddt_levels - 1;
@@ -613,7 +613,7 @@ static int riscv_iommu_enable_ddt(struct riscv_iommu_device *iommu)
     }
 
     /* The extended format of the device context comes with MSI_FLAT. */
-    iommu->extended_dc = iommu->caps & RISCV_IOMMU_CAP_MSI_FLAT;
+    iommu->extended_dc = !!(iommu->caps & RISCV_IOMMU_CAP_MSI_FLAT);
 
     iommu->ddt_root = alloc_xenheap_page();
     if ( !iommu->ddt_root )
