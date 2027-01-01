@@ -113,6 +113,9 @@
 #define RISCV_IOMMU_DC_TC_V             BIT(0, ULL)
 #define RISCV_IOMMU_DC_TC_DTF           BIT(4, ULL)
 
+/* Device context: IO hypervisor guest address translation and protection */
+#define RISCV_IOMMU_DC_IOHGATP_GSCID    GENMASK_ULL(59, 44)
+
 /* Options of the second #iommu-cells cell (SiFive IOMMU-22 bindings) */
 #define RISCV_IOMMU_OPTS_TC_DTF         BIT(0, U)
 

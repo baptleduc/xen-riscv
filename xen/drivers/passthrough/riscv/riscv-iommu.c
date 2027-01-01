@@ -1039,8 +1039,15 @@ static int riscv_iommu_attach(struct domain *d,
         return -EOPNOTSUPP;
     }
 
-    /* GSCID takes the place of the VMID in iohgatp. */
-    iohgatp = construct_hgatp(p2m, d->domain_id);
+    /*
+     * The GSCID tags what the IOMMU caches for the domain: it is the domain
+     * ID, unique among the live domains. It is inserted apart from
+     * construct_hgatp(), whose VMID field is narrower: 14 bits instead of 16.
+     */
+    BUILD_BUG_ON(DOMID_FIRST_RESERVED - 1U >
+                 MASK_EXTR(~0ULL, RISCV_IOMMU_DC_IOHGATP_GSCID));
+    iohgatp = construct_hgatp(p2m, 0) |
+              MASK_INSR(d->domain_id, RISCV_IOMMU_DC_IOHGATP_GSCID);
 
     spin_lock(&iommu->ddt_lock);
 
