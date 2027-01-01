@@ -66,7 +66,7 @@
 
 /*
  * Number of device directory levels to use (1, 2 or 3). The IOMMU may
- * support less, in that case the deepest supported mode is used.
+ * support fewer, in that case the deepest supported mode is used.
  */
 static unsigned int __initdata ddt_levels = 3;
 integer_param("riscv-iommu-ddt-levels", ddt_levels);
@@ -640,7 +640,7 @@ static int __init riscv_iommu_enable_ddt(struct riscv_iommu_device *iommu)
 
     /*
      * DDTP.MODE is WARL: start from the requested number of levels and fall
-     * back to less levels if the IOMMU doesn't support it.
+     * back to fewer levels if the IOMMU doesn't support it.
      */
     for ( ; mode >= RISCV_IOMMU_DDTP_MODE_1LVL; mode-- )
     {
