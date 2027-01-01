@@ -270,7 +270,7 @@ static int riscv_iommu_cmdq_sync(struct riscv_iommu_device *iommu)
     s_time_t deadline;
     int rc;
 
-    riscv_iommu_cmd_iofence(&fence);
+    riscv_iommu_build_cmd_iofence(&fence);
 
     rc = riscv_iommu_cmdq_post(iommu, &fence);
     if ( rc )

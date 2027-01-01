@@ -223,7 +223,8 @@ static inline void riscv_iommu_cmd_iotinval_gvma(
  * global ordering point: none of them still targets memory unmapped by the
  * commands before it.
  */
-static inline void riscv_iommu_cmd_iofence(struct riscv_iommu_command *cmd)
+static inline void riscv_iommu_build_cmd_iofence(
+    struct riscv_iommu_command *cmd)
 {
     cmd->dword0 = MASK_INSR(RISCV_IOMMU_CMD_IOFENCE_OPCODE,
                             RISCV_IOMMU_CMD_OPCODE) |
