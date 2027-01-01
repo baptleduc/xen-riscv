@@ -297,8 +297,8 @@ static int riscv_iommu_cmdq_sync(struct riscv_iommu_device *iommu)
  * an IOFENCE.C posted after it. cmdq.lock is held all along, so that the
  * commands of other CPUs don't get in between.
  *
- * Like Linux, a command which doesn't complete within RISCV_IOMMU_TIMEOUT,
- * e.g. on an error of the queue, is only reported.
+ * A command which doesn't complete within RISCV_IOMMU_TIMEOUT, e.g. on an
+ * error of the queue, is only reported.
  */
 static void riscv_iommu_cmd_send(struct riscv_iommu_device *iommu,
                                  const struct riscv_iommu_command *cmd)
