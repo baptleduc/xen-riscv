@@ -588,6 +588,10 @@ static void riscv_iommu_free_ddt(void *table, unsigned int level)
     {
         const uint64_t *ddte = table;
 
+        /*
+         * Free the next levels first. The recursion is bounded: level is at
+         * most 2, the non-leaf levels of a 3-level directory, and decreases.
+         */
         for ( i = 0; i < PAGE_SIZE / sizeof(*ddte); i++ )
             if ( ddte[i] & RISCV_IOMMU_DDTE_V )
                 riscv_iommu_free_ddt(maddr_to_virt(ppn_to_phys(ddte[i])),
